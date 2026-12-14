@@ -1,0 +1,731 @@
+import {
+  Curve,
+  HydraulicNetwork,
+  JunctionNode,
+  NetworkNode,
+  PipeLink,
+  PumpLink,
+  SimulationResult,
+  TimestepResult,
+} from './types';
+import { formatHourLabel, getUnitConversion } from './units';
+
+export const ZEECDEV_HEADER_COMMENT =
+  '; Indopanet — Simulasi Hidrolika Jaringan Air Minum Indonesia | Copyright (c) ZeecDev (MIT License)';
+
+export interface ExportInpOptions {
+  forSimulation?: boolean;
+}
+
+export interface ExportGeoJsonOptions {
+  timestep?: TimestepResult;
+  includeResults?: boolean;
+  selectedAssetKeys?: Set<string>;
+  includeCustomerPoints?: boolean;
+}
+
+/**
+ * Synthesizes valid 3-point curve points from 1-point or 3-point pump configuration.
+ */
+export function resolvePumpCurvePoints(pump: PumpLink, curves: Record<string, Curve>): Array<{ x: number; y: number }> | null {
+  const mode = pump.pumpType || (pump.power && !pump.curveId ? 'constant-power' : 'custom-curve');
+  if (mode === 'constant-power') return null;
+
+  if (mode === '1-point' && typeof pump.designFlow === 'number' && typeof pump.designHead === 'number') {
+    const qd = Math.max(0.01, pump.designFlow);
+    const hd = Math.max(0.1, pump.designHead);
+    return [
+      { x: 0, y: Number(((4 / 3) * hd).toFixed(3)) },
+      { x: Number(qd.toFixed(3)), y: Number(hd.toFixed(3)) },
+      { x: Number((2 * qd).toFixed(3)), y: 0 },
+    ];
+  }
+
+  if (
+    mode === '3-point' &&
+    typeof pump.shutoffHead === 'number' &&
+    typeof pump.designFlow === 'number' &&
+    typeof pump.designHead === 'number' &&
+    typeof pump.maxFlow === 'number'
+  ) {
+    return [
+      { x: 0, y: pump.shutoffHead },
+      { x: pump.designFlow, y: pump.designHead },
+      { x: pump.maxFlow, y: pump.maxHead ?? 0 },
+    ];
+  }
+
+  if (pump.curveId && curves[pump.curveId]?.points?.length) {
+    return curves[pump.curveId].points;
+  }
+
+  return null;
+}
+
+export function exportToInp(network: HydraulicNetwork, opts?: ExportInpOptions): string {
+  const forSim = Boolean(opts?.forSimulation);
+  const conv = getUnitConversion(network.options.flowUnits, network.options.specificGravity);
+
+  const activeNodes: Record<string, NetworkNode> = {};
+  for (const [id, n] of Object.entries(network.nodes)) {
+    if (forSim && n.enabled === false) continue;
+    activeNodes[id] = n;
+  }
+
+  const activeLinks = Object.values(network.links).filter((l) => {
+    if (forSim && l.enabled === false) return false;
+    return Boolean(activeNodes[l.fromNode] && activeNodes[l.toNode]);
+  });
+
+  const extraAutoCurves: Record<string, Curve> = {};
+  const pumpCurveRefByLink: Record<string, string | undefined> = {};
+
+  for (const l of activeLinks) {
+    if (l.type !== 'pump') continue;
+    const mode = l.pumpType || (l.power && !l.curveId ? 'constant-power' : 'custom-curve');
+    if (mode === 'constant-power') {
+      pumpCurveRefByLink[l.id] = undefined;
+    } else if ((mode === '1-point' || mode === '3-point') && !l.curveId) {
+      const pts = resolvePumpCurvePoints(l, network.curves);
+      if (pts && pts.length > 0) {
+        const autoId = `AUTO_CRV_${l.id.replace(/\s+/g, '_')}`;
+        extraAutoCurves[autoId] = {
+          id: autoId,
+          curveType: 'PUMP',
+          description: `Auto curve for pump ${l.id}`,
+          points: pts,
+        };
+        pumpCurveRefByLink[l.id] = autoId;
+      }
+    } else {
+      pumpCurveRefByLink[l.id] = l.curveId;
+    }
+  }
+
+  // Aggregate customer points per allocated junction if simulating
+  const cpByNode: Record<string, Array<{ demand: number; patternId?: string }>> = {};
+  if (forSim) {
+    Object.values(network.customerPoints ?? {}).forEach((cp) => {
+      if (cp.enabled === false || !cp.allocatedNodeId || !activeNodes[cp.allocatedNodeId]) return;
+      if (!cpByNode[cp.allocatedNodeId]) cpByNode[cp.allocatedNodeId] = [];
+      if (cp.demandCategories && cp.demandCategories.length > 0) {
+        cp.demandCategories.forEach((dc) => {
+          if (dc.baseDemand !== 0) {
+            cpByNode[cp.allocatedNodeId!].push({
+              demand: dc.baseDemand,
+              patternId: dc.patternId || cp.patternId,
+            });
+          }
+        });
+      } else if (cp.baseDemand !== 0) {
+        cpByNode[cp.allocatedNodeId].push({
+          demand: cp.baseDemand,
+          patternId: cp.patternId,
+        });
+      }
+    });
+  }
+
+  // Aggregate FAVAD leakage emitter equivalents onto end junctions when forSim
+  const extraLeakEmitterByNode: Record<string, number> = {};
+  if (forSim) {
+    for (const l of activeLinks) {
+      if (l.type !== 'pipe') continue;
+      const pipe = l as PipeLink;
+      const areaMm2Per100m = pipe.leakArea ?? 0;
+      if (areaMm2Per100m > 0) {
+        // Approximate orifice emitter conversion C = Cd * A_total * sqrt(2g) in active flow units / pressure^0.5
+        const lenM = pipe.length * conv.lengthToM;
+        const areaM2 = (areaMm2Per100m * (lenM / 100)) * 1e-6;
+        const cd = 0.6;
+        const emitterM3sPerSqrtM = cd * areaM2 * Math.sqrt(2 * 9.80665);
+        const halfFlowUnits = (emitterM3sPerSqrtM * conv.m3sToFlow) / 2;
+        if (activeNodes[pipe.fromNode]?.type === 'junction') {
+          extraLeakEmitterByNode[pipe.fromNode] =
+            (extraLeakEmitterByNode[pipe.fromNode] || 0) + halfFlowUnits;
+        }
+        if (activeNodes[pipe.toNode]?.type === 'junction') {
+          extraLeakEmitterByNode[pipe.toNode] =
+            (extraLeakEmitterByNode[pipe.toNode] || 0) + halfFlowUnits;
+        }
+      }
+    }
+  }
+
+  const lines: string[] = [];
+  lines.push(ZEECDEV_HEADER_COMMENT);
+  lines.push('[TITLE]');
+  lines.push(network.name || 'Indopanet Hydraulic Model');
+  if (network.description) lines.push(network.description);
+  lines.push('');
+
+  // [JUNCTIONS]
+  lines.push('[JUNCTIONS]');
+  lines.push(';ID\tElev\tDemand\tPattern');
+  const multiDemands: Array<{ nodeId: string; demand: number; patternId?: string; category?: string }> = [];
+
+  for (const node of Object.values(activeNodes)) {
+    if (node.type !== 'junction') continue;
+    const jNode = node as JunctionNode;
+    const extraCps = cpByNode[jNode.id] || [];
+    const extraCats = jNode.demandCategories || [];
+    const primaryDemand = jNode.baseDemand;
+    const primaryPattern = jNode.patternId || '';
+
+    lines.push(`${jNode.id}\t${jNode.elevation}\t${primaryDemand}\t${primaryPattern}\t;`);
+
+    if (forSim) {
+      // Include primary demand explicitly in [DEMANDS] only if we also have extra categories or CPs
+      if (extraCats.length > 0 || extraCps.length > 0) {
+        multiDemands.push({
+          nodeId: jNode.id,
+          demand: primaryDemand,
+          patternId: jNode.patternId,
+          category: 'Primary',
+        });
+        extraCats.forEach((cat, idx) => {
+          multiDemands.push({
+            nodeId: jNode.id,
+            demand: cat.baseDemand,
+            patternId: cat.patternId,
+            category: cat.categoryName || `Cat_${idx + 1}`,
+          });
+        });
+        extraCps.forEach((cp, idx) => {
+          multiDemands.push({
+            nodeId: jNode.id,
+            demand: cp.demand,
+            patternId: cp.patternId,
+            category: `Customer_${idx + 1}`,
+          });
+        });
+      }
+    } else if (extraCats.length > 0) {
+      multiDemands.push({
+        nodeId: jNode.id,
+        demand: primaryDemand,
+        patternId: jNode.patternId,
+        category: 'Primary',
+      });
+      extraCats.forEach((cat, idx) => {
+        multiDemands.push({
+          nodeId: jNode.id,
+          demand: cat.baseDemand,
+          patternId: cat.patternId,
+          category: cat.categoryName || `Cat_${idx + 1}`,
+        });
+      });
+    }
+  }
+  lines.push('');
+
+  // [RESERVOIRS]
+  lines.push('[RESERVOIRS]');
+  lines.push(';ID\tHead\tPattern');
+  for (const node of Object.values(activeNodes)) {
+    if (node.type === 'reservoir') {
+      lines.push(`${node.id}\t${node.head}\t${node.patternId || ''}\t;`);
+    }
+  }
+  lines.push('');
+
+  // [TANKS]
+  lines.push('[TANKS]');
+  lines.push(';ID\tElevation\tInitLevel\tMinLevel\tMaxLevel\tDiameter\tMinVol\tVolCurve\tOverflow');
+  for (const node of Object.values(activeNodes)) {
+    if (node.type === 'tank') {
+      const ovf = node.canOverflow ? 'YES' : '';
+      lines.push(
+        `${node.id}\t${node.elevation}\t${node.initLevel}\t${node.minLevel}\t${node.maxLevel}\t${node.diameter}\t${node.minVolume}\t${node.volumeCurveId || '*'}\t${ovf}\t;`
+      );
+    }
+  }
+  lines.push('');
+
+  // [PIPES]
+  lines.push('[PIPES]');
+  lines.push(';ID\tNode1\tNode2\tLength\tDiameter\tRoughness\tMinorLoss\tStatus');
+  for (const link of activeLinks) {
+    if (link.type === 'pipe') {
+      lines.push(
+        `${link.id}\t${link.fromNode}\t${link.toNode}\t${link.length}\t${link.diameter}\t${link.roughness}\t${link.minorLoss}\t${link.status}\t;`
+      );
+    }
+  }
+  lines.push('');
+
+  // [PUMPS]
+  lines.push('[PUMPS]');
+  lines.push(';ID\tNode1\tNode2\tParameters');
+  for (const link of activeLinks) {
+    if (link.type === 'pump') {
+      const parts: string[] = [];
+      const crvId = pumpCurveRefByLink[link.id];
+      if (crvId) parts.push(`HEAD ${crvId}`);
+      else if (link.power && link.power > 0) parts.push(`POWER ${link.power}`);
+      if (link.speed !== 1) parts.push(`SPEED ${link.speed}`);
+      if (link.patternId) parts.push(`PATTERN ${link.patternId}`);
+      lines.push(`${link.id}\t${link.fromNode}\t${link.toNode}\t${parts.join(' ')}\t;`);
+    }
+  }
+  lines.push('');
+
+  // [VALVES]
+  lines.push('[VALVES]');
+  lines.push(';ID\tNode1\tNode2\tDiameter\tType\tSetting\tMinorLoss');
+  for (const link of activeLinks) {
+    if (link.type === 'valve') {
+      lines.push(
+        `${link.id}\t${link.fromNode}\t${link.toNode}\t${link.diameter}\t${link.valveType}\t${link.setting}\t${link.minorLoss}\t;`
+      );
+    }
+  }
+  lines.push('');
+
+  // [STATUS] for closed pumps / valves or open/closed valves
+  const statusRows = activeLinks.filter(
+    (l) =>
+      (l.type === 'pump' && l.status === 'Closed') ||
+      (l.type === 'valve' && (l.status === 'Closed' || l.status === 'Open'))
+  );
+  if (statusRows.length > 0) {
+    lines.push('[STATUS]');
+    lines.push(';ID\tStatus');
+    for (const l of statusRows) {
+      lines.push(`${l.id}\t${l.status.toUpperCase()}`);
+    }
+    lines.push('');
+  }
+
+  // [DEMANDS]
+  if (multiDemands.length > 0) {
+    lines.push('[DEMANDS]');
+    lines.push(';Junction\tDemand\tPattern\tCategory');
+    for (const d of multiDemands) {
+      lines.push(
+        `${d.nodeId}\t${d.demand}\t${d.patternId || ''}\t;${d.category || ''}`
+      );
+    }
+    lines.push('');
+  }
+
+  // [PATTERNS]
+  lines.push('[PATTERNS]');
+  lines.push(';ID\tMultipliers');
+  for (const pat of Object.values(network.patterns)) {
+    if (!pat.multipliers.length) continue;
+    for (let i = 0; i < pat.multipliers.length; i += 6) {
+      const chunk = pat.multipliers.slice(i, i + 6).join('\t');
+      lines.push(`${pat.id}\t${chunk}`);
+    }
+  }
+  lines.push('');
+
+  // [CURVES]
+  lines.push('[CURVES]');
+  lines.push(';ID\tX-Value\tY-Value');
+  const allCurves = [...Object.values(network.curves), ...Object.values(extraAutoCurves)];
+  for (const curve of allCurves) {
+    if (!curve.points.length) continue;
+    lines.push(`;${curve.curveType}: ${curve.description}`);
+    for (const pt of curve.points) {
+      lines.push(`${curve.id}\t${pt.x}\t${pt.y}`);
+    }
+  }
+  lines.push('');
+
+  if (network.controls.length > 0) {
+    lines.push('[CONTROLS]');
+    for (const ctrl of network.controls) {
+      if (ctrl.enabled) lines.push(ctrl.text);
+    }
+    lines.push('');
+  }
+
+  if ((network.rules?.length ?? 0) > 0) {
+    lines.push('[RULES]');
+    for (const r of network.rules ?? []) {
+      if (r.enabled) {
+        lines.push(r.text);
+        lines.push('');
+      }
+    }
+  }
+
+  // [EMITTERS]
+  const emitterRows: Array<{ id: string; coeff: number }> = [];
+  for (const node of Object.values(activeNodes)) {
+    if (node.type !== 'junction') continue;
+    const baseEmit = typeof node.emitterCoeff === 'number' && node.emitterCoeff > 0 ? node.emitterCoeff : 0;
+    const leakEmit = extraLeakEmitterByNode[node.id] || 0;
+    const totalEmit = baseEmit + leakEmit;
+    if (totalEmit > 0) {
+      emitterRows.push({ id: node.id, coeff: Number(totalEmit.toFixed(6)) });
+    }
+  }
+  if (emitterRows.length > 0) {
+    lines.push('[EMITTERS]');
+    lines.push(';Junction\tFlowCoeff');
+    for (const er of emitterRows) {
+      lines.push(`${er.id}\t${er.coeff}`);
+    }
+    lines.push('');
+  }
+
+  // [QUALITY]
+  const initQualNodes = Object.values(activeNodes).filter(
+    (n) => typeof n.initQuality === 'number' && n.initQuality > 0
+  );
+  if (initQualNodes.length > 0) {
+    lines.push('[QUALITY]');
+    lines.push(';Node\tInitQual');
+    for (const n of initQualNodes) {
+      lines.push(`${n.id}\t${n.initQuality}`);
+    }
+    lines.push('');
+  }
+
+  // [SOURCES]
+  const sourceNodes = Object.values(activeNodes).filter(
+    (n) => n.chemicalSource && n.chemicalSource.strength > 0
+  );
+  if (sourceNodes.length > 0) {
+    lines.push('[SOURCES]');
+    lines.push(';Node\tType\tQuality\tPattern');
+    for (const n of sourceNodes) {
+      if (n.chemicalSource) {
+        lines.push(
+          `${n.id}\t${n.chemicalSource.type}\t${n.chemicalSource.strength}\t${n.chemicalSource.patternId || ''}`
+        );
+      }
+    }
+    lines.push('');
+  }
+
+  // [MIXING]
+  const tanksWithMixing = Object.values(activeNodes).filter(
+    (n) => n.type === 'tank' && (n.mixingModel && n.mixingModel !== 'MIXED')
+  );
+  if (tanksWithMixing.length > 0) {
+    lines.push('[MIXING]');
+    lines.push(';Tank\tModel\tFraction');
+    for (const n of tanksWithMixing) {
+      if (n.type === 'tank' && n.mixingModel) {
+        lines.push(
+          `${n.id}\t${n.mixingModel}\t${n.mixingModel === '2COMP' ? (n.mixingFraction ?? 0.5) : ''}`
+        );
+      }
+    }
+    lines.push('');
+  }
+
+  // [REACTIONS]
+  lines.push('[REACTIONS]');
+  lines.push(`Order Bulk\t${network.options.bulkOrder ?? 1}`);
+  lines.push(`Order Wall\t${network.options.wallOrder ?? 1}`);
+  lines.push(`Order Tank\t${network.options.tankOrder ?? 1}`);
+  lines.push(`Global Bulk\t${network.options.defaultBulkCoeff ?? -0.5}`);
+  lines.push(`Global Wall\t${network.options.defaultWallCoeff ?? -0.1}`);
+  if (typeof network.options.limitingPotential === 'number' && network.options.limitingPotential > 0) {
+    lines.push(`Limiting Potential\t${network.options.limitingPotential}`);
+  }
+  if (typeof network.options.roughnessCorrelation === 'number' && network.options.roughnessCorrelation !== 0) {
+    lines.push(`Roughness Correlation\t${network.options.roughnessCorrelation}`);
+  }
+  for (const l of activeLinks) {
+    if (l.type === 'pipe') {
+      if (typeof l.bulkCoeff === 'number') lines.push(`Bulk\t${l.id}\t${l.bulkCoeff}`);
+      if (typeof l.wallCoeff === 'number') lines.push(`Wall\t${l.id}\t${l.wallCoeff}`);
+    }
+  }
+  lines.push('');
+
+  // [ENERGY]
+  lines.push('[ENERGY]');
+  lines.push(`Global Efficiency\t${network.options.pumpEfficiencyDefault ?? 75}`);
+  lines.push(`Global Price\t${network.options.energyCostPerKwh ?? 1445}`);
+  if (network.options.energyPricePatternId) {
+    lines.push(`Global Pattern\t${network.options.energyPricePatternId}`);
+  }
+  lines.push(`Demand Charge\t${network.options.demandCharge ?? 0}`);
+  for (const l of activeLinks) {
+    if (l.type === 'pump') {
+      if (l.efficiencyCurveId) lines.push(`Pump\t${l.id}\tEfficiency\t${l.efficiencyCurveId}`);
+      if (typeof l.energyPrice === 'number') lines.push(`Pump\t${l.id}\tPrice\t${l.energyPrice}`);
+      if (l.energyPatternId) lines.push(`Pump\t${l.id}\tPattern\t${l.energyPatternId}`);
+    }
+  }
+  lines.push('');
+
+  // [TIMES]
+  lines.push('[TIMES]');
+  lines.push(`Duration\t${formatHourLabel(network.options.durationHours)}`);
+  lines.push(`Hydraulic Timestep\t${formatHourLabel(network.options.hydraulicTimestepHours)}`);
+  lines.push(`Pattern Timestep\t${formatHourLabel(network.options.patternTimestepHours)}`);
+  lines.push(`Pattern Start\t${formatHourLabel(network.options.patternStartHours ?? 0)}`);
+  lines.push(
+    `Report Timestep\t${formatHourLabel(
+      network.options.reportTimestepHours ?? network.options.hydraulicTimestepHours
+    )}`
+  );
+  lines.push(`Report Start\t${formatHourLabel(network.options.reportStartHours ?? 0)}`);
+  if (network.options.startClockTime) {
+    lines.push(`Start ClockTime\t${network.options.startClockTime}`);
+  }
+  lines.push('');
+
+  // [REPORT]
+  lines.push('[REPORT]');
+  lines.push('Status\tFULL');
+  lines.push('Summary\tYES');
+  lines.push('Energy\tYES');
+  lines.push('');
+
+  // [OPTIONS]
+  lines.push('[OPTIONS]');
+  lines.push(`Units\t${network.options.flowUnits}`);
+  lines.push(`Headloss\t${network.options.headlossFormula}`);
+  lines.push(`Specific Gravity\t${network.options.specificGravity}`);
+  lines.push(`Viscosity\t${network.options.viscosity}`);
+  lines.push(`Trials\t${network.options.trials}`);
+  lines.push(`Accuracy\t${network.options.accuracy}`);
+  if (network.options.unbalanced === 'STOP') {
+    lines.push('Unbalanced\tSTOP');
+  } else {
+    lines.push(`Unbalanced\tCONTINUE ${network.options.extraTrials ?? 10}`);
+  }
+  if (network.options.demandModel === 'PDA') {
+    lines.push('Demand Model\tPDA');
+    lines.push(`Minimum Pressure\t${network.options.minimumPressure ?? 0}`);
+    lines.push(`Required Pressure\t${network.options.requiredPressure ?? 10}`);
+    lines.push(`Pressure Exponent\t${network.options.pressureExponent ?? 0.5}`);
+  } else {
+    lines.push('Demand Model\tDDA');
+  }
+  lines.push(`Emitter Exponent\t${network.options.emitterExponent ?? 0.5}`);
+  lines.push(`Demand Multiplier\t${network.options.demandMultiplier}`);
+  if (typeof network.options.maxHeadError === 'number' && network.options.maxHeadError > 0) {
+    lines.push(`HeadError\t${network.options.maxHeadError}`);
+  }
+  if (typeof network.options.maxFlowChange === 'number' && network.options.maxFlowChange > 0) {
+    lines.push(`FlowChange\t${network.options.maxFlowChange}`);
+  }
+  lines.push(`Checkfreq\t${network.options.statusCheckFreq ?? 2}`);
+  lines.push(`Maxcheck\t${network.options.maxStatusCheck ?? 10}`);
+  lines.push(`Damplimit\t${network.options.dampingLimit ?? 0}`);
+  lines.push(`Tolerance\t${network.options.qualityTolerance ?? 0.01}`);
+  if (typeof network.options.diffusivity === 'number' && network.options.diffusivity !== 1) {
+    lines.push(`Diffusivity\t${network.options.diffusivity}`);
+  }
+
+  if (network.options.qualityType === 'TRACE') {
+    const traceTarget =
+      network.options.traceNodeId ||
+      Object.values(activeNodes).find((n) => n.type === 'reservoir')?.id ||
+      '';
+    lines.push(traceTarget ? `Quality\tTRACE ${traceTarget}` : 'Quality\tNONE');
+  } else {
+    lines.push(
+      `Quality\t${
+        network.options.qualityType === 'CHEMICAL'
+          ? `${network.options.chemicalName || 'Chlorine'} ${network.options.massUnits || 'mg/L'}`
+          : network.options.qualityType
+      }`
+    );
+  }
+  lines.push('');
+
+  lines.push('[COORDINATES]');
+  lines.push(';Node\tX-Coord\tY-Coord');
+  for (const node of Object.values(activeNodes)) {
+    lines.push(`${node.id}\t${node.lng.toFixed(6)}\t${node.lat.toFixed(6)}`);
+  }
+  lines.push('');
+
+  lines.push('[VERTICES]');
+  lines.push(';Link\tX-Coord\tY-Coord');
+  for (const link of activeLinks) {
+    for (const v of link.vertices) {
+      lines.push(`${link.id}\t${v.lng.toFixed(6)}\t${v.lat.toFixed(6)}`);
+    }
+  }
+  lines.push('');
+  lines.push('[END]');
+
+  return lines.join('\n');
+}
+
+export function exportToGeoJSON(
+  network: HydraulicNetwork,
+  timestepOrOptions?: TimestepResult | ExportGeoJsonOptions
+): string {
+  let timestep: TimestepResult | undefined;
+  let includeResults = true;
+  let selectedSet: Set<string> | undefined;
+  let includeCustomerPoints = false;
+
+  if (timestepOrOptions && 'timesteps' in timestepOrOptions === false && ('nodes' in timestepOrOptions || 'links' in timestepOrOptions)) {
+    timestep = timestepOrOptions as TimestepResult;
+  } else if (timestepOrOptions) {
+    const o = timestepOrOptions as ExportGeoJsonOptions;
+    timestep = o.timestep;
+    includeResults = o.includeResults ?? true;
+    selectedSet = o.selectedAssetKeys;
+    includeCustomerPoints = Boolean(o.includeCustomerPoints);
+  }
+
+  const features: Array<Record<string, unknown>> = [];
+
+  for (const link of Object.values(network.links)) {
+    if (selectedSet && !selectedSet.has(`link:${link.id}`)) continue;
+    const fromNode = network.nodes[link.fromNode];
+    const toNode = network.nodes[link.toNode];
+    if (!fromNode || !toNode) continue;
+
+    const coords: number[][] = [
+      [Number(fromNode.lng.toFixed(7)), Number(fromNode.lat.toFixed(7))],
+      ...link.vertices.map((v) => [Number(v.lng.toFixed(7)), Number(v.lat.toFixed(7))]),
+      [Number(toNode.lng.toFixed(7)), Number(toNode.lat.toFixed(7))],
+    ];
+    const res = includeResults ? timestep?.links[link.id] : undefined;
+
+    features.push({
+      type: 'Feature',
+      geometry: {
+        type: 'LineString',
+        coordinates: coords,
+      },
+      properties: {
+        id: link.id,
+        category: 'link',
+        linkType: link.type,
+        enabled: link.enabled !== false,
+        fromNode: link.fromNode,
+        toNode: link.toNode,
+        tag: link.tag || undefined,
+        description: link.description || undefined,
+        length: link.type === 'pipe' ? link.length : undefined,
+        diameter: link.type !== 'pump' ? link.diameter : undefined,
+        roughness: link.type === 'pipe' ? link.roughness : undefined,
+        material: link.type === 'pipe' ? link.material : undefined,
+        installYear: link.type === 'pipe' ? link.installYear : undefined,
+        leakArea: link.type === 'pipe' ? link.leakArea : undefined,
+        leakExpansion: link.type === 'pipe' ? link.leakExpansion : undefined,
+        flow: res ? Number(res.flow.toFixed(4)) : undefined,
+        velocity: res ? Number(res.velocity.toFixed(4)) : undefined,
+        unitHeadloss: res ? Number(res.unitHeadloss.toFixed(4)) : undefined,
+        headloss: res ? Number(res.headloss.toFixed(4)) : undefined,
+        status: res ? res.status : link.status,
+        ...(link.customAttributes || {}),
+      },
+    });
+  }
+
+  for (const node of Object.values(network.nodes)) {
+    if (selectedSet && !selectedSet.has(`node:${node.id}`)) continue;
+    const res = includeResults ? timestep?.nodes[node.id] : undefined;
+    features.push({
+      type: 'Feature',
+      geometry: {
+        type: 'Point',
+        coordinates: [Number(node.lng.toFixed(7)), Number(node.lat.toFixed(7))],
+      },
+      properties: {
+        id: node.id,
+        category: 'node',
+        nodeType: node.type,
+        enabled: node.enabled !== false,
+        elevation: node.elevation,
+        tag: node.tag || undefined,
+        description: node.description || undefined,
+        baseDemand: node.type === 'junction' ? node.baseDemand : undefined,
+        head: res ? Number(res.head.toFixed(4)) : undefined,
+        pressure: res ? Number(res.pressure.toFixed(4)) : undefined,
+        demand: res ? Number(res.demand.toFixed(4)) : undefined,
+        waterAge: res ? Number(res.waterAge.toFixed(3)) : undefined,
+        quality: res ? Number(res.quality.toFixed(4)) : undefined,
+        ...(node.customAttributes || {}),
+      },
+    });
+  }
+
+  if (includeCustomerPoints) {
+    for (const cp of Object.values(network.customerPoints ?? {})) {
+      if (selectedSet && !selectedSet.has(`customer:${cp.id}`)) continue;
+      features.push({
+        type: 'Feature',
+        geometry: {
+          type: 'Point',
+          coordinates: [Number(cp.lng.toFixed(7)), Number(cp.lat.toFixed(7))],
+        },
+        properties: {
+          id: cp.id,
+          category: 'customer',
+          label: cp.label,
+          customerNumber: cp.customerNumber || undefined,
+          tariffClass: cp.tariffClass || undefined,
+          monthlyUsageM3: cp.monthlyUsageM3,
+          baseDemand: cp.baseDemand,
+          allocatedNodeId: cp.allocatedNodeId || undefined,
+          allocatedPipeId: cp.allocatedPipeId || undefined,
+          zone: cp.zone || undefined,
+          enabled: cp.enabled !== false,
+          ...(cp.customAttributes || {}),
+        },
+      });
+    }
+  }
+
+  return JSON.stringify(
+    {
+      type: 'FeatureCollection',
+      name: network.name,
+      copyright: 'Copyright (c) ZeecDev (MIT License) - Indopanet',
+      crs: { type: 'name', properties: { name: 'urn:ogc:def:crs:OGC:1.3:CRS84' } },
+      features,
+    },
+    null,
+    2
+  );
+}
+
+export function exportResultsCSV(
+  network: HydraulicNetwork,
+  simResult: SimulationResult,
+  timestepIndex: number,
+  lang: 'id' | 'en' = 'id'
+): string {
+  const ts = simResult.timesteps[timestepIndex] ?? simResult.timesteps[0];
+  if (!ts) return '';
+
+  const rows: string[] = [];
+  rows.push(`# Indopanet Hydraulic Simulation Report - ${network.name} (${ts.timeLabel})`);
+  rows.push(`# Copyright (c) ZeecDev (MIT Open Source Edition) | Engine: ${simResult.engineUsed}`);
+  rows.push('');
+  rows.push(
+    lang === 'en'
+      ? 'NODE_ID,Type,Elevation,Demand,Head,Pressure,WaterAge_hr,Quality'
+      : 'ELEMEN_NODE,Tipe,Elevasi,Demand,Head,Tekanan,Umur_Air_jam,Kualitas'
+  );
+  for (const node of Object.values(network.nodes)) {
+    const r = ts.nodes[node.id];
+    rows.push(
+      `${node.id},${node.type},${node.elevation},${r ? r.demand.toFixed(3) : ''},${r ? r.head.toFixed(3) : ''},${r ? r.pressure.toFixed(3) : ''},${r ? r.waterAge.toFixed(2) : ''},${r ? r.quality.toFixed(3) : ''}`
+    );
+  }
+  rows.push('');
+  rows.push(
+    lang === 'en'
+      ? 'LINK_ID,Type,From,To,Length,Diameter,Flow,Velocity,UnitHeadloss,Status'
+      : 'ELEMEN_LINK,Tipe,Dari,Ke,Panjang,Diameter,Debit,Kecepatan,Headloss_Unit,Status'
+  );
+  for (const link of Object.values(network.links)) {
+    const r = ts.links[link.id];
+    const len = link.type === 'pipe' ? link.length : 0;
+    const dia = link.type !== 'pump' ? link.diameter : 0;
+    rows.push(
+      `${link.id},${link.type},${link.fromNode},${link.toNode},${len},${dia},${r ? r.flow.toFixed(3) : ''},${r ? r.velocity.toFixed(3) : ''},${r ? r.unitHeadloss.toFixed(3) : ''},${r ? r.status : link.status}`
+    );
+  }
+  return rows.join('\n');
+}

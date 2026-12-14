@@ -1,0 +1,146 @@
+/**
+ * Indopanet Desktop Wrapper (Electron Main Process)
+ * Copyright (c) ZeecDev (MIT Open Source Edition)
+ */
+const { app, BrowserWindow, dialog, ipcMain, Menu } = require('electron');
+const fs = require('fs');
+const path = require('path');
+
+let mainWindow = null;
+let pendingOpenFilePath = null;
+
+function isSupportedModelArg(arg) {
+  if (!arg || arg.startsWith('-')) return false;
+  const lower = arg.toLowerCase();
+  return lower.endsWith('.inp') || lower.endsWith('.json') || lower.endsWith('.geojson') || lower.endsWith('.ejsdb');
+}
+
+function readModelFilePayload(filePath) {
+  try {
+    const content = fs.readFileSync(filePath, 'utf8');
+    return {
+      filePath,
+      name: path.basename(filePath),
+      content,
+    };
+  } catch {
+    return null;
+  }
+}
+
+for (const arg of process.argv.slice(1)) {
+  if (isSupportedModelArg(arg) && fs.existsSync(arg)) {
+    pendingOpenFilePath = arg;
+    break;
+  }
+}
+
+app.on('open-file', (event, filePath) => {
+  event.preventDefault();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    const payload = readModelFilePayload(filePath);
+    if (payload) mainWindow.webContents.send('indopanet:open-external-file', payload);
+  } else {
+    pendingOpenFilePath = filePath;
+  }
+});
+
+function createMainWindow() {
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1024,
+    minHeight: 680,
+    title: 'Indopanet Desktop — Simulasi Hidrolika Jaringan Air Indonesia (© ZeecDev)',
+    backgroundColor: '#f0f9ff',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  mainWindow = win;
+  win.setMenuBarVisibility(false);
+
+  const menu = Menu.buildFromTemplate([
+    {
+      label: 'Indopanet',
+      submenu: [
+        { role: 'reload' },
+        { role: 'toggleDevTools', accelerator: 'F12' },
+        { type: 'separator' },
+        { role: 'quit' },
+      ],
+    },
+  ]);
+  Menu.setApplicationMenu(menu);
+
+  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+}
+
+ipcMain.handle('indopanet:open-file', async () => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: 'Buka Proyek Indopanet atau Model EPANET (.inp)',
+    properties: ['openFile'],
+    filters: [
+      { name: 'Indopanet & EPANET Files', extensions: ['inp', 'json', 'geojson', 'ejsdb'] },
+      { name: 'EPANET Input (.inp)', extensions: ['inp'] },
+      { name: 'Indopanet Project (.indopanet.json)', extensions: ['json'] },
+    ],
+  });
+  if (res.canceled || !res.filePaths[0]) return { canceled: true };
+  const payload = readModelFilePayload(res.filePaths[0]);
+  return payload ? { canceled: false, ...payload } : { canceled: true };
+});
+
+ipcMain.handle('indopanet:save-file', async (_event, opts) => {
+  const { suggestedName, content, base64, existingPath } = opts || {};
+  let targetPath = existingPath;
+
+  if (!targetPath) {
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: 'Simpan Berkas Indopanet',
+      defaultPath: suggestedName || 'jaringan_indopanet.indopanet.json',
+      filters: [
+        { name: 'Indopanet Project (.indopanet.json)', extensions: ['json'] },
+        { name: 'EPANET Input (.inp)', extensions: ['inp'] },
+        { name: 'Excel Workbook (.xlsx)', extensions: ['xlsx'] },
+        { name: 'GeoJSON (.geojson)', extensions: ['geojson'] },
+        { name: 'CSV (.csv)', extensions: ['csv'] },
+      ],
+    });
+    if (res.canceled || !res.filePath) return { canceled: true };
+    targetPath = res.filePath;
+  }
+
+  if (base64) {
+    fs.writeFileSync(targetPath, Buffer.from(base64, 'base64'));
+  } else {
+    fs.writeFileSync(targetPath, String(content ?? ''), 'utf8');
+  }
+  return {
+    canceled: false,
+    filePath: targetPath,
+    name: path.basename(targetPath),
+  };
+});
+
+ipcMain.handle('indopanet:consume-pending-file', async () => {
+  if (!pendingOpenFilePath) return null;
+  const payload = readModelFilePayload(pendingOpenFilePath);
+  pendingOpenFilePath = null;
+  return payload;
+});
+
+app.whenReady().then(() => {
+  createMainWindow();
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});

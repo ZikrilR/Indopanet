@@ -1,0 +1,33 @@
+appId: dev.zeecdev.indopanet
+productName: Indopanet
+copyright: Copyright (c) 2026 ZeecDev (MIT License)
+directories:
+  output: release
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+fileAssociations:
+  - ext: inp
+    name: EPANET Hydraulic Network
+    description: Berkas Model Jaringan EPANET 2.2 (.inp)
+  - ext: indopanet
+    name: Indopanet Project
+    description: Berkas Proyek Hidrolika Indopanet
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Indopanet Hidrolika Air Minum
+portable:
+  artifactName: Indopanet-Portable-${version}-x64.exe

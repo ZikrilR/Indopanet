@@ -1,0 +1,187 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile stored under users/{userId}/private/profile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "updatedAt"]
+    },
+    "HydraulicProject": {
+      "title": "HydraulicProject",
+      "description": "Cloud-stored EPANET hydraulic network model with GIS settings.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "basemap": {
+          "type": "string",
+          "enum": ["carto-light", "carto-dark", "osm", "satellite", "topo", "cad-grid"]
+        },
+        "flowUnits": {
+          "type": "string",
+          "enum": ["LPS", "LPM", "MLD", "CMH", "GPM", "CFS", "MGD"]
+        },
+        "headlossFormula": {
+          "type": "string",
+          "enum": ["H-W", "D-W", "C-M"]
+        },
+        "nodeCount": {
+          "type": "integer"
+        },
+        "linkCount": {
+          "type": "integer"
+        },
+        "inpContent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 800000
+        },
+        "gisOverlayGeoJson": {
+          "type": "string",
+          "maxLength": 150000
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "description",
+        "basemap",
+        "flowUnits",
+        "headlossFormula",
+        "nodeCount",
+        "linkCount",
+        "inpContent",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProjectScenario": {
+      "title": "ProjectScenario",
+      "description": "What-if simulation scenario snapshot attached to a HydraulicProject.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "demandMultiplier": {
+          "type": "number"
+        },
+        "inpContent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 800000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "projectId",
+        "ownerId",
+        "name",
+        "notes",
+        "demandMultiplier",
+        "inpContent",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/profile": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private profile PII isolated per user."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/HydraulicProject" },
+      "description": "User-owned Indopanet hydraulic network models stored in Cloud Storage."
+    },
+    "/projects/{projectId}/scenarios/{scenarioId}": {
+      "schema": { "$ref": "#/entities/ProjectScenario" },
+      "description": "Scenario variants belonging to a parent hydraulic project."
+    }
+  }
+}

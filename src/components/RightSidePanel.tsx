@@ -1,0 +1,1626 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeftRight,
+  ChevronDown,
+  ChevronRight,
+  Compass,
+  Eye,
+  EyeOff,
+  Layers,
+  Mountain,
+  Plus,
+  Save,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import {
+  AssetSelectionItem,
+  BasemapStyle,
+  ColorRampId,
+  CustomMapLayer,
+  CustomerPoint,
+  ElevationSourceId,
+  ElevationUnit,
+  HydraulicNetwork,
+  LinkColorBy,
+  LinkLabelBy,
+  NetworkLink,
+  NetworkNode,
+  NodeColorBy,
+  NodeLabelBy,
+  NodeSizeMode,
+  PipeStatus,
+  SymbologyPaletteMode,
+  SymbologyRangeMode,
+  SymbologyScaleScope,
+  SymbologyTheme,
+  TimestepResult,
+  UserDemLayerConfig,
+} from '../engine/types';
+import { ELEVATION_SOURCES, validateIndonesiaCoordinates } from '../services/elevationService';
+import {
+  INDONESIAN_UTM_ZONES,
+  detectNaturalUtmZone,
+  getUtmZoneInfo,
+} from '../engine/utmProjection';
+import { getUnitConversion } from '../engine/units';
+import {
+  COLOR_RAMPS,
+  computeClassifiedScale,
+  resampleRampColors,
+} from '../utils/colorScales';
+import { AssetInspectorPanel } from './AssetInspectorPanel';
+
+export interface RightSidePanelProps {
+  lang: 'id' | 'en';
+  isOpen: boolean;
+  activeTab: 'asset' | 'map';
+  onChangeTab: (tab: 'asset' | 'map') => void;
+  network: HydraulicNetwork;
+  timestep?: TimestepResult;
+  selectedAssets: AssetSelectionItem[];
+  onSelectAssets: (items: AssetSelectionItem[]) => void;
+  onUpdateNode: (nodeId: string, patch: Partial<NetworkNode>) => void;
+  onUpdateLink: (linkId: string, patch: Partial<NetworkLink>) => void;
+  onUpdateCustomer: (cpId: string, patch: Partial<CustomerPoint>) => void;
+  onDeleteSelected: () => void;
+  onBatchUpdateSelected: (patch: {
+    enabled?: boolean;
+    elevation?: number;
+    diameter?: number;
+    roughness?: number;
+    status?: PipeStatus;
+    tag?: string;
+    customAttribute?: { name: string; value: string | number | null };
+  }) => void;
+  onZoomToAsset: (kind: 'node' | 'link' | 'customer', id: string) => void;
+  onOpenGraphForAsset: (kind: 'node' | 'link', id: string) => void;
+  onReverseLink: (linkId: string) => void;
+  onSplitPipe: (pipeId: string) => void;
+  onMergeTwoJunctions: (aId: string, bId: string) => void;
+  onConnectCustomerPoint: (cpId: string, pipeId: string) => void;
+  onDisconnectCustomerPoint: (cpId: string) => void;
+  onRedrawPipe?: (pipeId: string) => void;
+  onReconnectLink?: (linkId: string) => void;
+  // Map Tab props
+  basemap: BasemapStyle;
+  basemapVisible: boolean;
+  onToggleBasemapVisible: () => void;
+  onChangeBasemap: (bm: BasemapStyle) => void;
+  nodeColorBy: NodeColorBy;
+  onChangeNodeColorBy: (v: NodeColorBy) => void;
+  nodeRangeMode: SymbologyRangeMode;
+  onChangeNodeRangeMode: (m: SymbologyRangeMode) => void;
+  nodeRamp: ColorRampId;
+  onChangeNodeRamp: (r: ColorRampId) => void;
+  nodeClasses: number;
+  onChangeNodeClasses: (c: number) => void;
+  nodePaletteMode: SymbologyPaletteMode;
+  onChangeNodePaletteMode: (m: SymbologyPaletteMode) => void;
+  nodeReversed: boolean;
+  onToggleNodeReversed: () => void;
+  nodeManualBreaks: number[];
+  onChangeNodeManualBreaks: (b: number[]) => void;
+  nodeManualColors: string[];
+  onChangeNodeManualColors: (c: string[]) => void;
+  nodeSizeMode: NodeSizeMode;
+  onChangeNodeSizeMode: (s: NodeSizeMode) => void;
+  linkColorBy: LinkColorBy;
+  onChangeLinkColorBy: (v: LinkColorBy) => void;
+  linkRangeMode: SymbologyRangeMode;
+  onChangeLinkRangeMode: (m: SymbologyRangeMode) => void;
+  linkRamp: ColorRampId;
+  onChangeLinkRamp: (r: ColorRampId) => void;
+  linkClasses: number;
+  onChangeLinkClasses: (c: number) => void;
+  linkPaletteMode: SymbologyPaletteMode;
+  onChangeLinkPaletteMode: (m: SymbologyPaletteMode) => void;
+  linkReversed: boolean;
+  onToggleLinkReversed: () => void;
+  linkManualBreaks: number[];
+  onChangeLinkManualBreaks: (b: number[]) => void;
+  linkManualColors: string[];
+  onChangeLinkManualColors: (c: string[]) => void;
+  nodeLabelBy: NodeLabelBy;
+  onChangeNodeLabelBy: (v: NodeLabelBy) => void;
+  linkLabelBy: LinkLabelBy;
+  onChangeLinkLabelBy: (v: LinkLabelBy) => void;
+  defaultNodeColor: string;
+  onChangeDefaultNodeColor: (c: string) => void;
+  defaultLinkColor: string;
+  onChangeDefaultLinkColor: (c: string) => void;
+  symScaleScope: SymbologyScaleScope;
+  onChangeSymScaleScope: (s: SymbologyScaleScope) => void;
+  savedThemes: SymbologyTheme[];
+  activeThemeId: string;
+  onSelectTheme: (themeId: string) => void;
+  onSaveTheme: (name: string) => void;
+  onClearTheme: () => void;
+  showZones: boolean;
+  onToggleShowZones: () => void;
+  showCustomerPoints: boolean;
+  onToggleShowCustomerPoints: () => void;
+  showFlowArrows: boolean;
+  onToggleShowFlowArrows: () => void;
+  onFetchDemSingle: (nodeId: string) => void;
+  onFetchDemAll: () => void;
+  isFetchingDem: boolean;
+  elevationSource: ElevationSourceId;
+  onChangeElevationSource: (src: ElevationSourceId) => void;
+  autoSrtmElevation: boolean;
+  onToggleAutoSrtmElevation: () => void;
+  datumOffsetM: number;
+  onChangeDatumOffsetM: (offset: number) => void;
+  userDem: UserDemLayerConfig | null;
+  onUploadUserDemFile: (file: File) => void;
+  onUpdateUserDem: (patch: Partial<UserDemLayerConfig>) => void;
+  onClearUserDem: () => void;
+  onImportGeoJsonFile: (file: File) => void;
+  hasGeoOverlay: boolean;
+  onClearGeoOverlay: () => void;
+  customMapLayers: CustomMapLayer[];
+  onAddCustomXyzLayer: (name: string, url: string) => void;
+  onToggleCustomLayer: (layerId: string) => void;
+  onRemoveCustomLayer: (layerId: string) => void;
+  currentViewport?: { lat: number; lng: number; zoom: number };
+  onChangeCoordinateSettings?: (patch: {
+    preferredUtmZone?: string;
+    displayCrs?: 'WGS84' | 'UTM';
+  }) => void;
+  onConvertRawProjectedToUtm?: (utmZoneId: string) => void;
+}
+
+export const RightSidePanel: React.FC<RightSidePanelProps> = ({
+  lang,
+  isOpen,
+  activeTab,
+  onChangeTab,
+  network,
+  timestep,
+  selectedAssets,
+  onSelectAssets,
+  onUpdateNode,
+  onUpdateLink,
+  onUpdateCustomer,
+  onDeleteSelected,
+  onBatchUpdateSelected,
+  onZoomToAsset,
+  onOpenGraphForAsset,
+  onReverseLink,
+  onSplitPipe,
+  onMergeTwoJunctions,
+  onConnectCustomerPoint,
+  onDisconnectCustomerPoint,
+  onRedrawPipe,
+  onReconnectLink,
+  basemap,
+  basemapVisible,
+  onToggleBasemapVisible,
+  onChangeBasemap,
+  nodeColorBy,
+  onChangeNodeColorBy,
+  nodeRangeMode,
+  onChangeNodeRangeMode,
+  nodeRamp,
+  onChangeNodeRamp,
+  nodeClasses,
+  onChangeNodeClasses,
+  nodePaletteMode,
+  onChangeNodePaletteMode,
+  nodeReversed,
+  onToggleNodeReversed,
+  nodeManualBreaks,
+  onChangeNodeManualBreaks,
+  nodeManualColors,
+  onChangeNodeManualColors,
+  nodeSizeMode,
+  onChangeNodeSizeMode,
+  linkColorBy,
+  onChangeLinkColorBy,
+  linkRangeMode,
+  onChangeLinkRangeMode,
+  linkRamp,
+  onChangeLinkRamp,
+  linkClasses,
+  onChangeLinkClasses,
+  linkPaletteMode,
+  onChangeLinkPaletteMode,
+  linkReversed,
+  onToggleLinkReversed,
+  linkManualBreaks,
+  onChangeLinkManualBreaks,
+  linkManualColors,
+  onChangeLinkManualColors,
+  nodeLabelBy,
+  onChangeNodeLabelBy,
+  linkLabelBy,
+  onChangeLinkLabelBy,
+  defaultNodeColor,
+  onChangeDefaultNodeColor,
+  defaultLinkColor,
+  onChangeDefaultLinkColor,
+  symScaleScope,
+  onChangeSymScaleScope,
+  savedThemes,
+  activeThemeId,
+  onSelectTheme,
+  onSaveTheme,
+  onClearTheme,
+  showZones,
+  onToggleShowZones,
+  showCustomerPoints,
+  onToggleShowCustomerPoints,
+  showFlowArrows,
+  onToggleShowFlowArrows,
+  onFetchDemSingle,
+  onFetchDemAll,
+  isFetchingDem,
+  elevationSource,
+  onChangeElevationSource,
+  autoSrtmElevation,
+  onToggleAutoSrtmElevation,
+  datumOffsetM,
+  onChangeDatumOffsetM,
+  userDem,
+  onUploadUserDemFile,
+  onUpdateUserDem,
+  onClearUserDem,
+  onImportGeoJsonFile,
+  hasGeoOverlay,
+  onClearGeoOverlay,
+  customMapLayers,
+  onAddCustomXyzLayer,
+  onToggleCustomLayer,
+  onRemoveCustomLayer,
+  currentViewport,
+  onChangeCoordinateSettings,
+  onConvertRawProjectedToUtm,
+}) => {
+  const [symNodeOpen, setSymNodeOpen] = useState(true);
+  const [symLinkOpen, setSymLinkOpen] = useState(true);
+  const [symZoneOpen, setSymZoneOpen] = useState(true);
+  const [elevOpen, setElevOpen] = useState(true);
+  const [layersOpen, setLayersOpen] = useState(true);
+  const [openRampPicker, setOpenRampPicker] = useState<'node' | 'link' | null>(null);
+  const [saveThemePrompt, setSaveThemePrompt] = useState(false);
+  const [themeDraftName, setThemeDraftName] = useState(
+    lang === 'id' ? 'Tekanan & Aliran' : 'Pressure & Flow'
+  );
+  const [newXyzName, setNewXyzName] = useState(
+    lang === 'id' ? 'OpenTopo / Peta Kustom' : 'OpenTopo / Custom Map'
+  );
+  const [newXyzUrl, setNewXyzUrl] = useState('');
+
+  const geoInputRef = useRef<HTMLInputElement | null>(null);
+  const demInputRef = useRef<HTMLInputElement | null>(null);
+  const conv = getUnitConversion(network.options.flowUnits, network.options.specificGravity);
+
+  const nodePreviewColors = useMemo(
+    () =>
+      nodeRangeMode === 'manual' && nodeManualColors.length > 0
+        ? Array.from({ length: nodeClasses }, (_, i) => nodeManualColors[i] || '#38bdf8')
+        : resampleRampColors(nodeRamp, nodeClasses, nodeReversed, nodePaletteMode),
+    [nodeRangeMode, nodeManualColors, nodeRamp, nodeClasses, nodeReversed, nodePaletteMode]
+  );
+
+  const linkPreviewColors = useMemo(
+    () =>
+      linkRangeMode === 'manual' && linkManualColors.length > 0
+        ? Array.from({ length: linkClasses }, (_, i) => linkManualColors[i] || '#0284c7')
+        : resampleRampColors(linkRamp, linkClasses, linkReversed, linkPaletteMode),
+    [linkRangeMode, linkManualColors, linkRamp, linkClasses, linkReversed, linkPaletteMode]
+  );
+
+  const activeNodeVals = useMemo(() => {
+    if (nodeColorBy === 'none') return [];
+    const vals: number[] = [];
+    for (const node of Object.values(network.nodes)) {
+      if (nodeColorBy === 'elevation') vals.push(node.elevation);
+      else if (timestep?.nodes[node.id]) {
+        const nr = timestep.nodes[node.id];
+        if (nodeColorBy === 'pressure' && node.type === 'junction') vals.push(nr.pressure);
+        else if (nodeColorBy === 'head') vals.push(nr.head);
+        else if (nodeColorBy === 'demand' || nodeColorBy === 'actualDemand') vals.push(Math.abs(nr.demand));
+        else if (nodeColorBy === 'waterAge') vals.push(nr.waterAge);
+        else if (nodeColorBy === 'quality') vals.push(nr.quality);
+      }
+    }
+    return vals;
+  }, [network.nodes, timestep, nodeColorBy]);
+
+  const activeLinkVals = useMemo(() => {
+    if (linkColorBy === 'none' || linkColorBy === 'status') return [];
+    const vals: number[] = [];
+    for (const link of Object.values(network.links)) {
+      if (linkColorBy === 'diameter' && link.type !== 'pump') vals.push(link.diameter);
+      else if (linkColorBy === 'roughness' && link.type === 'pipe') vals.push(link.roughness);
+      else if (timestep?.links[link.id]) {
+        const lr = timestep.links[link.id];
+        if (linkColorBy === 'flow') vals.push(Math.abs(lr.flow));
+        else if (linkColorBy === 'velocity') vals.push(lr.velocity);
+        else if (linkColorBy === 'unitHeadloss') vals.push(lr.unitHeadloss);
+      }
+    }
+    return vals;
+  }, [network.links, timestep, linkColorBy]);
+
+  if (!isOpen) return null;
+
+  return (
+    <aside
+      aria-label={lang === 'id' ? 'Panel Properti dan Peta' : 'Asset and Map Panel'}
+      className="fixed md:static top-20 bottom-7 md:top-auto md:bottom-auto right-0 w-80 shrink-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-l border-sky-200/80 dark:border-sky-900/60 flex flex-col h-[calc(100vh-6.75rem)] md:h-full z-[540] md:z-[500] overflow-hidden shadow-xl md:shadow-none"
+    >
+      {/* Exact epanet-js 2-Tab Header: Asset | Map */}
+      <div
+        role="tablist"
+        aria-label={lang === 'id' ? 'Tab Panel Kanan' : 'Right Panel Tabs'}
+        className="flex border-b border-sky-200/80 dark:border-slate-800 px-3 shrink-0 bg-sky-50/50 dark:bg-slate-950/40"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'asset'}
+          onClick={() => onChangeTab('asset')}
+          className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
+            activeTab === 'asset'
+              ? 'border-sky-600 text-sky-700 dark:text-cyan-300'
+              : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+          }`}
+        >
+          {lang === 'id' ? 'Aset' : 'Asset'}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'map'}
+          onClick={() => onChangeTab('map')}
+          className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
+            activeTab === 'map'
+              ? 'border-sky-600 text-sky-700 dark:text-cyan-300'
+              : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+          }`}
+        >
+          {lang === 'id' ? 'Peta' : 'Map'}
+        </button>
+      </div>
+
+      {/* Tab Body */}
+      <div className="flex-1 overflow-y-auto p-3.5 text-xs">
+        {activeTab === 'asset' && (
+          <AssetInspectorPanel
+            network={network}
+            timestep={timestep}
+            selectedAssets={selectedAssets}
+            onSelectAssets={onSelectAssets}
+            onUpdateNode={onUpdateNode}
+            onUpdateLink={onUpdateLink}
+            onUpdateCustomer={onUpdateCustomer}
+            onDeleteSelected={onDeleteSelected}
+            onBatchUpdateSelected={onBatchUpdateSelected}
+            onFetchDemSingle={onFetchDemSingle}
+            isFetchingDem={isFetchingDem}
+            onZoomToAsset={onZoomToAsset}
+            onOpenGraphForAsset={onOpenGraphForAsset}
+            onReverseLink={onReverseLink}
+            onSplitPipe={onSplitPipe}
+            onMergeTwoJunctions={onMergeTwoJunctions}
+            onConnectCustomerPoint={onConnectCustomerPoint}
+            onDisconnectCustomerPoint={onDisconnectCustomerPoint}
+            onRedrawPipe={onRedrawPipe}
+            onReconnectLink={onReconnectLink}
+          />
+        )}
+
+        {/* Exact epanet-js Map Tab: Simbologi + Map data */}
+        {activeTab === 'map' && (
+          <div className="space-y-4">
+            <section className="space-y-3">
+              <h2 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                {lang === 'id' ? 'Simbologi' : 'Symbology'}
+              </h2>
+
+              {/* Ice-Cyan Theme & Symbology Range Scope Bar */}
+              <div className="bg-sky-50/90 dark:bg-sky-950/35 border border-sky-200/80 dark:border-sky-800/70 rounded-md px-2.5 py-2 space-y-2">
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="sym-theme"
+                    className="text-slate-700 dark:text-slate-300 font-medium shrink-0"
+                  >
+                    {lang === 'id' ? 'Tema' : 'Theme'}
+                  </label>
+                  <select
+                    id="sym-theme"
+                    value={activeThemeId}
+                    onChange={(e) => onSelectTheme(e.target.value)}
+                    className="flex-1 min-w-0 px-2 py-1 bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
+                  >
+                    <option value="new-theme">{lang === 'id' ? 'Tema baru' : 'New theme'}</option>
+                    {savedThemes.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setSaveThemePrompt((v) => !v)}
+                    title={lang === 'id' ? 'Simpan tema simbologi' : 'Save theme'}
+                    aria-label={lang === 'id' ? 'Simpan tema' : 'Save theme'}
+                    className="p-1 text-slate-600 dark:text-slate-300 hover:bg-sky-100 dark:hover:bg-sky-900/50 rounded shrink-0"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClearTheme}
+                    title={lang === 'id' ? 'Bersihkan tema' : 'Clear theme'}
+                    aria-label={lang === 'id' ? 'Bersihkan tema' : 'Clear theme'}
+                    className="p-1 text-slate-500 hover:text-slate-800 dark:hover:text-white rounded shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-slate-600 dark:text-slate-300 shrink-0">
+                    {lang === 'id' ? 'Skala Rentang' : 'Ramp Scope'}
+                  </span>
+                  <select
+                    aria-label={lang === 'id' ? 'Skala Rentang Simbologi' : 'Symbology Ramp Scope'}
+                    value={symScaleScope}
+                    onChange={(e) => onChangeSymScaleScope(e.target.value as SymbologyScaleScope)}
+                    className="flex-1 min-w-0 px-2 py-1 bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
+                  >
+                    <option value="current-step">
+                      {lang === 'id' ? 'Langkah waktu aktif' : 'Active timestep'}
+                    </option>
+                    <option value="all-steps">
+                      {lang === 'id' ? 'Semua langkah waktu (EPS)' : 'All timesteps (EPS)'}
+                    </option>
+                  </select>
+                </div>
+
+                {saveThemePrompt && (
+                  <div className="flex items-center gap-1.5 pt-1">
+                    <input
+                      type="text"
+                      value={themeDraftName}
+                      onChange={(e) => setThemeDraftName(e.target.value)}
+                      placeholder={lang === 'id' ? 'Nama tema...' : 'Theme name...'}
+                      className="flex-1 px-2 py-1 text-xs bg-white dark:bg-slate-900 border border-sky-300 dark:border-sky-700 rounded"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (themeDraftName.trim()) {
+                          onSaveTheme(themeDraftName.trim());
+                          setSaveThemePrompt(false);
+                        }
+                      }}
+                      className="px-2.5 py-1 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded"
+                    >
+                      OK
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Simbologi node */}
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setSymNodeOpen((v) => !v)}
+                  className="w-full flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200 mb-2.5"
+                >
+                  {symNodeOpen ? (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  )}
+                  <span>{lang === 'id' ? 'Simbologi node' : 'Node symbology'}</span>
+                </button>
+                {symNodeOpen && (
+                  <div className="space-y-2.5 pl-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="w-24 text-slate-500 leading-tight">
+                        {lang === 'id' ? 'Warna berdasarkan' : 'Color by'}
+                      </span>
+                      <select
+                        aria-label="Node Color by"
+                        value={nodeColorBy}
+                        onChange={(e) => onChangeNodeColorBy(e.target.value as NodeColorBy)}
+                        className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                      >
+                        <option value="pressure">{lang === 'id' ? `Tekanan (${conv.pressureLabel})` : `Pressure (${conv.pressureLabel})`}</option>
+                        <option value="head">Hydraulic Head ({conv.lengthLabel})</option>
+                        <option value="elevation">{lang === 'id' ? `Elevasi (${conv.lengthLabel})` : `Elevation (${conv.lengthLabel})`}</option>
+                        <option value="demand">Demand ({conv.flowLabel})</option>
+                        <option value="actualDemand">{lang === 'id' ? `Demand Aktual (${conv.flowLabel})` : `Actual Demand (${conv.flowLabel})`}</option>
+                        <option value="waterAge">{lang === 'id' ? 'Umur Air (Jam)' : 'Water Age (hr)'}</option>
+                        <option value="quality">
+                          {lang === 'id' ? 'Kualitas' : 'Quality'} ({network.options.qualityType === 'TRACE' ? '% Trace' : network.options.chemicalName})
+                        </option>
+                        <option value="none">{lang === 'id' ? 'Seragam' : 'Uniform'}</option>
+                      </select>
+                    </div>
+
+                    {nodeColorBy !== 'none' ? (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="w-24 text-slate-500 leading-tight">
+                            {lang === 'id' ? 'Rentang' : 'Range'}
+                          </span>
+                          <select
+                            aria-label="Node Range mode"
+                            value={nodeRangeMode}
+                            onChange={(e) => {
+                              const nextMode = e.target.value as SymbologyRangeMode;
+                              onChangeNodeRangeMode(nextMode);
+                              if (nextMode === 'manual' && nodeManualBreaks.length !== nodeClasses - 1) {
+                                const seeded = computeClassifiedScale(activeNodeVals, 'equal', nodeRamp, {
+                                  classes: nodeClasses,
+                                  reversed: nodeReversed,
+                                  paletteMode: nodePaletteMode,
+                                });
+                                onChangeNodeManualBreaks(seeded.breaks.map((b) => Number(b.toPrecision(4))));
+                                onChangeNodeManualColors(seeded.colors);
+                              }
+                            }}
+                            className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                          >
+                            <option value="pretty">{lang === 'id' ? 'Jeda cantik (Pretty)' : 'Pretty breaks'}</option>
+                            <option value="quantile">{lang === 'id' ? 'Kuantil (Equal count)' : 'Equal count (Quantiles)'}</option>
+                            <option value="equal">{lang === 'id' ? 'Interval sama (Equal)' : 'Equal intervals'}</option>
+                            <option value="jenks">{lang === 'id' ? 'Natural Breaks (Jenks)' : 'Natural Breaks (Jenks)'}</option>
+                            <option value="manual">{lang === 'id' ? 'Jeda Manual' : 'Manual breaks'}</option>
+                            <option value="continuous">{lang === 'id' ? 'Gradasi Berlanjut' : 'Continuous'}</option>
+                          </select>
+                        </div>
+
+                        {nodeRangeMode !== 'continuous' && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="w-24 text-slate-500 leading-tight">
+                              {lang === 'id' ? 'Jumlah kelas' : 'Classes'}
+                            </span>
+                            <select
+                              aria-label="Node Classes"
+                              value={nodeClasses}
+                              onChange={(e) => {
+                                const c = Number(e.target.value);
+                                onChangeNodeClasses(c);
+                                if (nodeRangeMode === 'manual') {
+                                  const seeded = computeClassifiedScale(activeNodeVals, 'equal', nodeRamp, {
+                                    classes: c,
+                                    reversed: nodeReversed,
+                                    paletteMode: nodePaletteMode,
+                                  });
+                                  onChangeNodeManualBreaks(seeded.breaks.map((b) => Number(b.toPrecision(4))));
+                                  onChangeNodeManualColors(seeded.colors);
+                                }
+                              }}
+                              className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                            >
+                              {[3, 4, 5, 6, 7].map((c) => (
+                                <option key={c} value={c}>
+                                  {c} {lang === 'id' ? 'Kelas' : 'Classes'}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="w-24 text-slate-500 leading-tight">
+                            {lang === 'id' ? 'Mode palet' : 'Palette'}
+                          </span>
+                          <select
+                            aria-label="Node Palette Mode"
+                            value={nodePaletteMode}
+                            onChange={(e) =>
+                              onChangeNodePaletteMode(e.target.value as SymbologyPaletteMode)
+                            }
+                            className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                          >
+                            <option value="continuous">{lang === 'id' ? 'Berlanjut (Continuous)' : 'Continuous'}</option>
+                            <option value="diverging">{lang === 'id' ? 'Menyimpang (Diverging)' : 'Diverging'}</option>
+                          </select>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 relative">
+                          <span className="w-24 text-slate-500 leading-tight">
+                            {lang === 'id' ? 'Skala Warna' : 'Ramp'}
+                          </span>
+                          <div className="flex-1 min-w-0 flex items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label={lang === 'id' ? 'Ramp Warna Node' : 'Node Color Ramp'}
+                              onClick={() =>
+                                setOpenRampPicker((cur) => (cur === 'node' ? null : 'node'))
+                              }
+                              className={`flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 rounded flex items-center justify-between gap-2 border ${
+                                openRampPicker === 'node'
+                                  ? 'border-sky-600 ring-1 ring-cyan-500'
+                                  : 'border-slate-200 dark:border-slate-700 hover:border-sky-400'
+                              }`}
+                            >
+                              <div className="flex-1 h-4 flex rounded-xs overflow-hidden">
+                                {nodePreviewColors.map((hex, i) => (
+                                  <span key={`${hex}-${i}`} className="flex-1" style={{ backgroundColor: hex }} />
+                                ))}
+                              </div>
+                              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={onToggleNodeReversed}
+                              title={lang === 'id' ? 'Balik urutan warna' : 'Reverse colors'}
+                              aria-label={lang === 'id' ? 'Balik warna node' : 'Reverse node colors'}
+                              className={`p-1.5 rounded border shrink-0 ${
+                                nodeReversed
+                                  ? 'bg-sky-100 border-sky-400 text-sky-800 dark:bg-sky-900/60 dark:text-cyan-200'
+                                  : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600'
+                              }`}
+                            >
+                              <ArrowLeftRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          {openRampPicker === 'node' && (
+                            <div className="absolute right-0 top-9 w-52 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl p-1.5 z-[600] space-y-1">
+                              {(Object.keys(COLOR_RAMPS) as ColorRampId[])
+                                .filter((rId) => COLOR_RAMPS[rId].kind === nodePaletteMode)
+                                .map((rId) => {
+                                  const cols = resampleRampColors(rId, nodeClasses, nodeReversed, nodePaletteMode);
+                                  return (
+                                    <button
+                                      key={rId}
+                                      type="button"
+                                      onClick={() => {
+                                        onChangeNodeRamp(rId);
+                                        if (nodeRangeMode === 'manual') onChangeNodeManualColors(cols);
+                                        setOpenRampPicker(null);
+                                      }}
+                                      className={`w-full p-1 rounded flex items-center gap-2 hover:bg-sky-50 dark:hover:bg-sky-950/40 ${
+                                        nodeRamp === rId ? 'ring-1 ring-cyan-500' : ''
+                                      }`}
+                                    >
+                                      <div className="w-full h-4 flex rounded-xs overflow-hidden">
+                                        {cols.map((hex, i) => (
+                                          <span key={`${hex}-${i}`} className="flex-1" style={{ backgroundColor: hex }} />
+                                        ))}
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                            </div>
+                          )}
+                        </div>
+
+                        {nodeRangeMode === 'manual' && (
+                          <div className="p-2 rounded border border-sky-200 dark:border-sky-800/70 bg-sky-50/50 dark:bg-slate-950/40 space-y-1.5">
+                            <div className="text-[10px] font-semibold text-sky-800 dark:text-cyan-300">
+                              {lang === 'id' ? 'Editor Jeda & Warna Manual (Node)' : 'Manual Breaks & Colors (Node)'}
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                              {nodePreviewColors.map((hex, idx) => (
+                                <input
+                                  key={idx}
+                                  type="color"
+                                  aria-label={`Node class ${idx + 1} color`}
+                                  value={hex}
+                                  onChange={(e) => {
+                                    const nextCols = [...nodePreviewColors];
+                                    nextCols[idx] = e.target.value;
+                                    onChangeNodeManualColors(nextCols);
+                                  }}
+                                  className="w-6 h-5 rounded border border-slate-300 cursor-pointer"
+                                />
+                              ))}
+                            </div>
+                            <div className="grid grid-cols-2 gap-1">
+                              {Array.from({ length: nodeClasses - 1 }, (_, i) => (
+                                <label key={i} className="flex items-center gap-1 text-[10px]">
+                                  <span className="text-slate-500">B{i + 1}:</span>
+                                  <input
+                                    type="number"
+                                    step="any"
+                                    value={nodeManualBreaks[i] ?? (i + 1) * 5}
+                                    onChange={(e) => {
+                                      const val = Number(e.target.value);
+                                      if (!Number.isFinite(val)) return;
+                                      const nextB = Array.from(
+                                        { length: nodeClasses - 1 },
+                                        (_, j) => nodeManualBreaks[j] ?? (j + 1) * 5
+                                      );
+                                      nextB[i] = val;
+                                      onChangeNodeManualBreaks(nextB);
+                                    }}
+                                    className="w-full px-1.5 py-0.5 font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded"
+                                  />
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="w-24 text-slate-500">
+                          {lang === 'id' ? 'Warna standar' : 'Default color'}
+                        </span>
+                        <input
+                          type="color"
+                          aria-label={lang === 'id' ? 'Warna standar node' : 'Default node color'}
+                          value={defaultNodeColor}
+                          onChange={(e) => onChangeDefaultNodeColor(e.target.value)}
+                          className="w-16 h-6 rounded border border-slate-200 dark:border-slate-700 cursor-pointer"
+                        />
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="w-24 text-slate-500 leading-tight">
+                        {lang === 'id' ? 'Ukuran' : 'Size'}
+                      </span>
+                      <select
+                        aria-label="Node Size scaling"
+                        value={nodeSizeMode}
+                        onChange={(e) => onChangeNodeSizeMode(e.target.value as NodeSizeMode)}
+                        className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                      >
+                        <option value="1-20">1px → 20px</option>
+                        <option value="2-14">2px → 14px</option>
+                        <option value="4-24">4px → 24px</option>
+                        <option value="uniform">{lang === 'id' ? 'Seragam (Standar)' : 'Uniform'}</option>
+                      </select>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="w-24 text-slate-500 leading-tight">
+                        {lang === 'id' ? 'Label berdasarkan' : 'Label by'}
+                      </span>
+                      <select
+                        aria-label="Node Label by"
+                        value={nodeLabelBy}
+                        onChange={(e) => onChangeNodeLabelBy(e.target.value as NodeLabelBy)}
+                        className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                      >
+                        <option value="none">{lang === 'id' ? 'Tidak ada' : 'None'}</option>
+                        <option value="id">ID</option>
+                        <option value="pressure">{lang === 'id' ? `Tekanan (${conv.pressureLabel})` : `Pressure (${conv.pressureLabel})`}</option>
+                        <option value="head">Head ({conv.lengthLabel})</option>
+                        <option value="elevation">{lang === 'id' ? `Elevasi (${conv.lengthLabel})` : `Elevation (${conv.lengthLabel})`}</option>
+                        <option value="demand">Demand ({conv.flowLabel})</option>
+                        <option value="waterAge">{lang === 'id' ? 'Umur Air (Jam)' : 'Water Age (hr)'}</option>
+                        <option value="quality">
+                          {lang === 'id' ? 'Kualitas' : 'Quality'} ({network.options.qualityType === 'TRACE' ? '% Trace' : network.options.chemicalName})
+                        </option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Simbol tautan */}
+              <div className="border-t border-slate-100 dark:border-slate-800 pt-2.5">
+                <button
+                  type="button"
+                  onClick={() => setSymLinkOpen((v) => !v)}
+                  className="w-full flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200 mb-2.5"
+                >
+                  {symLinkOpen ? (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  )}
+                  <span>{lang === 'id' ? 'Simbol tautan' : 'Link symbology'}</span>
+                </button>
+                {symLinkOpen && (
+                  <div className="space-y-2.5 pl-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="w-24 text-slate-500 leading-tight">
+                        {lang === 'id' ? 'Warna berdasarkan' : 'Color by'}
+                      </span>
+                      <select
+                        aria-label="Link Color by"
+                        value={linkColorBy}
+                        onChange={(e) => onChangeLinkColorBy(e.target.value as LinkColorBy)}
+                        className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                      >
+                        <option value="flow">
+                          {lang === 'id' ? 'Aliran (abs.)' : 'Flow (abs.)'} ({conv.flowLabel === 'LPS' ? 'l/s' : conv.flowLabel.toLowerCase()})
+                        </option>
+                        <option value="velocity">{lang === 'id' ? 'Kecepatan' : 'Velocity'} ({conv.velocityLabel})</option>
+                        <option value="unitHeadloss">Headloss Unit ({conv.headlossLabel})</option>
+                        <option value="diameter">Diameter ({conv.diamLabel})</option>
+                        <option value="roughness">{lang === 'id' ? 'Kekasaran' : 'Roughness'}</option>
+                        <option value="status">{lang === 'id' ? 'Status Operasi' : 'Status'}</option>
+                        <option value="none">{lang === 'id' ? 'Seragam' : 'Uniform'}</option>
+                      </select>
+                    </div>
+
+                    {linkColorBy !== 'none' && linkColorBy !== 'status' ? (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="w-24 text-slate-500 leading-tight">
+                            {lang === 'id' ? 'Rentang' : 'Range'}
+                          </span>
+                          <select
+                            aria-label="Link Range mode"
+                            value={linkRangeMode}
+                            onChange={(e) => {
+                              const nextMode = e.target.value as SymbologyRangeMode;
+                              onChangeLinkRangeMode(nextMode);
+                              if (nextMode === 'manual' && linkManualBreaks.length !== linkClasses - 1) {
+                                const seeded = computeClassifiedScale(activeLinkVals, 'equal', linkRamp, {
+                                  classes: linkClasses,
+                                  reversed: linkReversed,
+                                  paletteMode: linkPaletteMode,
+                                });
+                                onChangeLinkManualBreaks(seeded.breaks.map((b) => Number(b.toPrecision(4))));
+                                onChangeLinkManualColors(seeded.colors);
+                              }
+                            }}
+                            className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                          >
+                            <option value="quantile">{lang === 'id' ? 'Kuantil (Equal count)' : 'Equal count (Quantiles)'}</option>
+                            <option value="pretty">{lang === 'id' ? 'Jeda cantik (Pretty)' : 'Pretty breaks'}</option>
+                            <option value="equal">{lang === 'id' ? 'Interval sama (Equal)' : 'Equal intervals'}</option>
+                            <option value="jenks">{lang === 'id' ? 'Natural Breaks (Jenks)' : 'Natural Breaks (Jenks)'}</option>
+                            <option value="manual">{lang === 'id' ? 'Jeda Manual' : 'Manual breaks'}</option>
+                            <option value="continuous">{lang === 'id' ? 'Gradasi Berlanjut' : 'Continuous'}</option>
+                          </select>
+                        </div>
+
+                        {linkRangeMode !== 'continuous' && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="w-24 text-slate-500 leading-tight">
+                              {lang === 'id' ? 'Jumlah kelas' : 'Classes'}
+                            </span>
+                            <select
+                              aria-label="Link Classes"
+                              value={linkClasses}
+                              onChange={(e) => {
+                                const c = Number(e.target.value);
+                                onChangeLinkClasses(c);
+                                if (linkRangeMode === 'manual') {
+                                  const seeded = computeClassifiedScale(activeLinkVals, 'equal', linkRamp, {
+                                    classes: c,
+                                    reversed: linkReversed,
+                                    paletteMode: linkPaletteMode,
+                                  });
+                                  onChangeLinkManualBreaks(seeded.breaks.map((b) => Number(b.toPrecision(4))));
+                                  onChangeLinkManualColors(seeded.colors);
+                                }
+                              }}
+                              className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                            >
+                              {[3, 4, 5, 6, 7].map((c) => (
+                                <option key={c} value={c}>
+                                  {c} {lang === 'id' ? 'Kelas' : 'Classes'}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="w-24 text-slate-500 leading-tight">
+                            {lang === 'id' ? 'Mode palet' : 'Palette'}
+                          </span>
+                          <select
+                            aria-label="Link Palette Mode"
+                            value={linkPaletteMode}
+                            onChange={(e) =>
+                              onChangeLinkPaletteMode(e.target.value as SymbologyPaletteMode)
+                            }
+                            className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                          >
+                            <option value="continuous">{lang === 'id' ? 'Berlanjut (Continuous)' : 'Continuous'}</option>
+                            <option value="diverging">{lang === 'id' ? 'Menyimpang (Diverging)' : 'Diverging'}</option>
+                          </select>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 relative">
+                          <span className="w-24 text-slate-500 leading-tight">
+                            {lang === 'id' ? 'Skala Warna' : 'Ramp'}
+                          </span>
+                          <div className="flex-1 min-w-0 flex items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label={lang === 'id' ? 'Ramp Warna Link' : 'Link Color Ramp'}
+                              onClick={() =>
+                                setOpenRampPicker((cur) => (cur === 'link' ? null : 'link'))
+                              }
+                              className={`flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 rounded flex items-center justify-between gap-2 border ${
+                                openRampPicker === 'link'
+                                  ? 'border-sky-600 ring-1 ring-cyan-500'
+                                  : 'border-slate-200 dark:border-slate-700 hover:border-sky-400'
+                              }`}
+                            >
+                              <div className="flex-1 h-4 flex rounded-xs overflow-hidden">
+                                {linkPreviewColors.map((hex, i) => (
+                                  <span key={`${hex}-${i}`} className="flex-1" style={{ backgroundColor: hex }} />
+                                ))}
+                              </div>
+                              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={onToggleLinkReversed}
+                              title={lang === 'id' ? 'Balik urutan warna' : 'Reverse colors'}
+                              aria-label={lang === 'id' ? 'Balik warna link' : 'Reverse link colors'}
+                              className={`p-1.5 rounded border shrink-0 ${
+                                linkReversed
+                                  ? 'bg-sky-100 border-sky-400 text-sky-800 dark:bg-sky-900/60 dark:text-cyan-200'
+                                  : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600'
+                              }`}
+                            >
+                              <ArrowLeftRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          {openRampPicker === 'link' && (
+                            <div className="absolute right-0 top-9 w-52 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl p-1.5 z-[600] space-y-1">
+                              {(Object.keys(COLOR_RAMPS) as ColorRampId[])
+                                .filter((rId) => COLOR_RAMPS[rId].kind === linkPaletteMode)
+                                .map((rId) => {
+                                  const cols = resampleRampColors(rId, linkClasses, linkReversed, linkPaletteMode);
+                                  return (
+                                    <button
+                                      key={rId}
+                                      type="button"
+                                      onClick={() => {
+                                        onChangeLinkRamp(rId);
+                                        if (linkRangeMode === 'manual') onChangeLinkManualColors(cols);
+                                        setOpenRampPicker(null);
+                                      }}
+                                      className={`w-full p-1 rounded flex items-center gap-2 hover:bg-sky-50 dark:hover:bg-sky-950/40 ${
+                                        linkRamp === rId ? 'ring-1 ring-cyan-500' : ''
+                                      }`}
+                                    >
+                                      <div className="w-full h-4 flex rounded-xs overflow-hidden">
+                                        {cols.map((hex, i) => (
+                                          <span key={`${hex}-${i}`} className="flex-1" style={{ backgroundColor: hex }} />
+                                        ))}
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                            </div>
+                          )}
+                        </div>
+
+                        {linkRangeMode === 'manual' && (
+                          <div className="p-2 rounded border border-sky-200 dark:border-sky-800/70 bg-sky-50/50 dark:bg-slate-950/40 space-y-1.5">
+                            <div className="text-[10px] font-semibold text-sky-800 dark:text-cyan-300">
+                              {lang === 'id' ? 'Editor Jeda & Warna Manual (Link)' : 'Manual Breaks & Colors (Link)'}
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                              {linkPreviewColors.map((hex, idx) => (
+                                <input
+                                  key={idx}
+                                  type="color"
+                                  aria-label={`Link class ${idx + 1} color`}
+                                  value={hex}
+                                  onChange={(e) => {
+                                    const nextCols = [...linkPreviewColors];
+                                    nextCols[idx] = e.target.value;
+                                    onChangeLinkManualColors(nextCols);
+                                  }}
+                                  className="w-6 h-5 rounded border border-slate-300 cursor-pointer"
+                                />
+                              ))}
+                            </div>
+                            <div className="grid grid-cols-2 gap-1">
+                              {Array.from({ length: linkClasses - 1 }, (_, i) => (
+                                <label key={i} className="flex items-center gap-1 text-[10px]">
+                                  <span className="text-slate-500">B{i + 1}:</span>
+                                  <input
+                                    type="number"
+                                    step="any"
+                                    value={linkManualBreaks[i] ?? (i + 1) * 2}
+                                    onChange={(e) => {
+                                      const val = Number(e.target.value);
+                                      if (!Number.isFinite(val)) return;
+                                      const nextB = Array.from(
+                                        { length: linkClasses - 1 },
+                                        (_, j) => linkManualBreaks[j] ?? (j + 1) * 2
+                                      );
+                                      nextB[i] = val;
+                                      onChangeLinkManualBreaks(nextB);
+                                    }}
+                                    className="w-full px-1.5 py-0.5 font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded"
+                                  />
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    ) : linkColorBy === 'none' ? (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="w-24 text-slate-500">
+                          {lang === 'id' ? 'Warna standar' : 'Default color'}
+                        </span>
+                        <input
+                          type="color"
+                          aria-label={lang === 'id' ? 'Warna standar link' : 'Default link color'}
+                          value={defaultLinkColor}
+                          onChange={(e) => onChangeDefaultLinkColor(e.target.value)}
+                          className="w-16 h-6 rounded border border-slate-200 dark:border-slate-700 cursor-pointer"
+                        />
+                      </div>
+                    ) : null}
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="w-24 text-slate-500 leading-tight">
+                        {lang === 'id' ? 'Label berdasarkan' : 'Label by'}
+                      </span>
+                      <select
+                        aria-label="Link Label by"
+                        value={linkLabelBy}
+                        onChange={(e) => onChangeLinkLabelBy(e.target.value as LinkLabelBy)}
+                        className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                      >
+                        <option value="none">{lang === 'id' ? 'Tidak ada' : 'None'}</option>
+                        <option value="id">ID</option>
+                        <option value="flow">{lang === 'id' ? 'Aliran' : 'Flow'} ({conv.flowLabel === 'LPS' ? 'l/s' : conv.flowLabel.toLowerCase()})</option>
+                        <option value="velocity">{lang === 'id' ? 'Kecepatan' : 'Velocity'} ({conv.velocityLabel})</option>
+                        <option value="unitHeadloss">Unit Headloss ({conv.headlossLabel})</option>
+                        <option value="diameter">Diameter ({conv.diamLabel})</option>
+                        <option value="length">{lang === 'id' ? 'Panjang' : 'Length'} ({conv.lengthLabel})</option>
+                        <option value="roughness">{lang === 'id' ? 'Kekasaran' : 'Roughness'}</option>
+                        <option value="status">Status</option>
+                      </select>
+                    </div>
+
+                    <label className="flex items-center justify-between pt-0.5 cursor-pointer">
+                      <span className="text-slate-500">
+                        {lang === 'id' ? 'Panah aliran (Flow arrows)' : 'Flow arrows'}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={showFlowArrows}
+                        onChange={onToggleShowFlowArrows}
+                        className="accent-sky-600 rounded"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+
+              {/* Simbologi zona */}
+              <div className="border-t border-slate-100 dark:border-slate-800 pt-2.5">
+                <button
+                  type="button"
+                  onClick={() => setSymZoneOpen((v) => !v)}
+                  className="w-full flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200 mb-2"
+                >
+                  {symZoneOpen ? (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  )}
+                  <span>{lang === 'id' ? 'Simbologi zona' : 'Zone symbology'}</span>
+                </button>
+                {symZoneOpen && (
+                  <div className="space-y-2 pl-2">
+                    <label className="flex items-center justify-between cursor-pointer">
+                      <span className="text-slate-500">
+                        {lang === 'id' ? 'Zona / DMA' : 'Zones'}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={showZones}
+                        onChange={onToggleShowZones}
+                        className="accent-sky-600 rounded"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between cursor-pointer">
+                      <span className="text-slate-500">
+                        {lang === 'id' ? 'Titik pelanggan' : 'Customer points'}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={showCustomerPoints}
+                        onChange={onToggleShowCustomerPoints}
+                        className="accent-sky-600 rounded"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Map Data Section */}
+            <section className="space-y-3 border-t border-slate-200 dark:border-slate-800 pt-4">
+              <h2 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                {lang === 'id' ? 'Data Peta & Topografi' : 'Map data'}
+              </h2>
+
+              {/* Elevations (Global DTM + Sync) */}
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setElevOpen((v) => !v)}
+                  className="w-full flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200 mb-2"
+                >
+                  {elevOpen ? (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  )}
+                  <span>{lang === 'id' ? 'Elevasi (DEM)' : 'Elevations'}</span>
+                </button>
+                {elevOpen && (
+                  <div className="pl-2 space-y-2">
+                    <div>
+                      <label className="block text-[11px] text-slate-500 mb-0.5">
+                        {lang === 'id' ? 'Sumber DEM Elevasi' : 'DEM Elevation Source'}
+                      </label>
+                      <select
+                        aria-label={lang === 'id' ? 'Sumber DEM Elevasi' : 'DEM Elevation Source'}
+                        value={elevationSource}
+                        onChange={(e) => onChangeElevationSource(e.target.value as ElevationSourceId)}
+                        className="w-full px-2 py-1.5 bg-sky-50/70 dark:bg-slate-800 border border-sky-200 dark:border-slate-700 rounded text-[11px]"
+                      >
+                        {ELEVATION_SOURCES.map((src) => (
+                          <option key={src.id} value={src.id}>
+                            {src.label}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="text-[10px] text-slate-500 mt-0.5">
+                        {ELEVATION_SOURCES.find((s) => s.id === elevationSource)?.description}
+                      </div>
+                    </div>
+
+                    <input
+                      ref={demInputRef}
+                      type="file"
+                      accept=".asc,.grd,.xyz,.csv,.tif,.tiff"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) onUploadUserDemFile(f);
+                        e.target.value = '';
+                      }}
+                    />
+
+                    <div className="p-2 rounded border border-sky-200/80 dark:border-slate-800 bg-sky-50/40 dark:bg-slate-950/40 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-semibold text-sky-800 dark:text-cyan-300">
+                          {lang === 'id' ? 'DEM Pengguna (.asc/.xyz/.csv/.tif)' : 'User DEM (.asc/.xyz/.csv/.tif)'}
+                        </span>
+                        {userDem && (
+                          <button
+                            type="button"
+                            onClick={onClearUserDem}
+                            className="text-[10px] text-red-600 hover:underline"
+                          >
+                            {lang === 'id' ? 'Hapus' : 'Clear'}
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => demInputRef.current?.click()}
+                        className="w-full flex items-center justify-center gap-1 py-1.5 border border-sky-300 dark:border-sky-800 bg-white dark:bg-slate-900 hover:bg-sky-50 rounded text-[11px] font-medium text-sky-800 dark:text-cyan-300"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>
+                          {userDem?.fileName
+                            ? userDem.fileName
+                            : lang === 'id'
+                              ? 'Unggah Berkas DEM Lokal'
+                              : 'Upload Local DEM File'}
+                        </span>
+                      </button>
+                      {userDem && (
+                        <div className="grid grid-cols-2 gap-1.5 pt-1 text-[10px]">
+                          <label className="flex items-center justify-between gap-1">
+                            <span className="text-slate-500">{lang === 'id' ? 'Satuan' : 'Unit'}</span>
+                            <select
+                              value={userDem.unit}
+                              onChange={(e) =>
+                                onUpdateUserDem({ unit: e.target.value as ElevationUnit })
+                              }
+                              className="px-1.5 py-0.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded"
+                            >
+                              <option value="m">m</option>
+                              <option value="ft">ft</option>
+                            </select>
+                          </label>
+                          <label className="flex items-center justify-between gap-1">
+                            <span className="text-slate-500">Offset (m)</span>
+                            <input
+                              type="number"
+                              step="0.5"
+                              value={userDem.offsetM}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                if (Number.isFinite(val)) onUpdateUserDem({ offsetM: val });
+                              }}
+                              className="w-14 px-1 py-0.5 text-right font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded"
+                            />
+                          </label>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-slate-500">Offset Datum (m)</span>
+                      <input
+                        type="number"
+                        step="0.5"
+                        value={datumOffsetM}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          if (Number.isFinite(val)) onChangeDatumOffsetM(val);
+                        }}
+                        className="w-20 px-2 py-1 text-right font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                      />
+                    </div>
+                    <label className="flex items-center justify-between gap-2 text-[11px] cursor-pointer">
+                      <span className="text-slate-600 dark:text-slate-300">
+                        {lang === 'id' ? 'Auto-elevasi DEM saat tambah node' : 'Auto-DEM elevation on new node'}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={autoSrtmElevation}
+                        onChange={onToggleAutoSrtmElevation}
+                        className="accent-sky-600 rounded"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={isFetchingDem}
+                      onClick={onFetchDemAll}
+                      className="w-full flex items-center justify-center gap-1.5 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-medium rounded disabled:opacity-50"
+                    >
+                      <Mountain className="w-3.5 h-3.5" />
+                      <span>
+                        {isFetchingDem
+                          ? lang === 'id'
+                            ? 'Mengambil DEM...'
+                            : 'Syncing DEM...'
+                          : lang === 'id'
+                            ? 'Sinkronkan Elevasi DEM Semua Node'
+                            : 'Sync DEM Elevation for All Nodes'}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Layers */}
+              <div className="border-t border-slate-100 dark:border-slate-800 pt-2.5">
+                <button
+                  type="button"
+                  onClick={() => setLayersOpen((v) => !v)}
+                  className="w-full flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200 mb-2"
+                >
+                  {layersOpen ? (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  )}
+                  <span>{lang === 'id' ? 'Lapisan Peta (Layers)' : 'Layers'}</span>
+                </button>
+                {layersOpen && (
+                  <div className="pl-2 space-y-2.5">
+                    <div className="flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      <select
+                        aria-label={lang === 'id' ? 'Lapisan peta dasar' : 'Basemap layer'}
+                        value={basemap}
+                        onChange={(e) => onChangeBasemap(e.target.value as BasemapStyle)}
+                        className="flex-1 px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                      >
+                        <option value="carto-light">Monochrome (Light)</option>
+                        <option value="osm">OpenStreetMap</option>
+                        <option value="carto-dark">Dark Canvas</option>
+                        <option value="satellite">Satellite Imagery</option>
+                        <option value="topo">Topography</option>
+                        <option value="cad-grid">CAD Blank Grid</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={onToggleBasemapVisible}
+                        aria-label={lang === 'id' ? 'Tampilkan/sembunyikan peta dasar' : 'Toggle visibility'}
+                        className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded border border-slate-200 dark:border-slate-700"
+                      >
+                        {basemapVisible ? (
+                          <Eye className="w-3.5 h-3.5" />
+                        ) : (
+                          <EyeOff className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+
+                    <input
+                      ref={geoInputRef}
+                      type="file"
+                      accept=".geojson,.json"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) onImportGeoJsonFile(f);
+                        e.target.value = '';
+                      }}
+                    />
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => geoInputRef.current?.click()}
+                        className="flex-1 flex items-center justify-center gap-1 py-1.5 border border-sky-200 dark:border-slate-700 hover:bg-sky-50 dark:hover:bg-slate-800 rounded font-medium text-sky-800 dark:text-cyan-300"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{lang === 'id' ? 'Tambah GeoJSON Kustom' : 'Add custom GeoJSON'}</span>
+                      </button>
+                      {hasGeoOverlay && (
+                        <button
+                          type="button"
+                          onClick={onClearGeoOverlay}
+                          className="px-2 py-1.5 text-red-600 border border-red-200 rounded hover:bg-red-50"
+                        >
+                          {lang === 'id' ? 'Hapus' : 'Clear'}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Custom XYZ Tile Layer Form */}
+                    <div className="p-2 rounded border border-sky-200/80 dark:border-slate-800 bg-sky-50/40 dark:bg-slate-950/40 space-y-1.5">
+                      <div className="text-[10px] font-semibold text-sky-800 dark:text-cyan-300">
+                        {lang === 'id' ? 'Tambah Layer XYZ Tile Kustom' : 'Add Custom XYZ Tile Layer'}
+                      </div>
+                      <input
+                        type="text"
+                        value={newXyzName}
+                        onChange={(e) => setNewXyzName(e.target.value)}
+                        placeholder={lang === 'id' ? 'Nama layer' : 'Layer name'}
+                        className="w-full px-2 py-1 text-[11px] bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700 rounded"
+                      />
+                      <div className="flex gap-1">
+                        <input
+                          type="text"
+                          value={newXyzUrl}
+                          onChange={(e) => setNewXyzUrl(e.target.value)}
+                          placeholder="https://tile.opentopomap.org/{z}/{x}/{y}.png"
+                          className="flex-1 min-w-0 px-2 py-1 text-[11px] font-mono bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700 rounded"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newXyzUrl.trim()) return;
+                            onAddCustomXyzLayer(newXyzName.trim() || 'Layer XYZ', newXyzUrl.trim());
+                            setNewXyzUrl('');
+                          }}
+                          aria-label={lang === 'id' ? 'Tambah XYZ Layer' : 'Add XYZ Layer'}
+                          className="px-2 py-1 bg-sky-600 hover:bg-sky-700 text-white rounded shrink-0"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {customMapLayers.length > 0 && (
+                      <div className="space-y-1">
+                        {customMapLayers.map((lyr) => (
+                          <div
+                            key={lyr.id}
+                            className="px-2 py-1.5 rounded border border-sky-200/70 dark:border-slate-800 bg-white/80 dark:bg-slate-900/60 flex items-center justify-between gap-2 text-[11px]"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-medium truncate">{lyr.name}</div>
+                              <div className="text-[10px] text-slate-500 font-mono uppercase">{lyr.kind}</div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => onToggleCustomLayer(lyr.id)}
+                                aria-label={
+                                  lang === 'id'
+                                    ? `Tampilkan/sembunyikan layer ${lyr.name}`
+                                    : `Toggle layer ${lyr.name}`
+                                }
+                                className="p-1 text-slate-600 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-slate-800 rounded"
+                              >
+                                {lyr.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onRemoveCustomLayer(lyr.id)}
+                                aria-label={
+                                  lang === 'id' ? `Hapus layer ${lyr.name}` : `Remove layer ${lyr.name}`
+                                }
+                                className="p-1 text-red-600 hover:bg-red-50 rounded"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Projection & Regional Indonesian UTM Coordinate Reference */}
+              <div className="border-t border-slate-100 dark:border-slate-800 pt-2.5 space-y-2 text-[11px] text-slate-600 dark:text-slate-300">
+                {(() => {
+                  const nodeList = Object.values(network.nodes);
+                  const first = nodeList[0];
+                  const preferredZone = network.coordinateBounds?.preferredUtmZone || 'auto';
+                  const displayCrs = network.coordinateBounds?.displayCrs || 'WGS84';
+                  const effectiveZone =
+                    preferredZone !== 'auto'
+                      ? getUtmZoneInfo(preferredZone)
+                      : first
+                        ? detectNaturalUtmZone(first.lat, first.lng)
+                        : currentViewport
+                          ? detectNaturalUtmZone(currentViewport.lat, currentViewport.lng)
+                          : getUtmZoneInfo('48S');
+                  const idCheck = validateIndonesiaCoordinates(nodeList, preferredZone);
+                  const hasRawProjected = Boolean(network.coordinateBounds?.rawProjectedCoords);
+
+                  return (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">
+                          {lang === 'id' ? 'Proyeksi & Zona UTM' : 'Projection & UTM Zone'}
+                        </span>
+                        <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-cyan-300">
+                          {displayCrs === 'UTM' && effectiveZone
+                            ? `UTM ${effectiveZone.id} · EPSG:${effectiveZone.epsg}`
+                            : effectiveZone
+                              ? `WGS84 · UTM ${effectiveZone.id}`
+                              : 'WGS84 · EPSG:4326'}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1.5 pl-1">
+                        <div>
+                          <label
+                            htmlFor="display-crs-select"
+                            className="block text-[10px] text-slate-500 mb-0.5"
+                          >
+                            {lang === 'id' ? 'Sistem Tampilan Koordinat' : 'Coordinate Display System'}
+                          </label>
+                          <select
+                            id="display-crs-select"
+                            aria-label={lang === 'id' ? 'Sistem Tampilan Koordinat' : 'Coordinate Display System'}
+                            value={displayCrs}
+                            onChange={(e) =>
+                              onChangeCoordinateSettings?.({
+                                displayCrs: e.target.value as 'WGS84' | 'UTM',
+                              })
+                            }
+                            className="w-full px-2 py-1.5 bg-sky-50/70 dark:bg-slate-800 border border-sky-200 dark:border-slate-700 rounded text-[11px]"
+                          >
+                            <option value="WGS84">
+                              {lang === 'id'
+                                ? 'WGS84 Geografis (EPSG:4326 — Lat/Lng)'
+                                : 'WGS84 Geographic (EPSG:4326 — Lat/Lng)'}
+                            </option>
+                            <option value="UTM">
+                              {lang === 'id'
+                                ? 'UTM Terproyeksi (Meter — Easting/Northing)'
+                                : 'UTM Projected (Meters — Easting/Northing)'}
+                            </option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="utm-region-select"
+                            className="block text-[10px] text-slate-500 mb-0.5"
+                          >
+                            {lang === 'id' ? 'Zona UTM Wilayah NKRI' : 'Indonesian Regional UTM Zone'}
+                          </label>
+                          <select
+                            id="utm-region-select"
+                            aria-label={lang === 'id' ? 'Zona UTM Wilayah NKRI' : 'Indonesian Regional UTM Zone'}
+                            value={preferredZone}
+                            onChange={(e) => {
+                              const nextZone = e.target.value;
+                              onChangeCoordinateSettings?.({
+                                preferredUtmZone: nextZone,
+                                ...(nextZone !== 'auto' ? { displayCrs: 'UTM' } : {}),
+                              });
+                            }}
+                            className="w-full px-2 py-1.5 bg-sky-50/70 dark:bg-slate-800 border border-sky-200 dark:border-slate-700 rounded text-[11px]"
+                          >
+                            <option value="auto">
+                              {lang === 'id'
+                                ? 'Otomatis (Sesuai Lokasi Peta / Node)'
+                                : 'Auto (Detect from Map / Node Location)'}
+                            </option>
+                            {INDONESIAN_UTM_ZONES.map((z) => (
+                              <option key={z.id} value={z.id}>
+                                {lang === 'id' ? z.labelId : z.labelEn}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {currentViewport && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const centerPt = first
+                                ? { lat: first.lat, lng: first.lng }
+                                : { lat: currentViewport.lat, lng: currentViewport.lng };
+                              const detected = detectNaturalUtmZone(centerPt.lat, centerPt.lng);
+                              onChangeCoordinateSettings?.({
+                                preferredUtmZone: detected.id,
+                                displayCrs: 'UTM',
+                              });
+                            }}
+                            className="w-full flex items-center justify-center gap-1.5 py-1 border border-sky-200 dark:border-sky-800 bg-white dark:bg-slate-900 hover:bg-sky-50 dark:hover:bg-slate-800 rounded text-[11px] font-medium text-sky-800 dark:text-cyan-300"
+                          >
+                            <Compass className="w-3.5 h-3.5" />
+                            <span>
+                              {lang === 'id'
+                                ? first
+                                  ? 'Pilih UTM Sesuai Lokasi Node'
+                                  : 'Pilih UTM Sesuai Posisi Peta'
+                                : 'Detect UTM from Current Region'}
+                            </span>
+                          </button>
+                        )}
+
+                        {hasRawProjected && effectiveZone && onConvertRawProjectedToUtm && (
+                          <button
+                            type="button"
+                            onClick={() => onConvertRawProjectedToUtm(effectiveZone.id)}
+                            className="w-full flex items-center justify-center gap-1.5 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded text-[11px]"
+                          >
+                            <Compass className="w-3.5 h-3.5" />
+                            <span>
+                              {lang === 'id'
+                                ? `Konversi Koordinat .INP dari UTM ${effectiveZone.id}`
+                                : `Convert .INP Coords from UTM ${effectiveZone.id}`}
+                            </span>
+                          </button>
+                        )}
+
+                        {effectiveZone && (
+                          <div className="text-[10px] text-slate-500 flex items-center justify-between">
+                            <span>
+                              {lang === 'id' ? 'Meridian Tengah' : 'Central Meridian'}:{' '}
+                              {effectiveZone.centralMeridianLng}° {lang === 'id' ? 'BT' : 'E'}
+                            </span>
+                            <span>{effectiveZone.regionShort}</span>
+                          </div>
+                        )}
+
+                        <div
+                          data-testid="projection-status-note"
+                          className={`text-[10px] px-2 py-1.5 rounded border ${
+                            idCheck.withinIndonesia
+                              ? 'text-sky-700 dark:text-cyan-300 bg-sky-50/70 dark:bg-sky-950/30 border-sky-200/70 dark:border-sky-800/50'
+                              : 'text-amber-700 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/30 border-amber-200/70 dark:border-amber-800/50'
+                          }`}
+                        >
+                          {preferredZone === 'auto' && network.coordinateBounds?.projectionNote
+                            ? network.coordinateBounds.projectionNote
+                            : idCheck.note}
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            </section>
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+};
