@@ -1,12 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import L from 'leaflet';
 import {
-  Activity,
   BoxSelect,
   ChevronDown,
   ChevronRight,
-  Circle,
-  Database,
   GitMerge,
   Home,
   LocateFixed,
@@ -17,9 +14,17 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
-  Triangle,
+  Trash2,
   X,
 } from 'lucide-react';
+import {
+  JunctionIcon,
+  PipeIcon,
+  PumpIcon,
+  ReservoirIcon,
+  TankIcon,
+  ValveIcon,
+} from './HydraulicSymbols';
 import {
   AreaSelectionMode,
   AssetSelectionItem,
@@ -27,6 +32,7 @@ import {
   ColorRampId,
   CustomMapLayer,
   ElevationSourceId,
+  ElevationUnit,
   HydraulicNetwork,
   LatLngPoint,
   LinkColorBy,
@@ -42,15 +48,33 @@ import {
   TimestepResult,
   TraceMode,
   UserDemLayerConfig,
+  ZoneColorBy,
+  ZoneLabelBy,
+  ZonePaletteId,
 } from '../engine/types';
 import { INDONESIA_FULL_BOUNDS } from '../engine/pipeLibraryPresets';
 import { computeZoneSummaries } from '../engine/reviewAndTools';
-import { getUnitConversion } from '../engine/units';
+import {
+  buildZoneColorLookup,
+  computePolygonLabelPoint,
+  resolveZoneLabelText,
+} from '../engine/zoneImporters';
+import {
+  ProfileSamplePoint,
+  projectLatLngToPolyline,
+} from '../engine/elevationProfile';
+import { convertLengthValue, getUnitConversion, metersToFeet } from '../engine/units';
 import {
   filterIndonesianCities,
+  getDemCacheVersion,
+  getLoadedBpsVillageCount,
   IndonesianRegionEntry,
+  prefetchCopernicusElevations,
+  preloadIndonesianBpsCatalog,
   sampleActiveDemElevationMeters,
   searchIndonesianRegionsOnline,
+  splitHighlightSegments,
+  subscribeDemCache,
 } from '../services/elevationService';
 import { detectNaturalUtmZone, latLngToUtm } from '../engine/utmProjection';
 import {
@@ -59,10 +83,12 @@ import {
   computeNodeRadiusPx,
   formatLegendBreak,
 } from '../utils/colorScales';
+import { getTranslations } from '../i18n/translations';
 
 export type LinkEditMode =
   | { kind: 'redraw'; linkId: string }
-  | { kind: 'reconnect'; linkId: string; newFromNodeId?: string };
+  | { kind: 'reconnect'; linkId: string; newFromNodeId?: string }
+  | { kind: 'vertices'; linkId: string };
 
 export interface GisNetworkCanvasProps {
   lang: 'id' | 'en';
@@ -105,6 +131,10 @@ export interface GisNetworkCanvasProps {
   defaultNodeColor: string;
   defaultLinkColor: string;
   showZones: boolean;
+  zoneColorBy?: ZoneColorBy;
+  zonePalette?: ZonePaletteId;
+  zoneLabelBy?: ZoneLabelBy;
+  defaultZoneColor?: string;
   showCustomerPoints: boolean;
   showFlowArrows: boolean;
   elevationSource: ElevationSourceId;
@@ -118,19 +148,52 @@ export interface GisNetworkCanvasProps {
     isolatedNodeIds: string[];
     isolatedLinkIds: string[];
   } | null;
-  focusTarget: { lat: number; lng: number; zoom?: number; ts: number } | null;
+  focusTarget: {
+    lat: number;
+    lng: number;
+    zoom?: number;
+    bounds?: [[number, number], [number, number]];
+    ts: number;
+  } | null;
   linkEditMode: LinkEditMode | null;
   onUpdateLinkEditMode: (mode: LinkEditMode | null) => void;
-  onCreateNode: (type: 'junction' | 'reservoir' | 'tank', lat: number, lng: number) => void;
-  onAutoSplitPipe: (pipeId: string, splitLatLng: LatLngPoint, silent?: boolean) => string | null;
+  onCreateNode: (
+    type: 'junction' | 'reservoir' | 'tank',
+    lat: number,
+    lng: number,
+    options?: { select?: boolean; silent?: boolean }
+  ) => string | null;
+  onAutoSplitPipe: (
+    pipeId: string,
+    splitLatLng: LatLngPoint,
+    silent?: boolean,
+    options?: {
+      elevationOverrideMeters?: number;
+      nodeType?: 'junction' | 'reservoir' | 'tank';
+    }
+  ) => string | null;
   onCreateCustomerPoint: (lat: number, lng: number) => void;
   onMoveNode: (nodeId: string, lat: number, lng: number) => void;
+  onSnapNodeToPipe?: (nodeId: string, targetPipeId: string, lat: number, lng: number) => void;
+  onMergeNodes?: (sourceNodeId: string, targetNodeId: string) => void;
   onCreateLink: (
     type: 'pipe' | 'pump' | 'valve',
     fromNode: string,
     toNode: string,
     vertices: LatLngPoint[]
   ) => void;
+  defaultPipeDiameter?: number;
+  defaultPipeRoughness?: number;
+  onChangeDefaultPipeDiameter?: (diam: number) => void;
+  onChangeDefaultPipeRoughness?: (rough: number) => void;
+  connectingCustomerId?: string | null;
+  onConnectCustomerTarget?: (
+    cpId: string,
+    target:
+      | { kind: 'pipe'; pipeId: string; snapLatLng?: LatLngPoint }
+      | { kind: 'node'; nodeId: string }
+  ) => void;
+  onCancelCustomerConnect?: () => void;
   onReconnectLinkEndpoints: (
     linkId: string,
     newFromNodeId: string,
@@ -142,57 +205,113 @@ export interface GisNetworkCanvasProps {
     newToNodeId: string,
     vertices: LatLngPoint[]
   ) => void;
+  onInsertPipeVertex?: (
+    linkId: string,
+    point: LatLngPoint,
+    options?: { snapToSegment?: boolean }
+  ) => number | null;
+  onMovePipeVertex?: (linkId: string, vertexIndex: number, latLng: LatLngPoint) => void;
+  onDeletePipeVertex?: (linkId: string, vertexIndex: number) => void;
   onStatusToast: (msg: string) => void;
   onViewportChange?: (viewport: { lat: number; lng: number; zoom: number }) => void;
   onToggleDisplayCrs?: () => void;
+  displayLengthUnit?: ElevationUnit;
+  onToggleDisplayLengthUnit?: () => void;
   bannerMessage: string | null;
   onDismissBanner: () => void;
+  onShowElevationProfile?: (linkId: string) => void;
+  activeElevationProfileLinkIds?: string[];
+  elevationProfileScrubPoint?: ProfileSamplePoint | null;
+  elevationProfilePeakPoint?: ProfileSamplePoint | null;
   darkMode: boolean;
 }
 
 const BASEMAP_CONFIG: Record<
   BasemapStyle,
-  { label: string; url?: string; attribution?: string; maxZoom: number; previewBg: string }
+  {
+    label: string;
+    url?: string;
+    overlayUrls?: Array<{ url: string; maxNativeZoom: number; opacity?: number }>;
+    attribution?: string;
+    maxNativeZoom: number;
+    maxZoom: number;
+    previewBg: string;
+    previewStyle: string;
+  }
 > = {
   'carto-light': {
     label: 'Monochrome',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
     attribution: '&copy; Esri, HERE, Garmin',
-    maxZoom: 16,
+    maxNativeZoom: 16,
+    maxZoom: 24,
     previewBg: '#e2e8f0',
+    previewStyle: 'linear-gradient(135deg, #f1f5f9 0%, #cbd5e1 100%)',
   },
   osm: {
     label: 'OpenStreetMap',
     url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     attribution: '&copy; OpenStreetMap contributors',
-    maxZoom: 19,
+    maxNativeZoom: 19,
+    maxZoom: 24,
     previewBg: '#cbd5e1',
+    previewStyle: 'linear-gradient(135deg, #dcfce7 0%, #bfdbfe 55%, #fef3c7 100%)',
   },
   'carto-dark': {
     label: 'Dark Canvas',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
     attribution: '&copy; Esri, HERE, Garmin',
-    maxZoom: 16,
+    maxNativeZoom: 16,
+    maxZoom: 24,
     previewBg: '#1e293b',
+    previewStyle: 'linear-gradient(135deg, #0f172a 0%, #334155 100%)',
   },
   satellite: {
     label: 'Satellite',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     attribution: '&copy; Esri World Imagery',
-    maxZoom: 19,
+    maxNativeZoom: 17,
+    maxZoom: 24,
     previewBg: '#14532d',
+    previewStyle: 'linear-gradient(135deg, #064e3b 0%, #14532d 50%, #0f172a 100%)',
+  },
+  'satellite-hybrid': {
+    label: 'Satellite Hybrid',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    overlayUrls: [
+      {
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+        maxNativeZoom: 16,
+        opacity: 0.92,
+      },
+      {
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+        maxNativeZoom: 16,
+        opacity: 0.95,
+      },
+    ],
+    attribution: '&copy; Esri World Imagery, Transportation &amp; Boundaries',
+    maxNativeZoom: 17,
+    maxZoom: 24,
+    previewBg: '#0f172a',
+    previewStyle: 'linear-gradient(135deg, #065f46 0%, #0f172a 60%, #1e3a8a 100%)',
   },
   topo: {
     label: 'Topography',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
     attribution: '&copy; Esri World Topo Map',
-    maxZoom: 19,
+    maxNativeZoom: 17,
+    maxZoom: 24,
     previewBg: '#d9f99d',
+    previewStyle: 'linear-gradient(135deg, #ecfccb 0%, #bbf7d0 55%, #bae6fd 100%)',
   },
   'cad-grid': {
     label: 'CAD Grid',
-    maxZoom: 21,
+    maxNativeZoom: 24,
+    maxZoom: 24,
     previewBg: '#f8fafc',
+    previewStyle:
+      'repeating-linear-gradient(0deg, rgba(2,132,199,0.16) 0 1px, transparent 1px 10px), repeating-linear-gradient(90deg, rgba(2,132,199,0.16) 0 1px, #f8fafc 1px 10px)',
   },
 };
 
@@ -233,7 +352,154 @@ function formatSymbologyValue(v: number): string {
   return String(Number(v.toFixed(3)));
 }
 
-export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
+interface CursorDemReadoutProps {
+  lang: 'id' | 'en';
+  elevationSource: ElevationSourceId;
+  datumOffsetM: number;
+  userDem: UserDemLayerConfig | null;
+  flowUnits: HydraulicNetwork['options']['flowUnits'];
+  specificGravity: number;
+  displayLengthUnit?: ElevationUnit;
+  preferredUtmZone?: string;
+  displayCrs?: 'WGS84' | 'UTM';
+  cursorListenerRef: React.MutableRefObject<((pos: LatLngPoint) => void) | null>;
+  initialPos: LatLngPoint;
+  onToggleDisplayCrs?: () => void;
+  onToggleDisplayLengthUnit?: () => void;
+}
+
+const CursorDemReadout: React.FC<CursorDemReadoutProps> = React.memo(
+  ({
+    lang,
+    elevationSource,
+    datumOffsetM,
+    userDem,
+    flowUnits,
+    specificGravity,
+    displayLengthUnit,
+    preferredUtmZone,
+    displayCrs = 'WGS84',
+    cursorListenerRef,
+    initialPos,
+    onToggleDisplayCrs,
+    onToggleDisplayLengthUnit,
+  }) => {
+    const [pos, setPos] = useState<LatLngPoint>(initialPos);
+    const demCacheVersion = useSyncExternalStore(
+      subscribeDemCache,
+      getDemCacheVersion,
+      getDemCacheVersion
+    );
+
+    useEffect(() => {
+      cursorListenerRef.current = setPos;
+      return () => {
+        if (cursorListenerRef.current === setPos) {
+          cursorListenerRef.current = null;
+        }
+      };
+    }, [cursorListenerRef]);
+
+    useEffect(() => {
+      if (elevationSource !== 'copernicus-open-meteo' || !pos) return;
+      const timer = window.setTimeout(() => {
+        void prefetchCopernicusElevations([pos]);
+      }, 220);
+      return () => window.clearTimeout(timer);
+    }, [elevationSource, pos]);
+
+    const conv = getUnitConversion(flowUnits, specificGravity);
+    const cursorDemInfo = useMemo(() => {
+      void demCacheVersion;
+      const sample = sampleActiveDemElevationMeters(
+        pos,
+        elevationSource,
+        datumOffsetM,
+        userDem
+      );
+      const activeUnit: ElevationUnit =
+        displayLengthUnit ?? (userDem?.enabled ? userDem.unit : conv.isSI ? 'm' : 'ft');
+      const altUnit: ElevationUnit = activeUnit === 'm' ? 'ft' : 'm';
+      const displayVal =
+        sample.elevationM === null
+          ? null
+          : activeUnit === 'ft'
+            ? Number(metersToFeet(sample.elevationM).toFixed(1))
+            : Number(sample.elevationM.toFixed(1));
+      const altVal =
+        sample.elevationM === null
+          ? null
+          : altUnit === 'ft'
+            ? Number(metersToFeet(sample.elevationM).toFixed(1))
+            : Number(sample.elevationM.toFixed(1));
+      return {
+        displayVal,
+        altVal,
+        unit: activeUnit,
+        altUnit,
+      };
+    }, [pos, elevationSource, datumOffsetM, userDem, conv.isSI, displayLengthUnit, demCacheVersion]);
+
+    const utm = latLngToUtm(
+      pos.lat,
+      pos.lng,
+      preferredUtmZone && preferredUtmZone !== 'auto' ? preferredUtmZone : undefined
+    );
+    const fallbackZone = detectNaturalUtmZone(pos.lat, pos.lng).id;
+
+    return (
+      <div
+        data-testid="cursor-dem-elevation"
+        className="indopanet-hud flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-1 rounded-md text-[10.5px] sm:text-[11px] font-mono text-slate-700 dark:text-slate-200 tabular-nums max-w-[calc(100vw-7rem)] sm:max-w-none overflow-hidden"
+      >
+        <Mountain className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+        <span className="font-medium truncate">
+          {cursorDemInfo.displayVal !== null
+            ? `${cursorDemInfo.displayVal} ${cursorDemInfo.unit}`
+            : 'N/A'}
+        </span>
+        {cursorDemInfo.altVal !== null && (
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 hidden md:inline">
+            ({cursorDemInfo.altVal} {cursorDemInfo.altUnit})
+          </span>
+        )}
+        {onToggleDisplayLengthUnit && (
+          <button
+            type="button"
+            data-testid="cursor-unit-toggle"
+            onClick={onToggleDisplayLengthUnit}
+            title={
+              lang === 'en'
+                ? 'Toggle elevation & length display unit (m / ft)'
+                : 'Ganti satuan elevasi & panjang (m / ft)'
+            }
+            className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[#0E7490] dark:text-cyan-300 text-[10px] font-semibold hover:border-[#0E7490]/50 dark:hover:border-cyan-500/50 transition-colors"
+          >
+            {cursorDemInfo.unit}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onToggleDisplayCrs}
+          title={
+            lang === 'en'
+              ? 'Click to toggle WGS84 ↔ UTM display'
+              : 'Klik untuk beralih tampilan WGS84 ↔ UTM'
+          }
+          className="text-[10px] text-slate-500 dark:text-slate-400 hover:text-[#0E7490] dark:hover:text-cyan-300 hidden sm:inline border-l border-slate-200 dark:border-slate-700 pl-2 transition-colors"
+        >
+          {displayCrs === 'UTM'
+            ? `UTM ${utm.zoneId} · E ${Math.round(utm.easting)} · N ${Math.round(utm.northing)}`
+            : `${pos.lat.toFixed(4)}, ${pos.lng.toFixed(4)} · ${
+                preferredUtmZone && preferredUtmZone !== 'auto' ? preferredUtmZone : fallbackZone
+              }`}
+        </button>
+      </div>
+    );
+  }
+);
+
+export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
   lang,
   network,
   timestep,
@@ -273,6 +539,10 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
   defaultNodeColor,
   defaultLinkColor,
   showZones,
+  zoneColorBy = 'label',
+  zonePalette = 'spectrum-10',
+  zoneLabelBy = 'none',
+  defaultZoneColor = '#8b5cf6',
   showCustomerPoints,
   showFlowArrows,
   elevationSource,
@@ -289,39 +559,77 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
   onAutoSplitPipe,
   onCreateCustomerPoint,
   onMoveNode,
+  onSnapNodeToPipe,
+  onMergeNodes,
   onCreateLink,
+  defaultPipeDiameter,
+  defaultPipeRoughness,
+  onChangeDefaultPipeDiameter,
+  onChangeDefaultPipeRoughness,
+  connectingCustomerId = null,
+  onConnectCustomerTarget,
+  onCancelCustomerConnect,
   onReconnectLinkEndpoints,
   onRedrawLinkGeometry,
+  onInsertPipeVertex,
+  onMovePipeVertex,
+  onDeletePipeVertex,
   onStatusToast,
   onViewportChange,
   onToggleDisplayCrs,
+  displayLengthUnit: displayLengthUnitProp,
+  onToggleDisplayLengthUnit,
   bannerMessage,
   onDismissBanner,
+  onShowElevationProfile,
+  activeElevationProfileLinkIds = [],
+  elevationProfileScrubPoint = null,
+  elevationProfilePeakPoint = null,
   darkMode,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapDivRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const basemapLayersRef = useRef<L.TileLayer[]>([]);
   const customTileLayersRef = useRef<Record<string, L.TileLayer>>({});
+  const citySearchBoxRef = useRef<HTMLDivElement | null>(null);
+  const pipeContextMenuRef = useRef<HTMLDivElement | null>(null);
+  const vertexContextMenuRef = useRef<HTMLDivElement | null>(null);
+  const searchSeqRef = useRef(0);
+  const searchTimerRef = useRef<number | null>(null);
 
   const [basemapMenuOpen, setBasemapMenuOpen] = useState(false);
   const [nodeLegendCollapsed, setNodeLegendCollapsed] = useState(false);
   const [linkLegendCollapsed, setLinkLegendCollapsed] = useState(false);
+  const [mobileLegendOpen, setMobileLegendOpen] = useState(false);
+  const [currentZoom, setCurrentZoom] = useState<number>(5);
 
-  // City / Region Search state (separate from Ctrl+K Asset Search)
+  // BPS Location / Region Search state (separate from Ctrl+K Asset Search)
   const [cityQuery, setCityQuery] = useState('');
   const [citySuggestions, setCitySuggestions] = useState<IndonesianRegionEntry[]>(() =>
     filterIndonesianCities('')
   );
   const [cityDropdownOpen, setCityDropdownOpen] = useState(false);
+  const [citySearchLoading, setCitySearchLoading] = useState(false);
+  const [searchedLocationMarker, setSearchedLocationMarker] =
+    useState<IndonesianRegionEntry | null>(null);
 
   // Interactive drawing / dragging / area selection states
   const [draftLinkStart, setDraftLinkStart] = useState<string | null>(null);
   const [draftVertices, setDraftVertices] = useState<LatLngPoint[]>([]);
   const [hoverSnapNodeId, setHoverSnapNodeId] = useState<string | null>(null);
-  const [hoverPos, setHoverPos] = useState<LatLngPoint | null>(null);
+  const hoverSnapNodeIdRef = useRef<string | null>(null);
+  const hoverPosRef = useRef<LatLngPoint | null>(null);
+  const mapCenterPosRef = useRef<LatLngPoint>({ lat: -2.5, lng: 118.0 });
+  const cursorListenerRef = useRef<((pos: LatLngPoint) => void) | null>(null);
+  const cursorEmitTimerRef = useRef<number | null>(null);
+  const lastCursorEmitTsRef = useRef<number>(0);
+  const cityQueryRef = useRef<string>(cityQuery);
+  cityQueryRef.current = cityQuery;
+  const cityDropdownOpenRef = useRef<boolean>(cityDropdownOpen);
+  cityDropdownOpenRef.current = cityDropdownOpen;
+
   const [marqueeRect, setMarqueeRect] = useState<{
     x1: number;
     y1: number;
@@ -336,8 +644,55 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
     lat: number;
     lng: number;
   } | null>(null);
+  const [pipeContextMenu, setPipeContextMenu] = useState<{
+    linkId: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [vertexToolMode, setVertexToolMode] = useState<'move' | 'add' | 'delete'>('move');
+  const [selectedVertexIdx, setSelectedVertexIdx] = useState<number | null>(null);
+  const [vertexContextMenu, setVertexContextMenu] = useState<{
+    linkId: string;
+    x: number;
+    y: number;
+    latLng: LatLngPoint;
+    vertexIndex: number | null;
+  } | null>(null);
+  const draggingVertexRef = useRef<{
+    linkId: string;
+    vertexIndex: number;
+    startPtX: number;
+    startPtY: number;
+    currentLat: number;
+    currentLng: number;
+    moved: boolean;
+  } | null>(null);
+  const [pipeSnapPreview, setPipeSnapPreview] = useState<{
+    linkId: string;
+    latLng: LatLngPoint;
+    elevM: number | null;
+  } | null>(null);
+  const pipeSnapPreviewRef = useRef<{
+    linkId: string;
+    latLng: LatLngPoint;
+    elevM: number | null;
+  } | null>(null);
 
-  const draggingNodeRef = useRef<{ id: string; moved: boolean } | null>(null);
+  const draggingNodeRef = useRef<{
+    id: string;
+    startLat: number;
+    startLng: number;
+    startPtX: number;
+    startPtY: number;
+    currentLat: number;
+    currentLng: number;
+    moved: boolean;
+    snapTarget:
+      | { kind: 'node'; nodeId: string; lat: number; lng: number }
+      | { kind: 'pipe'; linkId: string; lat: number; lng: number }
+      | null;
+  } | null>(null);
+  const suppressClickUntilRef = useRef<number>(0);
   const draggingEndpointRef = useRef<{ linkId: string; end: 'from' | 'to' } | null>(null);
   const marqueeStartRef = useRef<{ x: number; y: number } | null>(null);
   const freehandActiveRef = useRef<boolean>(false);
@@ -345,8 +700,21 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
   const arrowPhaseRef = useRef<number>(0);
   const isZoomAnimatingRef = useRef<boolean>(false);
   const zoomAnimTimerRef = useRef<number | null>(null);
+  const scheduledDrawRafRef = useRef<number>(0);
+  const lastDrawMsRef = useRef<number>(8);
+  const visibleLinkCountRef = useRef<number>(0);
+  const lastPointerMoveAtRef = useRef<number>(0);
+  const hoverHitRafRef = useRef<number>(0);
+  const pendingHoverRef = useRef<{
+    containerPoint: L.Point;
+    latLng: LatLngPoint;
+    shiftKey: boolean;
+  } | null>(null);
 
-  const zones = useMemo(() => computeZoneSummaries(network), [network]);
+  const zones = useMemo(
+    () => (showZones ? computeZoneSummaries(network) : []),
+    [showZones, network]
+  );
 
   const propsRef = useRef({
     lang,
@@ -382,103 +750,147 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
     defaultNodeColor,
     defaultLinkColor,
     showZones,
+    zoneColorBy,
+    zonePalette,
+    zoneLabelBy,
+    defaultZoneColor,
     showCustomerPoints,
     showFlowArrows,
+    elevationSource,
+    datumOffsetM,
+    userDem,
     gisOverlay,
     customMapLayers,
     sensorObservations,
     highlightedCriticality,
     zones,
     darkMode,
+    displayLengthUnit: displayLengthUnitProp,
+    searchedLocationMarker,
     draftLinkStart,
     draftVertices,
     hoverSnapNodeId,
-    hoverPos,
     marqueeRect,
     areaPolyPoints,
     freehandPoints,
     dragEndpointState,
+    pipeSnapPreview,
+    activeElevationProfileLinkIds,
+    elevationProfileScrubPoint,
+    elevationProfilePeakPoint,
     linkEditMode,
+    vertexToolMode,
+    selectedVertexIdx,
     onUpdateLinkEditMode,
     onCreateNode,
     onAutoSplitPipe,
     onCreateCustomerPoint,
     onMoveNode,
+    onSnapNodeToPipe,
+    onMergeNodes,
     onCreateLink,
+    connectingCustomerId,
+    onConnectCustomerTarget,
+    onCancelCustomerConnect,
     onReconnectLinkEndpoints,
     onRedrawLinkGeometry,
+    onInsertPipeVertex,
+    onMovePipeVertex,
+    onDeletePipeVertex,
     onSelectAssets,
     onTraceFromAsset,
     onStatusToast,
     onViewportChange,
+    onShowElevationProfile,
   });
 
-  useEffect(() => {
-    propsRef.current = {
-      lang,
-      network,
-      timestep,
-      allTimesteps,
-      symScaleScope,
-      basemap,
-      basemapVisible,
-      activeTool,
-      areaSelectionMode,
-      traceMode,
-      selectedAssets,
-      nodeColorBy,
-      nodeRangeMode,
-      nodeRamp,
-      nodeClasses,
-      nodePaletteMode,
-      nodeReversed,
-      nodeManualBreaks,
-      nodeManualColors,
-      nodeSizeMode,
-      linkColorBy,
-      linkRangeMode,
-      linkRamp,
-      linkClasses,
-      linkPaletteMode,
-      linkReversed,
-      linkManualBreaks,
-      linkManualColors,
-      nodeLabelBy,
-      linkLabelBy,
-      defaultNodeColor,
-      defaultLinkColor,
-      showZones,
-      showCustomerPoints,
-      showFlowArrows,
-      gisOverlay,
-      customMapLayers,
-      sensorObservations,
-      highlightedCriticality,
-      zones,
-      darkMode,
-      draftLinkStart,
-      draftVertices,
-      hoverSnapNodeId,
-      hoverPos,
-      marqueeRect,
-      areaPolyPoints,
-      freehandPoints,
-      dragEndpointState,
-      linkEditMode,
-      onUpdateLinkEditMode,
-      onCreateNode,
-      onAutoSplitPipe,
-      onCreateCustomerPoint,
-      onMoveNode,
-      onCreateLink,
-      onReconnectLinkEndpoints,
-      onRedrawLinkGeometry,
-      onSelectAssets,
-      onTraceFromAsset,
-      onStatusToast,
-      onViewportChange,
-    };
-  });
+  propsRef.current = {
+    lang,
+    network,
+    timestep,
+    allTimesteps,
+    symScaleScope,
+    basemap,
+    basemapVisible,
+    activeTool,
+    areaSelectionMode,
+    traceMode,
+    selectedAssets,
+    nodeColorBy,
+    nodeRangeMode,
+    nodeRamp,
+    nodeClasses,
+    nodePaletteMode,
+    nodeReversed,
+    nodeManualBreaks,
+    nodeManualColors,
+    nodeSizeMode,
+    linkColorBy,
+    linkRangeMode,
+    linkRamp,
+    linkClasses,
+    linkPaletteMode,
+    linkReversed,
+    linkManualBreaks,
+    linkManualColors,
+    nodeLabelBy,
+    linkLabelBy,
+    defaultNodeColor,
+    defaultLinkColor,
+    showZones,
+    zoneColorBy,
+    zonePalette,
+    zoneLabelBy,
+    defaultZoneColor,
+    showCustomerPoints,
+    showFlowArrows,
+    elevationSource,
+    datumOffsetM,
+    userDem,
+    gisOverlay,
+    customMapLayers,
+    sensorObservations,
+    highlightedCriticality,
+    zones,
+    darkMode,
+    displayLengthUnit: displayLengthUnitProp,
+    searchedLocationMarker,
+    draftLinkStart,
+    draftVertices,
+    hoverSnapNodeId,
+    marqueeRect,
+    areaPolyPoints,
+    freehandPoints,
+    dragEndpointState,
+    pipeSnapPreview,
+    activeElevationProfileLinkIds,
+    elevationProfileScrubPoint,
+    elevationProfilePeakPoint,
+    linkEditMode,
+    vertexToolMode,
+    selectedVertexIdx,
+    onUpdateLinkEditMode,
+    onCreateNode,
+    onAutoSplitPipe,
+    onCreateCustomerPoint,
+    onMoveNode,
+    onSnapNodeToPipe,
+    onMergeNodes,
+    onCreateLink,
+    connectingCustomerId,
+    onConnectCustomerTarget,
+    onCancelCustomerConnect,
+    onReconnectLinkEndpoints,
+    onRedrawLinkGeometry,
+    onInsertPipeVertex,
+    onMovePipeVertex,
+    onDeletePipeVertex,
+    onSelectAssets,
+    onTraceFromAsset,
+    onStatusToast,
+    onViewportChange,
+    onShowElevationProfile,
+  };
 
   const selectInsideScreenPolygon = useCallback((screenPoly: Array<{ x: number; y: number }>) => {
     const map = mapRef.current;
@@ -528,18 +940,25 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
           ? [ts]
           : [];
 
+    const convS = getUnitConversion(net.options.flowUnits, net.options.specificGravity);
+    const modelLenUnitS: 'm' | 'ft' = convS.isSI ? 'm' : 'ft';
+    const activeLenUnitS: 'm' | 'ft' = p.displayLengthUnit ?? modelLenUnitS;
+
     const nodeVals: number[] = [];
     if (p.nodeColorBy !== 'none') {
       if (p.nodeColorBy === 'elevation') {
-        for (const node of Object.values(net.nodes)) nodeVals.push(node.elevation);
+        for (const node of Object.values(net.nodes)) {
+          nodeVals.push(convertLengthValue(node.elevation, modelLenUnitS, activeLenUnitS));
+        }
       } else {
         for (const step of steps) {
           for (const node of Object.values(net.nodes)) {
             const r = step.nodes[node.id];
             if (!r) continue;
             if (p.nodeColorBy === 'pressure' && node.type === 'junction') nodeVals.push(r.pressure);
-            else if (p.nodeColorBy === 'head') nodeVals.push(r.head);
-            else if (
+            else if (p.nodeColorBy === 'head') {
+              nodeVals.push(convertLengthValue(r.head, modelLenUnitS, activeLenUnitS));
+            } else if (
               (p.nodeColorBy === 'demand' || p.nodeColorBy === 'actualDemand') &&
               node.type === 'junction'
             )
@@ -588,15 +1007,46 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
     return { nodeScale, linkScale };
   }, []);
 
+  const memoizedSymbologyScales = useMemo(
+    () => getSymbologyScales(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      network,
+      timestep,
+      allTimesteps,
+      symScaleScope,
+      nodeColorBy,
+      nodeRangeMode,
+      nodeRamp,
+      nodeClasses,
+      nodePaletteMode,
+      nodeReversed,
+      nodeManualBreaks,
+      nodeManualColors,
+      linkColorBy,
+      linkRangeMode,
+      linkRamp,
+      linkClasses,
+      linkPaletteMode,
+      linkReversed,
+      linkManualBreaks,
+      linkManualColors,
+      displayLengthUnitProp,
+    ]
+  );
+  const symbologyScalesRef = useRef(memoizedSymbologyScales);
+  symbologyScalesRef.current = memoizedSymbologyScales;
+
   const drawCanvas = useCallback(() => {
     const map = mapRef.current;
     const canvas = canvasRef.current;
     if (!map || !canvas || isZoomAnimatingRef.current) return;
 
+    const frameStartMs = performance.now();
     const rect = canvas.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
 
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const targetW = Math.round(rect.width * dpr);
     const targetH = Math.round(rect.height * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -614,6 +1064,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
       timestep: ts,
       basemap: bm,
       basemapVisible: bmVis,
+      activeTool: curActiveTool,
       selectedAssets: selList,
       nodeColorBy: nBy,
       nodeRangeMode: nMode,
@@ -625,6 +1076,10 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
       defaultNodeColor: defNodeCol,
       defaultLinkColor: defLinkCol,
       showZones: zonesOn,
+      zoneColorBy: zColorBy,
+      zonePalette: zPalette,
+      zoneLabelBy: zLabelBy,
+      defaultZoneColor: defZoneCol,
       showCustomerPoints: cpsOn,
       showFlowArrows: showArrows,
       gisOverlay: overlay,
@@ -633,23 +1088,32 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
       highlightedCriticality: crit,
       zones: zoneList,
       darkMode: isDark,
+      displayLengthUnit: curDispLenUnit,
+      searchedLocationMarker: curSearchMarker,
       draftLinkStart: linkStartId,
       draftVertices: verts,
       hoverSnapNodeId: snapId,
-      hoverPos: curHover,
       marqueeRect: mRect,
       areaPolyPoints: polyPts,
       freehandPoints: fhPts,
       dragEndpointState: dragEp,
+      pipeSnapPreview: curSnapPreview,
+      activeElevationProfileLinkIds: curProfileLinks,
+      elevationProfileScrubPoint: curProfileScrub,
+      elevationProfilePeakPoint: curProfilePeak,
       linkEditMode: editMode,
+      vertexToolMode: curVertexMode,
+      selectedVertexIdx: curSelVertexIdx,
     } = propsRef.current;
+    const curHover = hoverPosRef.current;
 
     const critNodes = new Set(crit?.isolatedNodeIds ?? []);
     const critLinks = new Set(crit?.isolatedLinkIds ?? []);
+    const profileLinkSet = new Set(curProfileLinks);
 
     const zoom = map.getZoom();
-    const zoomFactor = Math.max(0.55, Math.min(1.65, Math.pow(1.2, zoom - 15)));
-    const useDarkHalo = isDark || bm === 'satellite';
+    const zoomFactor = Math.max(0.55, Math.min(2.1, Math.pow(1.16, zoom - 15)));
+    const useDarkHalo = isDark || bm === 'satellite' || bm === 'satellite-hybrid';
     const selNodes = new Set(selList.filter((s) => s.kind === 'node').map((s) => s.id));
     const selLinks = new Set(selList.filter((s) => s.kind === 'link').map((s) => s.id));
     const selCustomers = new Set(selList.filter((s) => s.kind === 'customer').map((s) => s.id));
@@ -673,32 +1137,104 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
     }
 
     const project = (lat: number, lng: number) => map.latLngToContainerPoint([lat, lng]);
+    const paddedBounds = map.getBounds().pad(0.18);
+    const viewMinLat = paddedBounds.getSouth();
+    const viewMaxLat = paddedBounds.getNorth();
+    const viewMinLng = paddedBounds.getWest();
+    const viewMaxLng = paddedBounds.getEast();
+    const inViewLatLng = (lat: number, lng: number) =>
+      lat >= viewMinLat && lat <= viewMaxLat && lng >= viewMinLng && lng <= viewMaxLng;
 
-    // Zone polygons underneath network (only for explicitly tagged zones)
+    // Zone polygons underneath network (imported polygons + fallback tagged node hulls)
+    const importedZones = net.zones ?? [];
+    const zoneLabelQueue: Array<{ text: string; x: number; y: number }> = [];
     if (zonesOn) {
-      for (const z of zoneList) {
-        if (z.hull.length < 3) continue;
-        if (
-          z.name === 'DMA Utama' &&
-          !Object.values(net.nodes).some((n) => (n.tag || '').trim() === 'DMA Utama') &&
-          !Object.values(net.links).some((l) => (l.tag || '').trim() === 'DMA Utama')
-        ) {
-          continue;
+      if (importedZones.length > 0) {
+        const zoneColors = buildZoneColorLookup(
+          importedZones,
+          zColorBy,
+          zPalette,
+          defZoneCol || '#8b5cf6'
+        );
+        for (const z of importedZones) {
+          const rings = z.rings && z.rings.length > 0 ? z.rings : [z.coordinates];
+          const validRings = rings.filter((r) => r.length >= 3);
+          if (validRings.length === 0) continue;
+
+          // Fast viewport bbox reject
+          let zMinLat = Infinity;
+          let zMaxLat = -Infinity;
+          let zMinLng = Infinity;
+          let zMaxLng = -Infinity;
+          for (const r of validRings) {
+            for (const pt of r) {
+              if (pt.lat < zMinLat) zMinLat = pt.lat;
+              if (pt.lat > zMaxLat) zMaxLat = pt.lat;
+              if (pt.lng < zMinLng) zMinLng = pt.lng;
+              if (pt.lng > zMaxLng) zMaxLng = pt.lng;
+            }
+          }
+          if (
+            zMaxLat < viewMinLat ||
+            zMinLat > viewMaxLat ||
+            zMaxLng < viewMinLng ||
+            zMinLng > viewMaxLng
+          ) {
+            continue;
+          }
+
+          const col = zoneColors.get(z.id) || z.color || '#8b5cf6';
+          ctx.save();
+          ctx.beginPath();
+          for (const ring of validRings) {
+            ring.forEach((pt, idx) => {
+              const p = project(pt.lat, pt.lng);
+              if (idx === 0) ctx.moveTo(p.x, p.y);
+              else ctx.lineTo(p.x, p.y);
+            });
+            ctx.closePath();
+          }
+          ctx.fillStyle = `${col}38`;
+          ctx.strokeStyle = `${col}99`;
+          ctx.lineWidth = 1.25;
+          ctx.fill('evenodd');
+          ctx.stroke();
+          ctx.restore();
+
+          const lblText = resolveZoneLabelText(z, zLabelBy);
+          if (lblText) {
+            const anchor = computePolygonLabelPoint(z);
+            if (anchor && inViewLatLng(anchor.lat, anchor.lng)) {
+              const sp = project(anchor.lat, anchor.lng);
+              zoneLabelQueue.push({ text: lblText, x: sp.x, y: sp.y });
+            }
+          }
         }
-        ctx.save();
-        ctx.beginPath();
-        z.hull.forEach((pt, idx) => {
-          const p = project(pt.lat, pt.lng);
-          if (idx === 0) ctx.moveTo(p.x, p.y);
-          else ctx.lineTo(p.x, p.y);
-        });
-        ctx.closePath();
-        ctx.fillStyle = `${z.color}14`;
-        ctx.strokeStyle = `${z.color}55`;
-        ctx.lineWidth = 1.4;
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
+      } else {
+        for (const z of zoneList) {
+          if (z.hull.length < 3) continue;
+          if (
+            z.name === 'DMA Utama' &&
+            !Object.values(net.nodes).some((n) => (n.tag || '').trim() === 'DMA Utama') &&
+            !Object.values(net.links).some((l) => (l.tag || '').trim() === 'DMA Utama')
+          ) {
+            continue;
+          }
+          ctx.save();
+          ctx.beginPath();
+          z.hull.forEach((pt, idx) => {
+            const p = project(pt.lat, pt.lng);
+            if (idx === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          });
+          ctx.closePath();
+          ctx.fillStyle = `${z.color}28`;
+          ctx.strokeStyle = `${z.color}88`;
+          ctx.lineWidth = 1.4;
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
       }
     }
 
@@ -743,20 +1279,47 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
       ctx.restore();
     }
 
-    const { nodeScale, linkScale } = getSymbologyScales();
+    const { nodeScale, linkScale } = symbologyScalesRef.current;
     const conv = getUnitConversion(net.options.flowUnits, net.options.specificGravity);
+    const modelLenUnit: ElevationUnit = conv.isSI ? 'm' : 'ft';
+    const activeLenUnit: ElevationUnit = curDispLenUnit ?? modelLenUnit;
 
-    // Customer Point allocation lines & markers
+    // Customer Point allocation lines & markers (viewport-culled)
+    const activeConnectCpId = propsRef.current.connectingCustomerId;
     if (cpsOn) {
-      Object.values(net.customerPoints ?? {}).forEach((cp) => {
+      for (const cp of Object.values(net.customerPoints ?? {})) {
+        if (!inViewLatLng(cp.lat, cp.lng)) continue;
         const pCp = project(cp.lat, cp.lng);
-        if (cp.allocatedNodeId && net.nodes[cp.allocatedNodeId]) {
+        const allocPipe = cp.allocatedPipeId ? net.links[cp.allocatedPipeId] : undefined;
+        let connLatLng: LatLngPoint | null = null;
+        if (allocPipe) {
+          const pFrom = net.nodes[allocPipe.fromNode];
+          const pTo = net.nodes[allocPipe.toNode];
+          if (pFrom && pTo) {
+            const poly = [
+              { lat: pFrom.lat, lng: pFrom.lng },
+              ...allocPipe.vertices,
+              { lat: pTo.lat, lng: pTo.lng },
+            ];
+            const proj = projectLatLngToPolyline({ lat: cp.lat, lng: cp.lng }, poly);
+            if (proj) connLatLng = proj.projLatLng;
+          }
+        } else if (cp.allocatedNodeId && net.nodes[cp.allocatedNodeId]) {
           const tNode = net.nodes[cp.allocatedNodeId];
-          const pT = project(tNode.lat, tNode.lng);
+          connLatLng = { lat: tNode.lat, lng: tNode.lng };
+        }
+
+        if (connLatLng) {
+          const pT = project(connLatLng.lat, connLatLng.lng);
           ctx.save();
-          ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.45)' : 'rgba(100, 116, 139, 0.45)';
-          ctx.lineWidth = 1;
-          ctx.setLineDash([3, 3]);
+          ctx.strokeStyle =
+            selCustomers.has(cp.id) || activeConnectCpId === cp.id
+              ? '#7c3aed'
+              : isDark
+                ? 'rgba(148, 163, 184, 0.55)'
+                : 'rgba(100, 116, 139, 0.55)';
+          ctx.lineWidth = selCustomers.has(cp.id) ? 1.6 : 1.1;
+          ctx.setLineDash([4, 3]);
           ctx.beginPath();
           ctx.moveTo(pCp.x, pCp.y);
           ctx.lineTo(pT.x, pT.y);
@@ -764,8 +1327,8 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
           ctx.restore();
         }
         ctx.save();
-        if (selCustomers.has(cp.id)) {
-          ctx.strokeStyle = '#0284c7';
+        if (selCustomers.has(cp.id) || activeConnectCpId === cp.id) {
+          ctx.strokeStyle = activeConnectCpId === cp.id ? '#7c3aed' : '#0284c7';
           ctx.lineWidth = 2.2;
           ctx.beginPath();
           ctx.roundRect(pCp.x - 6.5, pCp.y - 6.5, 13, 13, 3.5);
@@ -779,27 +1342,92 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
         ctx.fill();
         ctx.stroke();
         ctx.restore();
-      });
+      }
     }
 
-    // Links
+    // Links (viewport-culled + reusable projected segments for rotated labels)
+    let visibleLinkCount = 0;
+    const labelableLinks: Array<{
+      link: (typeof net.links)[string];
+      a: L.Point;
+      b: L.Point;
+      segLen: number;
+    }> = [];
+    const wantLinkLabels = lLblBy !== 'none' && zoom >= 12;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const activeDragNode = draggingNodeRef.current?.moved ? draggingNodeRef.current : null;
+
     for (const link of Object.values(net.links)) {
       const n1 = net.nodes[link.fromNode];
       const n2 = net.nodes[link.toNode];
       if (!n1 || !n2) continue;
 
-      const startCoord =
-        dragEp && dragEp.linkId === link.id && dragEp.end === 'from'
-          ? project(dragEp.lat, dragEp.lng)
-          : project(n1.lat, n1.lng);
-      const endCoord =
-        dragEp && dragEp.linkId === link.id && dragEp.end === 'to'
-          ? project(dragEp.lat, dragEp.lng)
-          : project(n2.lat, n2.lng);
+      // Hide original static geometry of links attached to a currently dragged node
+      // (they are rendered as crisp dashed blue rubber-band preview lines on top)
+      if (
+        activeDragNode &&
+        (link.fromNode === activeDragNode.id || link.toNode === activeDragNode.id)
+      ) {
+        continue;
+      }
 
-      const pts = [startCoord, ...link.vertices.map((v) => project(v.lat, v.lng)), endCoord];
+      const isDragFrom = dragEp && dragEp.linkId === link.id && dragEp.end === 'from';
+      const isDragTo = dragEp && dragEp.linkId === link.id && dragEp.end === 'to';
+      const lat1 = isDragFrom ? dragEp.lat : n1.lat;
+      const lng1 = isDragFrom ? dragEp.lng : n1.lng;
+      const lat2 = isDragTo ? dragEp.lat : n2.lat;
+      const lng2 = isDragTo ? dragEp.lng : n2.lng;
+
+      // Fast geographic bounding-box reject before calling Leaflet latLngToContainerPoint
+      let lMinLat = lat1 < lat2 ? lat1 : lat2;
+      let lMaxLat = lat1 > lat2 ? lat1 : lat2;
+      let lMinLng = lng1 < lng2 ? lng1 : lng2;
+      let lMaxLng = lng1 > lng2 ? lng1 : lng2;
+      for (let vi = 0; vi < link.vertices.length; vi++) {
+        const v = link.vertices[vi];
+        if (v.lat < lMinLat) lMinLat = v.lat;
+        if (v.lat > lMaxLat) lMaxLat = v.lat;
+        if (v.lng < lMinLng) lMinLng = v.lng;
+        if (v.lng > lMaxLng) lMaxLng = v.lng;
+      }
+      if (
+        lMaxLat < viewMinLat ||
+        lMinLat > viewMaxLat ||
+        lMaxLng < viewMinLng ||
+        lMinLng > viewMaxLng
+      ) {
+        continue;
+      }
+
+      visibleLinkCount += 1;
+
+      const startCoord = project(lat1, lng1);
+      const endCoord = project(lat2, lng2);
+      const activeDragVert =
+        draggingVertexRef.current &&
+        draggingVertexRef.current.linkId === link.id &&
+        draggingVertexRef.current.moved
+          ? draggingVertexRef.current
+          : null;
+      const effectiveVertices = activeDragVert
+        ? link.vertices.map((v, vi) =>
+            vi === activeDragVert.vertexIndex
+              ? { lat: activeDragVert.currentLat, lng: activeDragVert.currentLng }
+              : v
+          )
+        : link.vertices;
+      const pts =
+        effectiveVertices.length === 0
+          ? [startCoord, endCoord]
+          : [startCoord, ...effectiveVertices.map((v) => project(v.lat, v.lng)), endCoord];
 
       const isSelected = selLinks.has(link.id);
+      const isVertexEditTarget = editMode?.kind === 'vertices' && editMode.linkId === link.id;
+      const isDragSnapPipe =
+        activeDragNode?.snapTarget?.kind === 'pipe' &&
+        activeDragNode.snapTarget.linkId === link.id;
       const lr = ts?.links[link.id];
       const isClosed =
         (lr && (lr.status === 'Closed' || lr.status === 'CV-Closed')) ||
@@ -823,6 +1451,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
       }
 
       if (isClosed && lBy === 'none') strokeColor = '#94a3b8';
+      if (isDragSnapPipe) strokeColor = '#2563eb';
 
       const baseDiam = link.type !== 'pump' ? link.diameter : 250;
       const diamNorm = conv.isSI ? baseDiam / 150 : baseDiam / 6;
@@ -830,36 +1459,50 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
 
       const isCritTarget = crit?.targetLinkId === link.id;
       const isCritIsolated = critLinks.has(link.id);
+      const isProfiledLink = profileLinkSet.has(link.id);
 
-      if (isSelected || isCritTarget || isCritIsolated) {
-        ctx.save();
-        ctx.strokeStyle = isCritTarget
-          ? 'rgba(225, 29, 72, 0.5)'
-          : isCritIsolated
-            ? 'rgba(245, 158, 11, 0.45)'
-            : 'rgba(6, 182, 212, 0.48)';
-        ctx.lineWidth = widthPx + 8 * zoomFactor;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
+      if (
+        isDragSnapPipe ||
+        isSelected ||
+        isCritTarget ||
+        isCritIsolated ||
+        isProfiledLink ||
+        isVertexEditTarget
+      ) {
+        ctx.strokeStyle = isDragSnapPipe
+          ? 'rgba(37, 99, 235, 0.34)'
+          : isCritTarget
+            ? 'rgba(225, 29, 72, 0.5)'
+            : isCritIsolated
+              ? 'rgba(245, 158, 11, 0.45)'
+              : isProfiledLink
+                ? 'rgba(185, 28, 28, 0.42)'
+                : isVertexEditTarget
+                  ? 'rgba(2, 132, 199, 0.38)'
+                  : 'rgba(6, 182, 212, 0.48)';
+        ctx.lineWidth =
+          widthPx + (isDragSnapPipe ? 9 : isProfiledLink ? 10 : isVertexEditTarget ? 9 : 8) * zoomFactor;
         ctx.beginPath();
-        pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        for (let i = 0; i < pts.length; i++) {
+          if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
+          else ctx.lineTo(pts[i].x, pts[i].y);
+        }
         ctx.stroke();
-        ctx.restore();
       }
 
-      ctx.save();
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = widthPx;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
+      ctx.lineWidth = isDragSnapPipe ? Math.max(widthPx + 1.2, 3.2) : widthPx;
       if (isClosed) ctx.setLineDash([6 * zoomFactor, 5 * zoomFactor]);
       ctx.beginPath();
-      pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      for (let i = 0; i < pts.length; i++) {
+        if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
+        else ctx.lineTo(pts[i].x, pts[i].y);
+      }
       ctx.stroke();
-      ctx.restore();
+      if (isClosed) ctx.setLineDash([]);
 
       // Single selected link: draw draggable endpoint handles inset ~14px along link ends
-      if (isSelected && selList.length === 1 && pts.length >= 2) {
+      if (isSelected && selList.length === 1 && pts.length >= 2 && !isVertexEditTarget) {
         const pStart = pts[0];
         const pStartNext = pts[1];
         const dStart = Math.hypot(pStartNext.x - pStart.x, pStartNext.y - pStart.y);
@@ -908,6 +1551,10 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
       const b = pts[bestSegIdx + 1];
       const segLen = Math.max(0, bestSegLen);
       const angle = Math.atan2(b.y - a.y, b.x - a.x);
+
+      if (wantLinkLabels && segLen >= 28) {
+        labelableLinks.push({ link, a, b, segLen });
+      }
 
       if (showArrows && lr && !isClosed && Math.abs(lr.flow) > 1e-4 && segLen > 24) {
         const flowForward = lr.flow >= 0;
@@ -1026,13 +1673,45 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
         }
       }
     }
+    visibleLinkCountRef.current = visibleLinkCount;
 
-    const placedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+    // O(1) spatial hash grid for non-overlapping labels (replaces O(N^2) scan on large networks)
+    const CELL_PX = 48;
+    const MAX_LABELS = 140;
+    let placedLabelCount = 0;
+    const labelGrid = new Map<number, Array<{ x1: number; y1: number; x2: number; y2: number }>>();
+    const cellKey = (cx: number, cy: number) => (cx + 2048) * 8192 + (cy + 2048);
     const canPlaceBox = (x1: number, y1: number, x2: number, y2: number): boolean => {
-      for (const b of placedBoxes) {
-        if (x1 < b.x2 + 4 && x2 + 4 > b.x1 && y1 < b.y2 + 2 && y2 + 2 > b.y1) return false;
+      if (placedLabelCount >= MAX_LABELS) return false;
+      const cx0 = Math.floor((x1 - 4) / CELL_PX);
+      const cx1 = Math.floor((x2 + 4) / CELL_PX);
+      const cy0 = Math.floor((y1 - 2) / CELL_PX);
+      const cy1 = Math.floor((y2 + 2) / CELL_PX);
+      for (let cx = cx0; cx <= cx1; cx++) {
+        for (let cy = cy0; cy <= cy1; cy++) {
+          const bucket = labelGrid.get(cellKey(cx, cy));
+          if (!bucket) continue;
+          for (let i = 0; i < bucket.length; i++) {
+            const b = bucket[i];
+            if (x1 < b.x2 + 4 && x2 + 4 > b.x1 && y1 < b.y2 + 2 && y2 + 2 > b.y1) {
+              return false;
+            }
+          }
+        }
       }
-      placedBoxes.push({ x1, y1, x2, y2 });
+      const box = { x1, y1, x2, y2 };
+      for (let cx = cx0; cx <= cx1; cx++) {
+        for (let cy = cy0; cy <= cy1; cy++) {
+          const k = cellKey(cx, cy);
+          let bucket = labelGrid.get(k);
+          if (!bucket) {
+            bucket = [];
+            labelGrid.set(k, bucket);
+          }
+          bucket.push(box);
+        }
+      }
+      placedLabelCount += 1;
       return true;
     };
 
@@ -1043,7 +1722,13 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
       const startN = net.nodes[effectiveStartId];
       const pStart = project(startN.lat, startN.lng);
       const draftPts = [pStart, ...verts.map((v) => project(v.lat, v.lng))];
-      if (curHover) draftPts.push(project(curHover.lat, curHover.lng));
+      const snapEndLatLng =
+        snapId && net.nodes[snapId]
+          ? { lat: net.nodes[snapId].lat, lng: net.nodes[snapId].lng }
+          : curSnapPreview
+            ? curSnapPreview.latLng
+            : curHover;
+      if (snapEndLatLng) draftPts.push(project(snapEndLatLng.lat, snapEndLatLng.lng));
 
       ctx.save();
       ctx.strokeStyle = activeRedrawLink ? '#06b6d4' : '#0284c7';
@@ -1055,24 +1740,72 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
       ctx.restore();
     }
 
-    // Nodes
+    // Interactive Customer Point Connect Preview Line + Snap Crosshair
+    if (activeConnectCpId && net.customerPoints?.[activeConnectCpId]) {
+      const connCp = net.customerPoints[activeConnectCpId];
+      const pCp = project(connCp.lat, connCp.lng);
+      const targetLL =
+        snapId && net.nodes[snapId]
+          ? { lat: net.nodes[snapId].lat, lng: net.nodes[snapId].lng }
+          : curSnapPreview
+            ? curSnapPreview.latLng
+            : curHover;
+      if (targetLL) {
+        const pTarget = project(targetLL.lat, targetLL.lng);
+        ctx.save();
+        ctx.strokeStyle = '#7c3aed';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(pCp.x, pCp.y);
+        ctx.lineTo(pTarget.x, pTarget.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (curSnapPreview || (snapId && net.nodes[snapId])) {
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(pTarget.x - 5, pTarget.y - 5);
+          ctx.lineTo(pTarget.x + 5, pTarget.y + 5);
+          ctx.moveTo(pTarget.x + 5, pTarget.y - 5);
+          ctx.lineTo(pTarget.x - 5, pTarget.y + 5);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    // Nodes (viewport-culled)
     const sensorNodeSet = new Set(
       sensors.filter((s) => s.assetKind === 'node').map((s) => s.assetId)
     );
+    const skipDenseJunctionLabels = visibleLinkCount > 900;
+    const nodeFontPx = Math.max(10, Math.min(12.5, 10.5 * Math.sqrt(zoomFactor)));
+    const nodeLabelFont = `600 ${nodeFontPx.toFixed(1)}px "Plus Jakarta Sans", "JetBrains Mono", sans-serif`;
+    const nodeStrokeBase = isDark ? '#0f172a' : '#0c4a6e';
+    const fUnit = conv.flowLabel === 'LPS' ? 'l/s' : conv.flowLabel.toLowerCase();
 
     for (const node of Object.values(net.nodes)) {
+      if (activeDragNode && node.id === activeDragNode.id) continue;
+      if (!inViewLatLng(node.lat, node.lng)) continue;
       const p = project(node.lat, node.lng);
       if (p.x < -40 || p.y < -40 || p.x > rect.width + 40 || p.y > rect.height + 40) continue;
 
       const isSelected = selNodes.has(node.id);
-      const isSnap = snapId === node.id;
+      const isSnap =
+        snapId === node.id ||
+        (activeDragNode?.snapTarget?.kind === 'node' &&
+          activeDragNode.snapTarget.nodeId === node.id);
       const nr = ts?.nodes[node.id];
 
-      let nodeMetricVal = node.elevation;
+      let nodeMetricVal = convertLengthValue(node.elevation, modelLenUnit, activeLenUnit);
       if (nBy === 'pressure' && nr) nodeMetricVal = nr.pressure;
-      else if (nBy === 'head' && nr) nodeMetricVal = nr.head;
-      else if ((nBy === 'demand' || nBy === 'actualDemand') && nr) nodeMetricVal = Math.abs(nr.demand);
-      else if (nBy === 'waterAge' && nr) nodeMetricVal = nr.waterAge;
+      else if (nBy === 'head' && nr) {
+        nodeMetricVal = convertLengthValue(nr.head, modelLenUnit, activeLenUnit);
+      } else if ((nBy === 'demand' || nBy === 'actualDemand') && nr) {
+        nodeMetricVal = Math.abs(nr.demand);
+      } else if (nBy === 'waterAge' && nr) nodeMetricVal = nr.waterAge;
       else if (nBy === 'quality' && nr) nodeMetricVal = nr.quality;
 
       let fillColor = defNodeCol || '#38bdf8';
@@ -1092,7 +1825,6 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
       const accessoryHalf = 9 * zoomFactor;
 
       if (sensorNodeSet.has(node.id)) {
-        ctx.save();
         ctx.strokeStyle = '#0ea5e9';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
@@ -1104,11 +1836,9 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
           Math.PI * 2
         );
         ctx.stroke();
-        ctx.restore();
       }
 
       if (critNodes.has(node.id)) {
-        ctx.save();
         ctx.strokeStyle = '#e11d48';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
@@ -1120,11 +1850,9 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
           Math.PI * 2
         );
         ctx.stroke();
-        ctx.restore();
       }
 
       if (isSelected || isSnap) {
-        ctx.save();
         ctx.strokeStyle = isSnap ? '#10b981' : '#0284c7';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
@@ -1136,20 +1864,20 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
           Math.PI * 2
         );
         ctx.stroke();
-        ctx.restore();
       }
 
-      ctx.save();
-      ctx.strokeStyle = isDark ? '#0f172a' : '#0c4a6e';
-      ctx.lineWidth = 1.4;
-
       if (node.type === 'junction') {
+        ctx.strokeStyle = nodeStrokeBase;
+        ctx.lineWidth = 1.4;
         ctx.fillStyle = fillColor;
         ctx.beginPath();
         ctx.arc(p.x, p.y, junctionRadius, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       } else if (node.type === 'reservoir') {
+        ctx.save();
+        ctx.strokeStyle = nodeStrokeBase;
+        ctx.lineWidth = 1.4;
         ctx.translate(p.x, p.y);
         ctx.scale(zoomFactor, zoomFactor);
         ctx.fillStyle = fillColor;
@@ -1168,7 +1896,11 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
         ctx.quadraticCurveTo(-3.5, -3.5, 0, -1);
         ctx.quadraticCurveTo(3.5, 1.5, 7, -1);
         ctx.stroke();
+        ctx.restore();
       } else {
+        ctx.save();
+        ctx.strokeStyle = nodeStrokeBase;
+        ctx.lineWidth = 1.4;
         ctx.translate(p.x, p.y);
         ctx.scale(zoomFactor, zoomFactor);
         ctx.fillStyle = fillColor;
@@ -1181,22 +1913,31 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
         ctx.fillStyle = '#bae6fd';
         const fillH = Math.max(2, (pct / 100) * 13);
         ctx.fillRect(-4.5, 6.5 - fillH, 9, fillH);
+        ctx.restore();
       }
-      ctx.restore();
 
-      if (nLblBy !== 'none' && (zoom >= 12 || node.type !== 'junction')) {
-        const fUnit = conv.flowLabel === 'LPS' ? 'l/s' : conv.flowLabel.toLowerCase();
+      if (
+        nLblBy !== 'none' &&
+        placedLabelCount < MAX_LABELS &&
+        (node.type !== 'junction' || isSelected || (zoom >= 12 && !skipDenseJunctionLabels))
+      ) {
         let labelStr: string | null = null;
         if (nLblBy === 'id') labelStr = node.id;
         else if (nLblBy === 'elevation')
-          labelStr = `${formatSymbologyValue(node.elevation)} ${conv.lengthLabel}`;
+          labelStr = `${formatSymbologyValue(
+            convertLengthValue(node.elevation, modelLenUnit, activeLenUnit)
+          )} ${activeLenUnit}`;
         else if (nLblBy === 'pressure' && nr) {
           labelStr =
             node.type === 'reservoir'
-              ? `${formatSymbologyValue(nr.head)} ${conv.lengthLabel}`
+              ? `${formatSymbologyValue(
+                  convertLengthValue(nr.head, modelLenUnit, activeLenUnit)
+                )} ${activeLenUnit}`
               : `${formatSymbologyValue(nr.pressure)} ${conv.pressureLabel}`;
         } else if (nLblBy === 'head' && nr)
-          labelStr = `${formatSymbologyValue(nr.head)} ${conv.lengthLabel}`;
+          labelStr = `${formatSymbologyValue(
+            convertLengthValue(nr.head, modelLenUnit, activeLenUnit)
+          )} ${activeLenUnit}`;
         else if (nLblBy === 'demand' && nr)
           labelStr = `${formatSymbologyValue(nr.demand)} ${fUnit}`;
         else if (nLblBy === 'waterAge' && nr)
@@ -1209,9 +1950,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
         else if (!nr) labelStr = node.id;
 
         if (labelStr) {
-          ctx.save();
-          const fontPx = Math.max(10, Math.min(12.5, 10.5 * Math.sqrt(zoomFactor)));
-          ctx.font = `600 ${fontPx.toFixed(1)}px "Plus Jakarta Sans", "JetBrains Mono", sans-serif`;
+          ctx.font = nodeLabelFont;
           const tw = ctx.measureText(labelStr).width;
           const rOff = (node.type === 'junction' ? junctionRadius : accessoryHalf) + 5;
 
@@ -1245,37 +1984,18 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
               break;
             }
           }
-          ctx.restore();
         }
       }
     }
 
-    // Link / Pipe rotated labels
-    if (lLblBy !== 'none' && zoom >= 12) {
-      const fUnit = conv.flowLabel === 'LPS' ? 'l/s' : conv.flowLabel.toLowerCase();
-      for (const link of Object.values(net.links)) {
-        const n1 = net.nodes[link.fromNode];
-        const n2 = net.nodes[link.toNode];
-        if (!n1 || !n2) continue;
-        const pts = [
-          project(n1.lat, n1.lng),
-          ...link.vertices.map((v) => project(v.lat, v.lng)),
-          project(n2.lat, n2.lng),
-        ];
+    // Link / Pipe rotated labels (reuses projected segments from Links pass, respects MAX_LABELS)
+    if (wantLinkLabels && placedLabelCount < MAX_LABELS && !skipDenseJunctionLabels) {
+      const linkFontPx = Math.max(9.5, Math.min(12, 10 * Math.sqrt(zoomFactor)));
+      const linkLabelFont = `600 ${linkFontPx.toFixed(1)}px "Plus Jakarta Sans", "JetBrains Mono", sans-serif`;
+      ctx.font = linkLabelFont;
 
-        let bestSegIdx = Math.floor((pts.length - 1) / 2);
-        let bestSegLen = -1;
-        for (let i = 0; i < pts.length - 1; i++) {
-          const sLen = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
-          if (sLen > bestSegLen) {
-            bestSegLen = sLen;
-            bestSegIdx = i;
-          }
-        }
-        const a = pts[bestSegIdx];
-        const b = pts[bestSegIdx + 1];
-        if (bestSegLen < 28) continue;
-
+      for (let li = 0; li < labelableLinks.length && placedLabelCount < MAX_LABELS; li++) {
+        const { link, a, b } = labelableLinks[li];
         const mx = (a.x + b.x) / 2;
         const my = (a.y + b.y) / 2;
         if (mx < -60 || my < -60 || mx > rect.width + 60 || my > rect.height + 60) continue;
@@ -1286,7 +2006,9 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
         else if (lLblBy === 'diameter' && link.type !== 'pump')
           text = `${formatSymbologyValue(link.diameter)} ${conv.diamLabel}`;
         else if (lLblBy === 'length' && link.type === 'pipe')
-          text = `${formatSymbologyValue(link.length)} ${conv.lengthLabel}`;
+          text = `${formatSymbologyValue(
+            convertLengthValue(link.length, modelLenUnit, activeLenUnit)
+          )} ${activeLenUnit}`;
         else if (lLblBy === 'roughness' && link.type === 'pipe')
           text = `${formatSymbologyValue(link.roughness)}`;
         else if (lLblBy === 'flow' && lr)
@@ -1314,9 +2036,6 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
         const lx = mx + Math.sin(textAngle) * perpOffset;
         const ly = my - Math.cos(textAngle) * perpOffset;
 
-        ctx.save();
-        const fontPx = Math.max(9.5, Math.min(12, 10 * Math.sqrt(zoomFactor)));
-        ctx.font = `600 ${fontPx.toFixed(1)}px "Plus Jakarta Sans", "JetBrains Mono", sans-serif`;
         const tw = ctx.measureText(text).width;
         const cosA = Math.abs(Math.cos(textAngle));
         const sinA = Math.abs(Math.sin(textAngle));
@@ -1326,6 +2045,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
         const by1 = ly - Math.min(boxH, 40) / 2;
 
         if (canPlaceBox(bx1, by1, bx1 + Math.min(boxW, 72), by1 + Math.min(boxH, 40))) {
+          ctx.save();
           ctx.translate(lx, ly);
           ctx.rotate(textAngle);
           ctx.textAlign = 'center';
@@ -1339,9 +2059,50 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
           ctx.fillStyle = useDarkHalo ? '#ffffff' : '#0f172a';
           ctx.strokeText(text, 0, 0);
           ctx.fillText(text, 0, 0);
+          ctx.restore();
         }
-        ctx.restore();
       }
+    }
+
+    // Zone polygon labels (centered inside each polygon with overlap guard)
+    if (zonesOn && zoneLabelQueue.length > 0) {
+      const zFontPx = Math.max(9.5, Math.min(11.5, 10 * Math.sqrt(zoomFactor)));
+      ctx.save();
+      ctx.font = `700 ${zFontPx.toFixed(1)}px "Plus Jakarta Sans", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.miterLimit = 2;
+      ctx.lineWidth = 3.4;
+      ctx.strokeStyle = useDarkHalo
+        ? 'rgba(15, 23, 42, 0.92)'
+        : 'rgba(255, 255, 255, 0.94)';
+      ctx.fillStyle = useDarkHalo ? '#f8fafc' : '#1e293b';
+
+      const placedZoneBoxes: Array<[number, number, number, number]> = [];
+      for (const item of zoneLabelQueue) {
+        if (item.x < -80 || item.y < -40 || item.x > rect.width + 80 || item.y > rect.height + 40) {
+          continue;
+        }
+        const tw = ctx.measureText(item.text).width;
+        const bx1 = item.x - tw * 0.5 - 4;
+        const by1 = item.y - 8;
+        const bx2 = item.x + tw * 0.5 + 4;
+        const by2 = item.y + 8;
+        let overlaps = false;
+        for (let k = 0; k < placedZoneBoxes.length; k++) {
+          const b = placedZoneBoxes[k];
+          if (!(bx2 < b[0] || bx1 > b[2] || by2 < b[1] || by1 > b[3])) {
+            overlaps = true;
+            break;
+          }
+        }
+        if (overlaps) continue;
+        placedZoneBoxes.push([bx1, by1, bx2, by2]);
+        ctx.strokeText(item.text, item.x, item.y);
+        ctx.fillText(item.text, item.x, item.y);
+      }
+      ctx.restore();
     }
 
     // Marquee Rectangle
@@ -1400,7 +2161,353 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
       ctx.stroke();
       ctx.restore();
     }
-  }, [getSymbologyScales]);
+
+    // Searched BPS Location Marker Pin
+    if (curSearchMarker) {
+      const sp = project(curSearchMarker.lat, curSearchMarker.lng);
+      if (sp.x >= -60 && sp.y >= -60 && sp.x <= rect.width + 60 && sp.y <= rect.height + 60) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(2, 132, 199, 0.16)';
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#e11d48';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        const pinLabel = curSearchMarker.desa || curSearchMarker.name;
+        ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
+        const tw = ctx.measureText(pinLabel).width;
+        const boxX = sp.x - tw / 2 - 8;
+        const boxY = sp.y - 34;
+        ctx.fillStyle = isDark ? 'rgba(15, 23, 42, 0.92)' : 'rgba(255, 255, 255, 0.95)';
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, tw + 16, 20, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = isDark ? '#f8fafc' : '#0f172a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pinLabel, sp.x, boxY + 10);
+        ctx.restore();
+      }
+    }
+
+    // Elevation Profile Peak (Max Elevation) Diamond Marker on Map
+    if (curProfilePeak) {
+      const pp = project(curProfilePeak.latLng.lat, curProfilePeak.latLng.lng);
+      if (pp.x >= -40 && pp.y >= -40 && pp.x <= rect.width + 40 && pp.y <= rect.height + 40) {
+        ctx.save();
+        ctx.fillStyle = '#d97706';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(pp.x, pp.y - 7);
+        ctx.lineTo(pp.x + 7, pp.y);
+        ctx.lineTo(pp.x, pp.y + 7);
+        ctx.lineTo(pp.x - 7, pp.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        const peakElevDisp =
+          activeLenUnit === 'ft'
+            ? `${metersToFeet(curProfilePeak.elevM).toFixed(1)} ft`
+            : `${curProfilePeak.elevM.toFixed(1)} m`;
+        const peakTxt = `Maks ${peakElevDisp}`;
+        ctx.font = '700 10px "JetBrains Mono", monospace';
+        const tw = ctx.measureText(peakTxt).width;
+        const bx = pp.x - tw / 2 - 6;
+        const by = pp.y - 28;
+        ctx.fillStyle = isDark ? 'rgba(15, 23, 42, 0.92)' : 'rgba(255, 251, 235, 0.96)';
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, tw + 12, 17, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = isDark ? '#fbbf24' : '#92400e';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(peakTxt, pp.x, by + 8.5);
+        ctx.restore();
+      }
+    }
+
+    // Elevation Profile Synchronized Hover Scrubbing Tracking Marker
+    if (curProfileScrub) {
+      const sp = project(curProfileScrub.latLng.lat, curProfileScrub.latLng.lng);
+      if (sp.x >= -40 && sp.y >= -40 && sp.x <= rect.width + 40 && sp.y <= rect.height + 40) {
+        const isPlaceNodeMode =
+          curActiveTool === 'junction' ||
+          curActiveTool === 'reservoir' ||
+          curActiveTool === 'tank';
+        ctx.save();
+        ctx.fillStyle = isPlaceNodeMode ? 'rgba(16, 185, 129, 0.24)' : 'rgba(220, 38, 38, 0.22)';
+        ctx.strokeStyle = isPlaceNodeMode ? '#059669' : '#991b1b';
+        ctx.lineWidth = 1.8;
+        if (isPlaceNodeMode) ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = isPlaceNodeMode ? '#059669' : '#dc2626';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        const elevTxt =
+          activeLenUnit === 'ft'
+            ? `${metersToFeet(curProfileScrub.elevM).toFixed(1)} ft`
+            : `${curProfileScrub.elevM.toFixed(1)} m`;
+        const slopeSign = curProfileScrub.slopePct >= 0 ? '+' : '';
+        const scrubBadge = isPlaceNodeMode
+          ? `Snap ${curProfileScrub.linkId} · ${elevTxt}`
+          : `${elevTxt} · ${slopeSign}${curProfileScrub.slopePct.toFixed(1)}%`;
+        ctx.font = '700 10.5px "JetBrains Mono", monospace';
+        const tw = ctx.measureText(scrubBadge).width;
+        const bx = sp.x - tw / 2 - 7;
+        const by = sp.y + 16;
+        ctx.fillStyle = isPlaceNodeMode
+          ? isDark
+            ? 'rgba(6, 78, 59, 0.95)'
+            : 'rgba(236, 253, 245, 0.96)'
+          : isDark
+            ? 'rgba(15, 23, 42, 0.94)'
+            : 'rgba(127, 29, 29, 0.94)';
+        ctx.strokeStyle = isPlaceNodeMode ? '#10b981' : '#fca5a5';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, tw + 14, 18, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = isPlaceNodeMode ? (isDark ? '#a7f3d0' : '#065f46') : '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(scrubBadge, sp.x, by + 9);
+        ctx.restore();
+      }
+    }
+
+    // EPANET-style square Vertex Handles when editing vertices on a pipe
+    if (editMode?.kind === 'vertices' && net.links[editMode.linkId]) {
+      const targetLink = net.links[editMode.linkId];
+      const activeDragVert =
+        draggingVertexRef.current &&
+        draggingVertexRef.current.linkId === targetLink.id &&
+        draggingVertexRef.current.moved
+          ? draggingVertexRef.current
+          : null;
+      const vertsToDraw = activeDragVert
+        ? targetLink.vertices.map((v, vi) =>
+            vi === activeDragVert.vertexIndex
+              ? { lat: activeDragVert.currentLat, lng: activeDragVert.currentLng }
+              : v
+          )
+        : targetLink.vertices;
+      vertsToDraw.forEach((v, vi) => {
+        const vp = project(v.lat, v.lng);
+        if (vp.x < -20 || vp.y < -20 || vp.x > rect.width + 20 || vp.y > rect.height + 20) return;
+        const isSelV = curSelVertexIdx === vi;
+        const isDelMode = curVertexMode === 'delete';
+        const size = isSelV ? 10 : 8;
+        const half = size / 2;
+        ctx.save();
+        if (isSelV) {
+          ctx.fillStyle = isDelMode ? '#e11d48' : '#0284c7';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+        } else if (isDelMode) {
+          ctx.fillStyle = '#fff1f2';
+          ctx.strokeStyle = '#e11d48';
+          ctx.lineWidth = 1.8;
+        } else {
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#0284c7';
+          ctx.lineWidth = 1.8;
+        }
+        ctx.fillRect(vp.x - half, vp.y - half, size, size);
+        ctx.strokeRect(vp.x - half, vp.y - half, size, size);
+        ctx.restore();
+      });
+    }
+
+    // Live Node-on-Pipe Snap Preview when Node Tool hovers near a pipe
+    if (curSnapPreview) {
+      const sn = project(curSnapPreview.latLng.lat, curSnapPreview.latLng.lng);
+      if (sn.x >= -40 && sn.y >= -40 && sn.x <= rect.width + 40 && sn.y <= rect.height + 40) {
+        ctx.save();
+        ctx.strokeStyle = '#10b981';
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(sn.x, sn.y, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#059669';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sn.x, sn.y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        if (curSnapPreview.elevM !== null) {
+          const snapElevTxt =
+            activeLenUnit === 'ft'
+              ? `${metersToFeet(curSnapPreview.elevM).toFixed(1)} ft`
+              : `${curSnapPreview.elevM.toFixed(1)} m`;
+          const badge = `Snap ${curSnapPreview.linkId} · ${snapElevTxt}`;
+          ctx.font = '700 10px "JetBrains Mono", monospace';
+          const tw = ctx.measureText(badge).width;
+          const bx = sn.x - tw / 2 - 6;
+          const by = sn.y - 30;
+          ctx.fillStyle = isDark ? 'rgba(6, 78, 59, 0.95)' : 'rgba(236, 253, 245, 0.96)';
+          ctx.strokeStyle = '#10b981';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, tw + 12, 18, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = isDark ? '#a7f3d0' : '#065f46';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(badge, sn.x, by + 9);
+        }
+        ctx.restore();
+      }
+    }
+    // Live Dragged Node Rubber-Band Preview + Magnetic Pipe/Node Snap Indicator
+    if (activeDragNode) {
+      const dp = project(activeDragNode.currentLat, activeDragNode.currentLng);
+      ctx.save();
+      ctx.strokeStyle = '#2563eb';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([5, 5]);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      for (const link of Object.values(net.links)) {
+        if (link.fromNode !== activeDragNode.id && link.toNode !== activeDragNode.id) continue;
+        const n1 = net.nodes[link.fromNode];
+        const n2 = net.nodes[link.toNode];
+        if (!n1 || !n2) continue;
+        const pStart = link.fromNode === activeDragNode.id ? dp : project(n1.lat, n1.lng);
+        const pEnd = link.toNode === activeDragNode.id ? dp : project(n2.lat, n2.lng);
+        const rPts = [
+          pStart,
+          ...link.vertices.map((v) => project(v.lat, v.lng)),
+          pEnd,
+        ];
+        ctx.beginPath();
+        for (let i = 0; i < rPts.length; i++) {
+          if (i === 0) ctx.moveTo(rPts[i].x, rPts[i].y);
+          else ctx.lineTo(rPts[i].x, rPts[i].y);
+        }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Snap halo ring when magnetized onto a pipe or existing node
+      if (activeDragNode.snapTarget) {
+        ctx.fillStyle = 'rgba(37, 99, 235, 0.20)';
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(dp.x, dp.y, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        const snapLabel =
+          activeDragNode.snapTarget.kind === 'pipe'
+            ? propsRef.current.lang === 'en'
+              ? `Connect & Split ${activeDragNode.snapTarget.linkId}`
+              : `Sambung ke ${activeDragNode.snapTarget.linkId}`
+            : propsRef.current.lang === 'en'
+              ? `Merge into ${activeDragNode.snapTarget.nodeId}`
+              : `Gabung ke ${activeDragNode.snapTarget.nodeId}`;
+
+        ctx.font = '700 10px "JetBrains Mono", monospace';
+        const tw = ctx.measureText(snapLabel).width;
+        const bx = dp.x - tw / 2 - 7;
+        const by = dp.y - 32;
+        ctx.fillStyle = isDark ? 'rgba(30, 58, 138, 0.96)' : 'rgba(239, 246, 255, 0.96)';
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, tw + 14, 18, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = isDark ? '#bfdbfe' : '#1d4ed8';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(snapLabel, dp.x, by + 9);
+      }
+
+      // Hollow crisp blue-outlined dragged node marker
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#2563eb';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(dp.x, dp.y, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    lastDrawMsRef.current = Math.max(1, performance.now() - frameStartMs);
+  }, []);
+
+  const findNearestNodeAt = useCallback(
+    (containerPt: L.Point, cursorLatLng?: LatLngPoint, excludeNodeId?: string) => {
+      const map = mapRef.current;
+      if (!map) return null;
+      const net = propsRef.current.network;
+      const ll = cursorLatLng ?? map.containerPointToLatLng(containerPt);
+      const bounds = map.getBounds();
+      const size = map.getSize();
+      const latTol = ((bounds.getNorth() - bounds.getSouth()) / Math.max(1, size.y)) * 28;
+      const lngTol = ((bounds.getEast() - bounds.getWest()) / Math.max(1, size.x)) * 28;
+
+      let bestNode: string | null = null;
+      let bestNodeDist = 16;
+      for (const node of Object.values(net.nodes)) {
+        if (excludeNodeId && node.id === excludeNodeId) continue;
+        if (
+          Math.abs(node.lat - ll.lat) > latTol ||
+          Math.abs(node.lng - ll.lng) > lngTol
+        ) {
+          continue;
+        }
+        const p = map.latLngToContainerPoint([node.lat, node.lng]);
+        const d = Math.hypot(containerPt.x - p.x, containerPt.y - p.y);
+        if (d < bestNodeDist) {
+          bestNodeDist = d;
+          bestNode = node.id;
+        }
+      }
+      return bestNode;
+    },
+    []
+  );
 
   const findHitAt = useCallback((containerPt: L.Point) => {
     const map = mapRef.current;
@@ -1469,9 +2576,21 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
       }
     }
 
+    const cursorLL = map.containerPointToLatLng(containerPt);
+    const bounds = map.getBounds();
+    const size = map.getSize();
+    const latTol = ((bounds.getNorth() - bounds.getSouth()) / Math.max(1, size.y)) * 28;
+    const lngTol = ((bounds.getEast() - bounds.getWest()) / Math.max(1, size.x)) * 28;
+
     let bestNode: string | null = null;
     let bestNodeDist = 16;
     for (const node of Object.values(net.nodes)) {
+      if (
+        Math.abs(node.lat - cursorLL.lat) > latTol ||
+        Math.abs(node.lng - cursorLL.lng) > lngTol
+      ) {
+        continue;
+      }
       const p = map.latLngToContainerPoint([node.lat, node.lng]);
       const d = Math.hypot(containerPt.x - p.x, containerPt.y - p.y);
       if (d < bestNodeDist) {
@@ -1485,6 +2604,12 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
       let bestCp: string | null = null;
       let bestCpDist = 13;
       for (const cp of Object.values(net.customerPoints ?? {})) {
+        if (
+          Math.abs(cp.lat - cursorLL.lat) > latTol ||
+          Math.abs(cp.lng - cursorLL.lng) > lngTol
+        ) {
+          continue;
+        }
         const p = map.latLngToContainerPoint([cp.lat, cp.lng]);
         const d = Math.hypot(containerPt.x - p.x, containerPt.y - p.y);
         if (d < bestCpDist) {
@@ -1501,11 +2626,35 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
       const n1 = net.nodes[link.fromNode];
       const n2 = net.nodes[link.toNode];
       if (!n1 || !n2) continue;
-      const pts = [
-        map.latLngToContainerPoint([n1.lat, n1.lng]),
-        ...link.vertices.map((v) => map.latLngToContainerPoint([v.lat, v.lng])),
-        map.latLngToContainerPoint([n2.lat, n2.lng]),
-      ];
+
+      let lMinLat = n1.lat < n2.lat ? n1.lat : n2.lat;
+      let lMaxLat = n1.lat > n2.lat ? n1.lat : n2.lat;
+      let lMinLng = n1.lng < n2.lng ? n1.lng : n2.lng;
+      let lMaxLng = n1.lng > n2.lng ? n1.lng : n2.lng;
+      for (let vi = 0; vi < link.vertices.length; vi++) {
+        const v = link.vertices[vi];
+        if (v.lat < lMinLat) lMinLat = v.lat;
+        if (v.lat > lMaxLat) lMaxLat = v.lat;
+        if (v.lng < lMinLng) lMinLng = v.lng;
+        if (v.lng > lMaxLng) lMaxLng = v.lng;
+      }
+      if (
+        cursorLL.lat < lMinLat - latTol ||
+        cursorLL.lat > lMaxLat + latTol ||
+        cursorLL.lng < lMinLng - lngTol ||
+        cursorLL.lng > lMaxLng + lngTol
+      ) {
+        continue;
+      }
+
+      const pts =
+        link.vertices.length === 0
+          ? [map.latLngToContainerPoint([n1.lat, n1.lng]), map.latLngToContainerPoint([n2.lat, n2.lng])]
+          : [
+              map.latLngToContainerPoint([n1.lat, n1.lng]),
+              ...link.vertices.map((v) => map.latLngToContainerPoint([v.lat, v.lng])),
+              map.latLngToContainerPoint([n2.lat, n2.lng]),
+            ];
       for (let i = 0; i < pts.length - 1; i++) {
         const d = pointToSegmentDistance(
           containerPt.x,
@@ -1524,20 +2673,139 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
     return { nodeId: null, linkId: bestLink, customerId: null, endpointHandle: null };
   }, []);
 
+  const findVertexHandleAt = useCallback((containerPt: L.Point, linkId: string): number | null => {
+    const map = mapRef.current;
+    if (!map) return null;
+    const link = propsRef.current.network.links[linkId];
+    if (!link || link.vertices.length === 0) return null;
+    let bestIdx: number | null = null;
+    let bestDist = 11;
+    for (let i = 0; i < link.vertices.length; i++) {
+      const v = link.vertices[i];
+      const p = map.latLngToContainerPoint([v.lat, v.lng]);
+      const d = Math.hypot(containerPt.x - p.x, containerPt.y - p.y);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }, []);
+
+  const findPipeSnapAt = useCallback(
+    (
+      containerPt: L.Point,
+      cursorLatLng: LatLngPoint,
+      maxScreenDistPx = 18,
+      excludeNodeId?: string
+    ) => {
+      const map = mapRef.current;
+      if (!map) return null;
+      const net = propsRef.current.network;
+      const activeProfileSet = new Set(propsRef.current.activeElevationProfileLinkIds ?? []);
+      const bounds = map.getBounds();
+      const size = map.getSize();
+      const pxPad = maxScreenDistPx + 14;
+      const latTol = ((bounds.getNorth() - bounds.getSouth()) / Math.max(1, size.y)) * pxPad;
+      const lngTol = ((bounds.getEast() - bounds.getWest()) / Math.max(1, size.x)) * pxPad;
+
+      let bestPipeId: string | null = null;
+      let bestScore = Infinity;
+      let bestProjLatLng: LatLngPoint | null = null;
+
+      for (const link of Object.values(net.links)) {
+        if (link.type !== 'pipe') continue;
+        if (excludeNodeId && (link.fromNode === excludeNodeId || link.toNode === excludeNodeId)) {
+          continue;
+        }
+        const n1 = net.nodes[link.fromNode];
+        const n2 = net.nodes[link.toNode];
+        if (!n1 || !n2) continue;
+
+        let lMinLat = n1.lat < n2.lat ? n1.lat : n2.lat;
+        let lMaxLat = n1.lat > n2.lat ? n1.lat : n2.lat;
+        let lMinLng = n1.lng < n2.lng ? n1.lng : n2.lng;
+        let lMaxLng = n1.lng > n2.lng ? n1.lng : n2.lng;
+        for (let vi = 0; vi < link.vertices.length; vi++) {
+          const v = link.vertices[vi];
+          if (v.lat < lMinLat) lMinLat = v.lat;
+          if (v.lat > lMaxLat) lMaxLat = v.lat;
+          if (v.lng < lMinLng) lMinLng = v.lng;
+          if (v.lng > lMaxLng) lMaxLng = v.lng;
+        }
+        if (
+          cursorLatLng.lat < lMinLat - latTol ||
+          cursorLatLng.lat > lMaxLat + latTol ||
+          cursorLatLng.lng < lMinLng - lngTol ||
+          cursorLatLng.lng > lMaxLng + lngTol
+        ) {
+          continue;
+        }
+
+        const geoPts: LatLngPoint[] = [
+          { lat: n1.lat, lng: n1.lng },
+          ...link.vertices,
+          { lat: n2.lat, lng: n2.lng },
+        ];
+        const screenPts = geoPts.map((pt) => map.latLngToContainerPoint([pt.lat, pt.lng]));
+        let minSegD = Infinity;
+        for (let i = 0; i < screenPts.length - 1; i++) {
+          const d = pointToSegmentDistance(
+            containerPt.x,
+            containerPt.y,
+            screenPts[i].x,
+            screenPts[i].y,
+            screenPts[i + 1].x,
+            screenPts[i + 1].y
+          );
+          if (d < minSegD) minSegD = d;
+        }
+        if (minSegD < maxScreenDistPx) {
+          // Slightly favor pipes currently displayed in the active Elevation Profile
+          const score = activeProfileSet.has(link.id) ? minSegD * 0.65 : minSegD;
+          if (score < bestScore) {
+            const proj = projectLatLngToPolyline(cursorLatLng, geoPts);
+            if (proj) {
+              bestScore = score;
+              bestPipeId = link.id;
+              bestProjLatLng = proj.projLatLng;
+            }
+          }
+        }
+      }
+      if (!bestPipeId || !bestProjLatLng) return null;
+      return { linkId: bestPipeId, projLatLng: bestProjLatLng };
+    },
+    []
+  );
+
   useEffect(() => {
     if (!mapDivRef.current || mapRef.current) return;
 
     const map = L.map(mapDivRef.current, {
       center: [-2.5, 118.0],
       zoom: 5,
+      minZoom: 3,
+      maxZoom: 24,
       zoomControl: false,
       preferCanvas: true,
-      zoomSnap: 0.5,
+      fadeAnimation: false,
+      zoomAnimationThreshold: 3,
+      zoomSnap: 0.25,
       zoomDelta: 0.5,
-      wheelPxPerZoomLevel: 85,
+      wheelPxPerZoomLevel: 80,
+      wheelDebounceTime: 60,
     });
     map.fitBounds(INDONESIA_FULL_BOUNDS, { padding: [20, 20] });
     mapRef.current = map;
+
+    const scheduleCanvasRedraw = () => {
+      if (scheduledDrawRafRef.current) return;
+      scheduledDrawRafRef.current = requestAnimationFrame(() => {
+        scheduledDrawRafRef.current = 0;
+        if (!isZoomAnimatingRef.current) drawCanvas();
+      });
+    };
 
     const handleZoomAnim = (ev: L.ZoomAnimEvent) => {
       const canvas = canvasRef.current;
@@ -1546,12 +2814,30 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
         isZoomAnimatingRef.current = false;
         canvas.style.transition = 'none';
         canvas.style.transform = '';
-        drawCanvas();
       }
       const curZoom = map.getZoom();
       if (ev.zoom === curZoom && ev.center.equals(map.getCenter())) return;
 
       const scale = map.getZoomScale(ev.zoom, curZoom);
+      // Guard against multi-level zoom jumps creating giant GPU compositor bitmaps ("Aw, Snap!" OOM)
+      if (
+        !Number.isFinite(scale) ||
+        Math.abs(ev.zoom - curZoom) > 3.5 ||
+        scale > 8 ||
+        scale < 0.125
+      ) {
+        isZoomAnimatingRef.current = true;
+        canvas.style.transition = 'none';
+        canvas.style.transform = '';
+        const ctx = canvas.getContext('2d');
+        ctx?.clearRect(0, 0, canvas.width, canvas.height);
+        if (zoomAnimTimerRef.current !== null) window.clearTimeout(zoomAnimTimerRef.current);
+        zoomAnimTimerRef.current = window.setTimeout(() => {
+          handleZoomFinish();
+        }, 360);
+        return;
+      }
+
       const centerPt = map.latLngToContainerPoint(ev.center);
       const viewHalf = map.getSize().divideBy(2);
       const offsetX = viewHalf.x - centerPt.x * scale;
@@ -1594,15 +2880,22 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
 
     const emitViewport = () => {
       const c = map.getCenter();
+      const z = Number(map.getZoom().toFixed(2));
+      setCurrentZoom((prev) => (prev === z ? prev : z));
+      const centerObj = { lat: Number(c.lat.toFixed(6)), lng: Number(c.lng.toFixed(6)) };
+      mapCenterPosRef.current = centerObj;
+      if (!hoverPosRef.current) {
+        cursorListenerRef.current?.(centerObj);
+      }
       propsRef.current.onViewportChange?.({
-        lat: Number(c.lat.toFixed(6)),
-        lng: Number(c.lng.toFixed(6)),
-        zoom: Math.round(map.getZoom()),
+        lat: centerObj.lat,
+        lng: centerObj.lng,
+        zoom: z,
       });
     };
 
     const syncRender = () => {
-      if (!isZoomAnimatingRef.current) drawCanvas();
+      if (!isZoomAnimatingRef.current) scheduleCanvasRedraw();
     };
     map.on('zoomanim', handleZoomAnim);
     map.on('zoomend', handleZoomFinish);
@@ -1617,9 +2910,62 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
     map.on('resize', syncRender);
     emitViewport();
 
+    const updateHoverSnap = (nextId: string | null) => {
+      if (hoverSnapNodeIdRef.current !== nextId) {
+        hoverSnapNodeIdRef.current = nextId;
+        setHoverSnapNodeId(nextId);
+      }
+    };
+
+    const updatePipeSnapPreview = (
+      next: { linkId: string; latLng: LatLngPoint; elevM: number | null } | null
+    ) => {
+      const prev = pipeSnapPreviewRef.current;
+      if (
+        prev === null &&
+        next === null
+      ) {
+        return;
+      }
+      if (
+        prev &&
+        next &&
+        prev.linkId === next.linkId &&
+        Math.abs(prev.latLng.lat - next.latLng.lat) < 1e-6 &&
+        Math.abs(prev.latLng.lng - next.latLng.lng) < 1e-6 &&
+        prev.elevM === next.elevM
+      ) {
+        return;
+      }
+      pipeSnapPreviewRef.current = next;
+      setPipeSnapPreview(next);
+    };
+
+    const emitCursorThrottled = (ll: LatLngPoint) => {
+      const now = performance.now();
+      if (now - lastCursorEmitTsRef.current >= 95) {
+        lastCursorEmitTsRef.current = now;
+        if (cursorEmitTimerRef.current !== null) {
+          window.clearTimeout(cursorEmitTimerRef.current);
+          cursorEmitTimerRef.current = null;
+        }
+        cursorListenerRef.current?.(ll);
+      } else if (cursorEmitTimerRef.current === null) {
+        cursorEmitTimerRef.current = window.setTimeout(() => {
+          cursorEmitTimerRef.current = null;
+          lastCursorEmitTsRef.current = performance.now();
+          if (hoverPosRef.current) {
+            cursorListenerRef.current?.(hoverPosRef.current);
+          }
+        }, 95);
+      }
+    };
+
     map.on('mousemove', (e: L.LeafletMouseEvent) => {
       const ll = { lat: e.latlng.lat, lng: e.latlng.lng };
-      setHoverPos(ll);
+      hoverPosRef.current = ll;
+      lastPointerMoveAtRef.current = performance.now();
+      emitCursorThrottled(ll);
 
       if (marqueeStartRef.current) {
         setMarqueeRect({
@@ -1640,35 +2986,256 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
       if (draggingEndpointRef.current) {
         const ep = draggingEndpointRef.current;
         setDragEndpointState({ linkId: ep.linkId, end: ep.end, lat: ll.lat, lng: ll.lng });
-        const hit = findHitAt(e.containerPoint);
-        setHoverSnapNodeId(hit.nodeId);
+        updateHoverSnap(findNearestNodeAt(e.containerPoint, ll));
+        return;
+      }
+
+      const draggingV = draggingVertexRef.current;
+      if (draggingV) {
+        const distPx = Math.hypot(
+          e.containerPoint.x - draggingV.startPtX,
+          e.containerPoint.y - draggingV.startPtY
+        );
+        if (!draggingV.moved && distPx < 2) {
+          return;
+        }
+        draggingV.moved = true;
+        draggingV.currentLat = ll.lat;
+        draggingV.currentLng = ll.lng;
+        scheduleCanvasRedraw();
         return;
       }
 
       const dragging = draggingNodeRef.current;
       if (dragging) {
+        const distFromStartPx = Math.hypot(
+          e.containerPoint.x - dragging.startPtX,
+          e.containerPoint.y - dragging.startPtY
+        );
+        if (!dragging.moved && distFromStartPx < 3) {
+          return;
+        }
         dragging.moved = true;
-        propsRef.current.onMoveNode(dragging.id, ll.lat, ll.lng);
+
+        const net = propsRef.current.network;
+        const nearNodeId = findNearestNodeAt(e.containerPoint, ll, dragging.id);
+        if (nearNodeId && net.nodes[nearNodeId]) {
+          const tn = net.nodes[nearNodeId];
+          dragging.snapTarget = { kind: 'node', nodeId: nearNodeId, lat: tn.lat, lng: tn.lng };
+          dragging.currentLat = tn.lat;
+          dragging.currentLng = tn.lng;
+        } else {
+          const pipeSnap = findPipeSnapAt(e.containerPoint, ll, 18, dragging.id);
+          if (pipeSnap) {
+            dragging.snapTarget = {
+              kind: 'pipe',
+              linkId: pipeSnap.linkId,
+              lat: pipeSnap.projLatLng.lat,
+              lng: pipeSnap.projLatLng.lng,
+            };
+            dragging.currentLat = pipeSnap.projLatLng.lat;
+            dragging.currentLng = pipeSnap.projLatLng.lng;
+          } else {
+            dragging.snapTarget = null;
+            dragging.currentLat = ll.lat;
+            dragging.currentLng = ll.lng;
+          }
+        }
+        scheduleCanvasRedraw();
         return;
       }
 
-      const tool = propsRef.current.activeTool;
+      const pCur = propsRef.current;
       if (
-        tool === 'pipe' ||
-        tool === 'pump' ||
-        tool === 'valve' ||
-        tool === 'select' ||
-        propsRef.current.linkEditMode !== null
+        pCur.draftLinkStart ||
+        pCur.connectingCustomerId ||
+        pCur.linkEditMode?.kind === 'redraw' ||
+        (pCur.activeTool === 'select-area' &&
+          pCur.areaSelectionMode === 'polygon' &&
+          pCur.areaPolyPoints.length > 0)
       ) {
-        const hit = findHitAt(e.containerPoint);
-        setHoverSnapNodeId(hit.nodeId);
-      } else {
-        setHoverSnapNodeId(null);
+        scheduleCanvasRedraw();
+      }
+
+      // Coalesce hover hit-testing to at most 1 lightweight pass per animation frame
+      pendingHoverRef.current = {
+        containerPoint: e.containerPoint,
+        latLng: ll,
+        shiftKey: Boolean(e.originalEvent?.shiftKey),
+      };
+      if (!hoverHitRafRef.current) {
+        hoverHitRafRef.current = requestAnimationFrame(() => {
+          hoverHitRafRef.current = 0;
+          const pending = pendingHoverRef.current;
+          if (!pending) return;
+          pendingHoverRef.current = null;
+
+          const cur = propsRef.current;
+          const tool = cur.activeTool;
+          if (cur.connectingCustomerId) {
+            if (pending.shiftKey) {
+              const nearNode = findNearestNodeAt(pending.containerPoint, pending.latLng);
+              updateHoverSnap(nearNode);
+              updatePipeSnapPreview(null);
+            } else {
+              const snap = findPipeSnapAt(pending.containerPoint, pending.latLng, 22);
+              updateHoverSnap(null);
+              updatePipeSnapPreview(
+                snap ? { linkId: snap.linkId, latLng: snap.projLatLng, elevM: null } : null
+              );
+            }
+          } else if (tool === 'pipe' || tool === 'pump' || tool === 'valve') {
+            const nearNode = findNearestNodeAt(pending.containerPoint, pending.latLng);
+            updateHoverSnap(nearNode);
+            if (!nearNode && !pending.shiftKey) {
+              const snap = findPipeSnapAt(pending.containerPoint, pending.latLng, 16);
+              updatePipeSnapPreview(
+                snap ? { linkId: snap.linkId, latLng: snap.projLatLng, elevM: null } : null
+              );
+            } else {
+              updatePipeSnapPreview(null);
+            }
+          } else if (tool === 'select' || cur.linkEditMode !== null) {
+            const nearNode = findNearestNodeAt(pending.containerPoint, pending.latLng);
+            updateHoverSnap(nearNode);
+            updatePipeSnapPreview(null);
+          } else if (tool === 'junction' || tool === 'reservoir' || tool === 'tank') {
+            const nearNode = findNearestNodeAt(pending.containerPoint, pending.latLng);
+            if (!nearNode && !pending.shiftKey) {
+              const snap = findPipeSnapAt(pending.containerPoint, pending.latLng, 18);
+              if (snap) {
+                const elevRes = sampleActiveDemElevationMeters(
+                  snap.projLatLng,
+                  cur.elevationSource,
+                  cur.datumOffsetM,
+                  cur.userDem
+                );
+                updatePipeSnapPreview({
+                  linkId: snap.linkId,
+                  latLng: snap.projLatLng,
+                  elevM: elevRes.elevationM,
+                });
+              } else {
+                updatePipeSnapPreview(null);
+              }
+            } else {
+              updatePipeSnapPreview(null);
+            }
+            updateHoverSnap(nearNode);
+          } else {
+            updateHoverSnap(null);
+            updatePipeSnapPreview(null);
+          }
+        });
       }
     });
 
+    map.on('contextmenu', (e: L.LeafletMouseEvent) => {
+      const curEdit = propsRef.current.linkEditMode;
+      const net = propsRef.current.network;
+      if (curEdit?.kind === 'vertices' && net.links[curEdit.linkId]) {
+        const vIdx = findVertexHandleAt(e.containerPoint, curEdit.linkId);
+        const snap = findPipeSnapAt(
+          e.containerPoint,
+          { lat: e.latlng.lat, lng: e.latlng.lng },
+          18
+        );
+        const hit = findHitAt(e.containerPoint);
+        const hitsEditedPipe =
+          vIdx !== null ||
+          hit.linkId === curEdit.linkId ||
+          snap?.linkId === curEdit.linkId;
+        if (hitsEditedPipe) {
+          e.originalEvent.preventDefault();
+          e.originalEvent.stopPropagation();
+          setPipeContextMenu(null);
+          if (vIdx !== null) {
+            setSelectedVertexIdx(vIdx);
+          }
+          const boxRect = containerRef.current?.getBoundingClientRect();
+          const maxX = boxRect ? Math.max(12, boxRect.width - 196) : e.containerPoint.x;
+          const maxY = boxRect ? Math.max(12, boxRect.height - 156) : e.containerPoint.y;
+          setVertexContextMenu({
+            linkId: curEdit.linkId,
+            x: Math.min(Math.max(8, e.containerPoint.x + 4), maxX),
+            y: Math.min(Math.max(8, e.containerPoint.y + 4), maxY),
+            latLng: { lat: e.latlng.lat, lng: e.latlng.lng },
+            vertexIndex: vIdx,
+          });
+          return;
+        }
+      }
+
+      setVertexContextMenu(null);
+      const hit = findHitAt(e.containerPoint);
+      let targetPipeId: string | null =
+        !hit.nodeId && !hit.customerId && hit.linkId && net.links[hit.linkId]?.type === 'pipe'
+          ? hit.linkId
+          : null;
+      if (!targetPipeId && !hit.nodeId && !hit.customerId) {
+        const snap = findPipeSnapAt(
+          e.containerPoint,
+          { lat: e.latlng.lat, lng: e.latlng.lng },
+          16
+        );
+        if (snap) targetPipeId = snap.linkId;
+      }
+
+      if (!targetPipeId) {
+        setPipeContextMenu(null);
+        return;
+      }
+
+      e.originalEvent.preventDefault();
+      e.originalEvent.stopPropagation();
+      const boxRect = containerRef.current?.getBoundingClientRect();
+      const maxX = boxRect ? Math.max(12, boxRect.width - 236) : e.containerPoint.x;
+      const maxY = boxRect ? Math.max(12, boxRect.height - 175) : e.containerPoint.y;
+      setPipeContextMenu({
+        linkId: targetPipeId,
+        x: Math.min(Math.max(8, e.containerPoint.x + 4), maxX),
+        y: Math.min(Math.max(8, e.containerPoint.y + 4), maxY),
+      });
+    });
+
+    map.on('movestart zoomstart', () => {
+      setPipeContextMenu(null);
+      setVertexContextMenu(null);
+    });
+
     map.on('mousedown', (e: L.LeafletMouseEvent) => {
-      const { activeTool: tool, areaSelectionMode: aMode, linkEditMode: editMode } = propsRef.current;
+      setPipeContextMenu(null);
+      setVertexContextMenu(null);
+      const {
+        activeTool: tool,
+        areaSelectionMode: aMode,
+        linkEditMode: editMode,
+        vertexToolMode: vMode,
+        network: net,
+      } = propsRef.current;
+      if (editMode?.kind === 'vertices') {
+        if (e.originalEvent.button === 2) return;
+        const targetLink = net.links[editMode.linkId];
+        if (!targetLink) return;
+        const vIdx = findVertexHandleAt(e.containerPoint, editMode.linkId);
+        if (vIdx !== null && vMode === 'move') {
+          const vert = targetLink.vertices[vIdx];
+          if (vert) {
+            map.dragging.disable();
+            draggingVertexRef.current = {
+              linkId: editMode.linkId,
+              vertexIndex: vIdx,
+              startPtX: e.containerPoint.x,
+              startPtY: e.containerPoint.y,
+              currentLat: vert.lat,
+              currentLng: vert.lng,
+              moved: false,
+            };
+            setSelectedVertexIdx(vIdx);
+          }
+        }
+        return;
+      }
       if (editMode) return;
 
       if (tool === 'select-area') {
@@ -1706,9 +3273,22 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
           return;
         }
         if (hit.nodeId && !e.originalEvent.shiftKey) {
-          map.dragging.disable();
-          draggingNodeRef.current = { id: hit.nodeId, moved: false };
-          propsRef.current.onSelectAssets([{ kind: 'node', id: hit.nodeId }]);
+          const hitNode = propsRef.current.network.nodes[hit.nodeId];
+          if (hitNode) {
+            map.dragging.disable();
+            draggingNodeRef.current = {
+              id: hit.nodeId,
+              startLat: hitNode.lat,
+              startLng: hitNode.lng,
+              startPtX: e.containerPoint.x,
+              startPtY: e.containerPoint.y,
+              currentLat: hitNode.lat,
+              currentLng: hitNode.lng,
+              moved: false,
+              snapTarget: null,
+            };
+            propsRef.current.onSelectAssets([{ kind: 'node', id: hit.nodeId }]);
+          }
         }
       }
     });
@@ -1764,22 +3344,110 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
         return;
       }
 
+      if (draggingVertexRef.current) {
+        const finishedV = draggingVertexRef.current;
+        draggingVertexRef.current = null;
+        map.dragging.enable();
+        if (finishedV.moved) {
+          suppressClickUntilRef.current = performance.now() + 250;
+          propsRef.current.onMovePipeVertex?.(finishedV.linkId, finishedV.vertexIndex, {
+            lat: finishedV.currentLat,
+            lng: finishedV.currentLng,
+          });
+        }
+        scheduleCanvasRedraw();
+        return;
+      }
+
       if (draggingNodeRef.current) {
+        const finished = draggingNodeRef.current;
         draggingNodeRef.current = null;
         map.dragging.enable();
+        if (finished.moved) {
+          suppressClickUntilRef.current = performance.now() + 250;
+          if (finished.snapTarget?.kind === 'pipe' && propsRef.current.onSnapNodeToPipe) {
+            propsRef.current.onSnapNodeToPipe(
+              finished.id,
+              finished.snapTarget.linkId,
+              finished.snapTarget.lat,
+              finished.snapTarget.lng
+            );
+          } else if (finished.snapTarget?.kind === 'node' && propsRef.current.onMergeNodes) {
+            propsRef.current.onMergeNodes(finished.id, finished.snapTarget.nodeId);
+          } else {
+            propsRef.current.onMoveNode(finished.id, finished.currentLat, finished.currentLng);
+          }
+        }
+        scheduleCanvasRedraw();
       }
     });
 
-    map.on('dblclick', () => {
-      const { activeTool: tool, areaSelectionMode: aMode, areaPolyPoints: polyPts } = propsRef.current;
+    map.on('dblclick', (e: L.LeafletMouseEvent) => {
+      const {
+        network: net,
+        activeTool: tool,
+        areaSelectionMode: aMode,
+        areaPolyPoints: polyPts,
+        draftLinkStart: startId,
+        draftVertices: verts,
+        onCreateNode: createN,
+        onAutoSplitPipe: autoSplit,
+        onCreateLink: createL,
+      } = propsRef.current;
+
       if (tool === 'select-area' && aMode === 'polygon' && polyPts.length >= 3) {
         const screenPoly = polyPts.map((pt) => map.latLngToContainerPoint([pt.lat, pt.lng]));
         setAreaPolyPoints([]);
         selectInsideScreenPolygon(screenPoly);
+        return;
+      }
+
+      if ((tool === 'pipe' || tool === 'pump' || tool === 'valve') && startId) {
+        L.DomEvent.stopPropagation(e);
+        const hit = findHitAt(e.containerPoint);
+        const bypassSplit = e.originalEvent.shiftKey;
+        const clickPt = { lat: e.latlng.lat, lng: e.latlng.lng };
+        let targetNodeId: string | null = hit.nodeId && hit.nodeId !== startId ? hit.nodeId : null;
+
+        if (!targetNodeId && !bypassSplit) {
+          const pipeSnap = findPipeSnapAt(e.containerPoint, clickPt, 16);
+          const candidatePipeId =
+            pipeSnap?.linkId ?? (hit.linkId && net.links[hit.linkId]?.type === 'pipe' ? hit.linkId : null);
+          if (candidatePipeId) {
+            const splitJ = autoSplit(candidatePipeId, pipeSnap?.projLatLng ?? clickPt, true);
+            if (splitJ && splitJ !== startId) targetNodeId = splitJ;
+          }
+        }
+
+        if (!targetNodeId) {
+          const autoEndId = createN('junction', clickPt.lat, clickPt.lng, {
+            select: false,
+            silent: true,
+          });
+          if (autoEndId && autoEndId !== startId) targetNodeId = autoEndId;
+        }
+
+        if (targetNodeId) {
+          // Strip trailing vertex added by the first click of this double-click
+          const cleanVerts = [...verts];
+          while (cleanVerts.length > 0) {
+            const last = cleanVerts[cleanVerts.length - 1];
+            if (Math.hypot(last.lat - clickPt.lat, last.lng - clickPt.lng) < 2e-5) {
+              cleanVerts.pop();
+            } else {
+              break;
+            }
+          }
+          createL(tool, startId, targetNodeId, cleanVerts);
+        }
+        setDraftLinkStart(null);
+        setDraftVertices([]);
+        updatePipeSnapPreview(null);
       }
     });
 
     map.on('click', (e: L.LeafletMouseEvent) => {
+      if (performance.now() < suppressClickUntilRef.current) return;
       const {
         lang: curLang,
         network: net,
@@ -1791,6 +3459,8 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
         draftLinkStart: startId,
         draftVertices: verts,
         linkEditMode: editMode,
+        connectingCustomerId: connCpId,
+        onConnectCustomerTarget: connectCpFn,
         onUpdateLinkEditMode: setEditMode,
         onCreateNode: createN,
         onAutoSplitPipe: autoSplit,
@@ -1803,12 +3473,96 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
         onStatusToast: toast,
       } = propsRef.current;
 
-      // Interactive Redraw / Reconnect link mode takes priority
+      // Priority 0: Interactive Customer Point Connect Mode
+      if (connCpId) {
+        const clickPt = { lat: e.latlng.lat, lng: e.latlng.lng };
+        if (e.originalEvent.shiftKey) {
+          const nearNode = findNearestNodeAt(e.containerPoint, clickPt);
+          if (nearNode) {
+            connectCpFn?.(connCpId, { kind: 'node', nodeId: nearNode });
+            updateHoverSnap(null);
+            updatePipeSnapPreview(null);
+          } else {
+            toast(
+              curLang === 'en'
+                ? 'Hold Shift and click a node to connect the customer point.'
+                : 'Tahan Shift dan klik simpul (node) untuk menghubungkan titik pelanggan.'
+            );
+          }
+          return;
+        }
+        const snap = findPipeSnapAt(e.containerPoint, clickPt, 22);
+        const hit = findHitAt(e.containerPoint);
+        const pipeId =
+          snap?.linkId ?? (hit.linkId && net.links[hit.linkId]?.type === 'pipe' ? hit.linkId : null);
+        if (pipeId) {
+          connectCpFn?.(connCpId, {
+            kind: 'pipe',
+            pipeId,
+            snapLatLng: snap?.projLatLng ?? clickPt,
+          });
+          updateHoverSnap(null);
+          updatePipeSnapPreview(null);
+        } else {
+          toast(
+            curLang === 'en'
+              ? 'Click on a pipe to connect, or hold Shift + click a node.'
+              : 'Klik pada pipa untuk menghubungkan, atau tahan Shift + klik simpul.'
+          );
+        }
+        return;
+      }
+
+      // Interactive Vertex / Redraw / Reconnect link mode takes priority
       if (editMode) {
         const hit = findHitAt(e.containerPoint);
         const targetLink = net.links[editMode.linkId];
         if (!targetLink) {
           setEditMode(null);
+          return;
+        }
+        if (editMode.kind === 'vertices') {
+          const vIdx = findVertexHandleAt(e.containerPoint, targetLink.id);
+          const curVMode = propsRef.current.vertexToolMode;
+          if (curVMode === 'delete') {
+            if (vIdx !== null) {
+              propsRef.current.onDeletePipeVertex?.(targetLink.id, vIdx);
+              setSelectedVertexIdx(null);
+              if (targetLink.vertices.length <= 1) {
+                setVertexToolMode('move');
+              }
+            } else {
+              toast(
+                curLang === 'en'
+                  ? 'Click a square vertex handle on the pipe to delete it.'
+                  : 'Klik titik kotak vertex pada pipa untuk menghapusnya.'
+              );
+            }
+            return;
+          }
+          if (curVMode === 'add') {
+            const snap = findPipeSnapAt(
+              e.containerPoint,
+              { lat: e.latlng.lat, lng: e.latlng.lng },
+              14
+            );
+            const snapOnLine = snap?.linkId === targetLink.id;
+            const newIdx = propsRef.current.onInsertPipeVertex?.(
+              targetLink.id,
+              { lat: e.latlng.lat, lng: e.latlng.lng },
+              { snapToSegment: Boolean(snapOnLine) }
+            );
+            if (newIdx !== null && newIdx !== undefined) {
+              setSelectedVertexIdx(newIdx);
+              setVertexToolMode('move');
+            }
+            return;
+          }
+          if (vIdx !== null) {
+            setSelectedVertexIdx(vIdx);
+          } else {
+            setSelectedVertexIdx(null);
+          }
           return;
         }
         if (editMode.kind === 'reconnect') {
@@ -1913,15 +3667,23 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
 
       if (tool === 'junction' || tool === 'reservoir' || tool === 'tank') {
         const hit = findHitAt(e.containerPoint);
-        // Auto-split pipe when placing a junction directly on a pipe (hold Shift to bypass)
-        if (
-          tool === 'junction' &&
-          !e.originalEvent.shiftKey &&
-          !hit.nodeId &&
-          hit.linkId &&
-          net.links[hit.linkId]?.type === 'pipe'
-        ) {
-          autoSplit(hit.linkId, { lat: e.latlng.lat, lng: e.latlng.lng }, false);
+        const snap =
+          !e.originalEvent.shiftKey && !hit.nodeId
+            ? findPipeSnapAt(e.containerPoint, { lat: e.latlng.lat, lng: e.latlng.lng }, 18)
+            : null;
+        // Auto-split pipe when placing a Junction, Reservoir, or Tank directly on a pipe
+        if (snap && net.links[snap.linkId]?.type === 'pipe') {
+          const elevRes = sampleActiveDemElevationMeters(
+            snap.projLatLng,
+            propsRef.current.elevationSource,
+            propsRef.current.datumOffsetM,
+            propsRef.current.userDem
+          );
+          autoSplit(snap.linkId, snap.projLatLng, false, {
+            elevationOverrideMeters: elevRes.elevationM ?? undefined,
+            nodeType: tool,
+          });
+          setPipeSnapPreview(null);
           return;
         }
         createN(tool, e.latlng.lat, e.latlng.lng);
@@ -1932,40 +3694,49 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
         const hit = findHitAt(e.containerPoint);
         const bypassSplit = e.originalEvent.shiftKey;
         const chained = e.originalEvent.ctrlKey || e.originalEvent.metaKey;
+        const clickPt = { lat: e.latlng.lat, lng: e.latlng.lng };
 
         if (!startId) {
           if (hit.nodeId) {
             setDraftLinkStart(hit.nodeId);
             setDraftVertices([]);
-          } else if (
-            tool === 'pipe' &&
-            !bypassSplit &&
-            hit.linkId &&
-            net.links[hit.linkId]?.type === 'pipe'
-          ) {
-            const newJ = autoSplit(hit.linkId, { lat: e.latlng.lat, lng: e.latlng.lng }, true);
-            if (newJ) {
-              setDraftLinkStart(newJ);
-              setDraftVertices([]);
-            }
           } else {
-            toast(
-              curLang === 'en'
-                ? 'Click a starting node or existing pipe first.'
-                : 'Klik node awal atau pipa terlebih dahulu untuk menggambar link.'
-            );
+            const pipeSnap = !bypassSplit ? findPipeSnapAt(e.containerPoint, clickPt, 16) : null;
+            const candidatePipeId =
+              pipeSnap?.linkId ??
+              (!bypassSplit && hit.linkId && net.links[hit.linkId]?.type === 'pipe'
+                ? hit.linkId
+                : null);
+            if (candidatePipeId) {
+              const newJ = autoSplit(candidatePipeId, pipeSnap?.projLatLng ?? clickPt, true);
+              if (newJ) {
+                setDraftLinkStart(newJ);
+                setDraftVertices([]);
+              }
+            } else {
+              // Auto-create a starting Junction when clicking anywhere on empty map (matches video)
+              const autoStartId = createN('junction', clickPt.lat, clickPt.lng, {
+                select: false,
+                silent: true,
+              });
+              if (autoStartId) {
+                setDraftLinkStart(autoStartId);
+                setDraftVertices([]);
+              }
+            }
           }
+          updatePipeSnapPreview(null);
         } else {
           let targetNodeId: string | null = hit.nodeId && hit.nodeId !== startId ? hit.nodeId : null;
-          if (
-            !targetNodeId &&
-            tool === 'pipe' &&
-            !bypassSplit &&
-            hit.linkId &&
-            net.links[hit.linkId]?.type === 'pipe'
-          ) {
-            const splitJ = autoSplit(hit.linkId, { lat: e.latlng.lat, lng: e.latlng.lng }, true);
-            if (splitJ && splitJ !== startId) targetNodeId = splitJ;
+          if (!targetNodeId && !bypassSplit) {
+            const pipeSnap = findPipeSnapAt(e.containerPoint, clickPt, 16);
+            const candidatePipeId =
+              pipeSnap?.linkId ??
+              (hit.linkId && net.links[hit.linkId]?.type === 'pipe' ? hit.linkId : null);
+            if (candidatePipeId) {
+              const splitJ = autoSplit(candidatePipeId, pipeSnap?.projLatLng ?? clickPt, true);
+              if (splitJ && splitJ !== startId) targetNodeId = splitJ;
+            }
           }
 
           if (targetNodeId) {
@@ -1977,8 +3748,15 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
               setDraftLinkStart(null);
               setDraftVertices([]);
             }
+            updatePipeSnapPreview(null);
           } else if (!hit.nodeId) {
-            setDraftVertices((prev) => [...prev, { lat: e.latlng.lat, lng: e.latlng.lng }]);
+            setDraftVertices((prev) => {
+              const last = prev[prev.length - 1];
+              if (last && Math.hypot(last.lat - clickPt.lat, last.lng - clickPt.lng) < 1e-7) {
+                return prev;
+              }
+              return [...prev, clickPt];
+            });
           }
         }
       }
@@ -1995,27 +3773,65 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
         window.clearTimeout(zoomAnimTimerRef.current);
         zoomAnimTimerRef.current = null;
       }
+      if (cursorEmitTimerRef.current !== null) {
+        window.clearTimeout(cursorEmitTimerRef.current);
+        cursorEmitTimerRef.current = null;
+      }
+      if (scheduledDrawRafRef.current) {
+        cancelAnimationFrame(scheduledDrawRafRef.current);
+        scheduledDrawRafRef.current = 0;
+      }
+      if (hoverHitRafRef.current) {
+        cancelAnimationFrame(hoverHitRafRef.current);
+        hoverHitRafRef.current = 0;
+      }
       resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;
     };
-  }, [drawCanvas, findHitAt, selectInsideScreenPolygon]);
+  }, [drawCanvas, findHitAt, findNearestNodeAt, findPipeSnapAt, selectInsideScreenPolygon]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    if (tileLayerRef.current) {
-      map.removeLayer(tileLayerRef.current);
-      tileLayerRef.current = null;
+    for (const oldLyr of basemapLayersRef.current) {
+      map.removeLayer(oldLyr);
     }
+    basemapLayersRef.current = [];
     const cfg = BASEMAP_CONFIG[basemap];
+    const TRANSPARENT_TILE_FALLBACK =
+      'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
     if (basemapVisible && cfg.url) {
       const layer = L.tileLayer(cfg.url, {
         attribution: cfg.attribution,
+        maxNativeZoom: cfg.maxNativeZoom,
         maxZoom: cfg.maxZoom,
+        errorTileUrl: TRANSPARENT_TILE_FALLBACK,
+        updateWhenIdle: true,
+        updateWhenZooming: false,
+        keepBuffer: 1,
+        detectRetina: false,
       });
       layer.addTo(map);
-      tileLayerRef.current = layer;
+      basemapLayersRef.current.push(layer);
+
+      if (cfg.overlayUrls && cfg.overlayUrls.length > 0) {
+        cfg.overlayUrls.forEach((ov, idx) => {
+          const overlayLayer = L.tileLayer(ov.url, {
+            maxNativeZoom: ov.maxNativeZoom,
+            maxZoom: cfg.maxZoom,
+            opacity: ov.opacity ?? 0.95,
+            zIndex: 250 + idx,
+            errorTileUrl: TRANSPARENT_TILE_FALLBACK,
+            updateWhenIdle: true,
+            updateWhenZooming: false,
+            keepBuffer: 1,
+            detectRetina: false,
+          });
+          overlayLayer.addTo(map);
+          basemapLayersRef.current.push(overlayLayer);
+        });
+      }
     }
     drawCanvas();
   }, [basemap, basemapVisible, drawCanvas]);
@@ -2028,15 +3844,64 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
     }
     customTileLayersRef.current = {};
 
+    const TRANSPARENT_TILE_FALLBACK =
+      'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
     for (const cl of customMapLayers) {
       if (cl.visible && cl.kind === 'xyz' && cl.url) {
-        const tl = L.tileLayer(cl.url, { opacity: cl.opacity, maxZoom: 19 });
+        const tl = L.tileLayer(cl.url, {
+          opacity: cl.opacity,
+          maxNativeZoom: 18,
+          maxZoom: 24,
+          errorTileUrl: TRANSPARENT_TILE_FALLBACK,
+          updateWhenIdle: true,
+          updateWhenZooming: false,
+          keepBuffer: 1,
+          detectRetina: false,
+        });
         tl.addTo(map);
         customTileLayersRef.current[cl.id] = tl;
       }
     }
     drawCanvas();
   }, [customMapLayers, drawCanvas]);
+
+  useEffect(() => {
+    void preloadIndonesianBpsCatalog().then((count) => {
+      if (count > 100 && cityDropdownOpenRef.current) {
+        setCitySuggestions(filterIndonesianCities(cityQueryRef.current));
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    const onDocDown = (ev: MouseEvent) => {
+      if (
+        citySearchBoxRef.current &&
+        !citySearchBoxRef.current.contains(ev.target as Node)
+      ) {
+        setCityDropdownOpen(false);
+      }
+      if (
+        pipeContextMenuRef.current &&
+        !pipeContextMenuRef.current.contains(ev.target as Node)
+      ) {
+        setPipeContextMenu(null);
+      }
+      if (
+        vertexContextMenuRef.current &&
+        !vertexContextMenuRef.current.contains(ev.target as Node)
+      ) {
+        setVertexContextMenu(null);
+      }
+    };
+    document.addEventListener('mousedown', onDocDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      if (searchTimerRef.current !== null) {
+        window.clearTimeout(searchTimerRef.current);
+      }
+    };
+  }, []);
 
   const fitToNetwork = useCallback(() => {
     const map = mapRef.current;
@@ -2065,9 +3930,17 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
 
   useEffect(() => {
     if (!focusTarget || !mapRef.current) return;
-    mapRef.current.setView([focusTarget.lat, focusTarget.lng], focusTarget.zoom ?? 16, {
-      animate: true,
-    });
+    if (focusTarget.bounds) {
+      mapRef.current.fitBounds(focusTarget.bounds, {
+        padding: [56, 56],
+        maxZoom: focusTarget.zoom ?? 18,
+        animate: true,
+      });
+    } else {
+      mapRef.current.setView([focusTarget.lat, focusTarget.lng], focusTarget.zoom ?? 16, {
+        animate: true,
+      });
+    }
   }, [focusTarget]);
 
   useEffect(() => {
@@ -2079,8 +3952,24 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
         setFreehandPoints([]);
         freehandActiveRef.current = false;
         draggingEndpointRef.current = null;
+        if (draggingNodeRef.current) {
+          draggingNodeRef.current = null;
+          mapRef.current?.dragging.enable();
+          drawCanvas();
+        }
+        if (draggingVertexRef.current) {
+          draggingVertexRef.current = null;
+          mapRef.current?.dragging.enable();
+          drawCanvas();
+        }
         setDragEndpointState(null);
+        setPipeContextMenu(null);
+        setVertexContextMenu(null);
+        setVertexToolMode('move');
+        setSelectedVertexIdx(null);
+        setPipeSnapPreview(null);
         propsRef.current.onUpdateLinkEditMode(null);
+        propsRef.current.onCancelCustomerConnect?.();
       } else if (
         e.key === 'Enter' &&
         propsRef.current.activeTool === 'select-area' &&
@@ -2127,23 +4016,70 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
     defaultNodeColor,
     defaultLinkColor,
     showZones,
+    zoneColorBy,
+    zonePalette,
+    zoneLabelBy,
+    defaultZoneColor,
     showCustomerPoints,
     gisOverlay,
     customMapLayers,
     sensorObservations,
     highlightedCriticality,
     darkMode,
+    displayLengthUnitProp,
+    searchedLocationMarker,
     draftLinkStart,
     draftVertices,
     hoverSnapNodeId,
-    hoverPos,
     marqueeRect,
     areaPolyPoints,
     freehandPoints,
     dragEndpointState,
+    pipeSnapPreview,
+    connectingCustomerId,
+    activeElevationProfileLinkIds,
+    elevationProfileScrubPoint,
+    elevationProfilePeakPoint,
     linkEditMode,
+    vertexToolMode,
+    selectedVertexIdx,
+    activeTool,
     drawCanvas,
   ]);
+
+  useEffect(() => {
+    setVertexToolMode('move');
+    setSelectedVertexIdx(null);
+    setVertexContextMenu(null);
+    draggingVertexRef.current = null;
+  }, [linkEditMode?.kind, linkEditMode?.linkId]);
+
+  useEffect(() => {
+    setDraftLinkStart(null);
+    setDraftVertices([]);
+    pipeSnapPreviewRef.current = null;
+    setPipeSnapPreview(null);
+    const map = mapRef.current;
+    if (map) {
+      const disableDblZoom =
+        activeTool === 'pipe' ||
+        activeTool === 'pump' ||
+        activeTool === 'valve' ||
+        (activeTool === 'select-area' && areaSelectionMode === 'polygon');
+      if (disableDblZoom) map.doubleClickZoom.disable();
+      else map.doubleClickZoom.enable();
+    }
+  }, [activeTool, areaSelectionMode]);
+
+  const hasActiveFlowArrows = useMemo(() => {
+    if (!showFlowArrows || !timestep) return false;
+    for (const lr of Object.values(timestep.links)) {
+      if (lr.status !== 'Closed' && lr.status !== 'CV-Closed' && Math.abs(lr.flow) > 1e-4) {
+        return true;
+      }
+    }
+    return false;
+  }, [showFlowArrows, timestep]);
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -2152,17 +4088,28 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
 
     const startOrStop = () => {
       cancelAnimationFrame(rafId);
-      if (!showFlowArrows || !timestep || mq.matches) {
+      rafId = 0;
+      if (!hasActiveFlowArrows || mq.matches || document.visibilityState !== 'visible') {
         drawCanvas();
         return;
       }
       lastDraw = performance.now();
       const tick = (now: number) => {
-        if (now - lastDraw >= 60) {
-          const dt = (now - lastDraw) / 1000;
+        if (document.visibilityState !== 'visible') {
+          rafId = 0;
+          return;
+        }
+        // Adapt frame budget so large networks never starve user input or freeze the browser tab
+        const adaptiveInterval = Math.max(80, Math.min(400, Math.round(lastDrawMsRef.current * 4)));
+        const pointerActive = now - lastPointerMoveAtRef.current < 120;
+        const tooDenseToAnimate = visibleLinkCountRef.current > 900;
+        if (!pointerActive && !tooDenseToAnimate && now - lastDraw >= adaptiveInterval) {
+          const dt = Math.min(0.25, (now - lastDraw) / 1000);
           lastDraw = now;
-          arrowPhaseRef.current = (arrowPhaseRef.current + dt * 0.45) % 1;
-          drawCanvas();
+          if (!isZoomAnimatingRef.current) {
+            arrowPhaseRef.current = (arrowPhaseRef.current + dt * 0.45) % 1;
+            drawCanvas();
+          }
         }
         rafId = requestAnimationFrame(tick);
       };
@@ -2171,66 +4118,79 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
 
     startOrStop();
     mq.addEventListener?.('change', startOrStop);
+    document.addEventListener('visibilitychange', startOrStop);
     return () => {
       cancelAnimationFrame(rafId);
       mq.removeEventListener?.('change', startOrStop);
+      document.removeEventListener('visibilitychange', startOrStop);
     };
-  }, [showFlowArrows, timestep, drawCanvas]);
+  }, [hasActiveFlowArrows, drawCanvas]);
 
-  const { nodeScale, linkScale } = useMemo(
-    () => getSymbologyScales(),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      network,
-      timestep,
-      allTimesteps,
-      symScaleScope,
-      nodeColorBy,
-      nodeRangeMode,
-      nodeRamp,
-      nodeClasses,
-      nodePaletteMode,
-      nodeReversed,
-      nodeManualBreaks,
-      nodeManualColors,
-      linkColorBy,
-      linkRangeMode,
-      linkRamp,
-      linkClasses,
-      linkPaletteMode,
-      linkReversed,
-      linkManualBreaks,
-      linkManualColors,
-    ]
-  );
+  const { nodeScale, linkScale } = memoizedSymbologyScales;
   const conv = getUnitConversion(network.options.flowUnits, network.options.specificGravity);
 
-  const cursorDemInfo = useMemo(() => {
-    const sample = sampleActiveDemElevationMeters(hoverPos, elevationSource, datumOffsetM, userDem);
-    const activeUnit = userDem?.enabled ? userDem.unit : conv.isSI ? 'm' : 'ft';
-    const displayVal =
-      sample.elevationM === null
-        ? null
-        : activeUnit === 'ft'
-          ? Number((sample.elevationM * 3.28084).toFixed(1))
-          : sample.elevationM;
-    return {
-      displayVal,
-      unit: activeUnit,
-      sourceKind: sample.sourceKind,
-    };
-  }, [hoverPos, elevationSource, datumOffsetM, userDem, conv.isSI]);
-
   const flyToCity = useCallback((entry: IndonesianRegionEntry) => {
+    if (searchTimerRef.current !== null) {
+      window.clearTimeout(searchTimerRef.current);
+      searchTimerRef.current = null;
+    }
+    searchSeqRef.current += 1;
+    setCitySearchLoading(false);
     setCityQuery(entry.name);
     setCityDropdownOpen(false);
-    mapRef.current?.flyTo([entry.lat, entry.lng], entry.zoom, { duration: 0.85 });
+    setSearchedLocationMarker(entry);
+
+    const map = mapRef.current;
+    if (!map) return;
+    map.stop();
+
+    const curCenter = map.getCenter();
+    const curZoom = map.getZoom();
+    const targetZoom = Math.max(entry.zoom || 15, 15.5);
+    const largeJump =
+      Math.abs(targetZoom - curZoom) > 4 ||
+      Math.hypot(entry.lat - curCenter.lat, entry.lng - curCenter.lng) > 0.4;
+
+    if (entry.bounds) {
+      const [south, west, north, east] = entry.bounds;
+      const validBounds =
+        Number.isFinite(south) &&
+        Number.isFinite(west) &&
+        Number.isFinite(north) &&
+        Number.isFinite(east) &&
+        south >= -12 &&
+        north <= 7 &&
+        west >= 94 &&
+        east <= 142 &&
+        south < north &&
+        west < east;
+      if (validBounds) {
+        map.fitBounds(
+          [
+            [south, west],
+            [north, east],
+          ],
+          {
+            padding: [36, 36],
+            maxZoom: 16,
+            animate: !largeJump,
+          }
+        );
+        return;
+      }
+    }
+    if (largeJump) {
+      map.setView([entry.lat, entry.lng], targetZoom, { animate: false });
+    } else {
+      map.flyTo([entry.lat, entry.lng], targetZoom, { duration: 0.55 });
+    }
   }, []);
 
+  const activeLegendLenUnit = displayLengthUnitProp ?? conv.lengthLabel;
   const nodeLegendTitle = useMemo(() => {
     if (nodeColorBy === 'pressure') return `${lang === 'en' ? 'Pressure' : 'Tekanan'} (${conv.pressureLabel})`;
-    if (nodeColorBy === 'head') return `Head (${conv.lengthLabel})`;
-    if (nodeColorBy === 'elevation') return `${lang === 'en' ? 'Elevation' : 'Elevasi'} (${conv.lengthLabel})`;
+    if (nodeColorBy === 'head') return `Head (${activeLegendLenUnit})`;
+    if (nodeColorBy === 'elevation') return `${lang === 'en' ? 'Elevation' : 'Elevasi'} (${activeLegendLenUnit})`;
     if (nodeColorBy === 'demand' || nodeColorBy === 'actualDemand') {
       const fUnit = conv.flowLabel === 'LPS' ? 'l/s' : conv.flowLabel.toLowerCase();
       return `${nodeColorBy === 'actualDemand' ? 'Demand Akt.' : 'Demand'} (${fUnit})`;
@@ -2246,6 +4206,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
     lang,
     nodeColorBy,
     conv,
+    activeLegendLenUnit,
     network.options.chemicalName,
     network.options.massUnits,
     network.options.qualityType,
@@ -2261,36 +4222,104 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
     return lang === 'en' ? 'Links' : 'Tautan';
   }, [lang, linkColorBy, conv]);
 
+  const mt = getTranslations(lang).mapTools;
   const mapTools: Array<{
     id: MapTool;
     label: string;
+    tip: string;
     shortcut: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    { id: 'select', label: lang === 'id' ? 'Pilih' : 'Select', shortcut: '1', icon: MousePointer2 },
-    { id: 'select-area', label: lang === 'id' ? 'Pilih area' : 'Select area', shortcut: 'M', icon: BoxSelect },
-    { id: 'trace', label: lang === 'id' ? 'Telusuri pilihan' : 'Selection trace', shortcut: 'B', icon: GitMerge },
-    { id: 'junction', label: 'Junction', shortcut: '2', icon: Circle },
-    { id: 'reservoir', label: 'Reservoir', shortcut: '3', icon: Triangle },
-    { id: 'tank', label: lang === 'id' ? 'Tangki' : 'Tank', shortcut: '4', icon: Database },
-    { id: 'pipe', label: lang === 'id' ? 'Pipa' : 'Pipe', shortcut: '5', icon: Activity },
-    { id: 'pump', label: lang === 'id' ? 'Pompa' : 'Pump', shortcut: '6', icon: Plus },
-    { id: 'valve', label: lang === 'id' ? 'Katup' : 'Valve', shortcut: '7', icon: SlidersHorizontal },
-    { id: 'customer-point', label: lang === 'id' ? 'Titik pelanggan' : 'Customer point', shortcut: '8', icon: Home },
+    { id: 'select', label: mt.select, tip: mt.select, shortcut: '1', icon: MousePointer2 },
+    { id: 'select-area', label: mt.selectArea, tip: mt.selectArea, shortcut: 'M', icon: BoxSelect },
+    { id: 'trace', label: mt.trace, tip: mt.trace, shortcut: 'B', icon: GitMerge },
+    { id: 'junction', label: mt.junction, tip: mt.junctionTip, shortcut: '2', icon: JunctionIcon },
+    { id: 'reservoir', label: mt.reservoir, tip: mt.reservoirTip, shortcut: '3', icon: ReservoirIcon },
+    { id: 'tank', label: mt.tank, tip: mt.tankTip, shortcut: '4', icon: TankIcon },
+    { id: 'pipe', label: mt.pipe, tip: mt.pipeTip, shortcut: '5', icon: PipeIcon },
+    { id: 'pump', label: mt.pump, tip: mt.pumpTip, shortcut: '6', icon: PumpIcon },
+    { id: 'valve', label: mt.valve, tip: mt.valveTip, shortcut: '7', icon: ValveIcon },
+    { id: 'customer-point', label: mt.customerPoint, tip: mt.customerPoint, shortcut: '8', icon: Home },
   ];
 
-  const showSubModeBar =
-    activeTool === 'select-area' ||
-    activeTool === 'trace' ||
-    activeTool === 'junction' ||
-    activeTool === 'pipe';
+  const showSubModeBar = activeTool === 'select-area' || activeTool === 'trace';
+
+  const activeLinkWord =
+    activeTool === 'pump'
+      ? lang === 'en'
+        ? 'pump'
+        : 'pompa'
+      : activeTool === 'valve'
+        ? lang === 'en'
+          ? 'valve'
+          : 'katup'
+        : lang === 'en'
+          ? 'pipe'
+          : 'pipa';
+
+  const bottomInstructionText = useMemo(() => {
+    const isEn = lang === 'en';
+    if (linkEditMode?.kind === 'vertices') {
+      if (vertexToolMode === 'add') {
+        return isEn
+          ? `Add Vertex (${linkEditMode.linkId}): click along the pipe or anywhere to insert a bend vertex.`
+          : `Add Vertex (${linkEditMode.linkId}): klik di pipa atau area peta untuk menambah titik belok (vertex).`;
+      }
+      if (vertexToolMode === 'delete') {
+        return isEn
+          ? `Delete Vertex (${linkEditMode.linkId}): click any square vertex handle on the pipe to remove it.`
+          : `Delete Vertex (${linkEditMode.linkId}): klik kotak vertex pada pipa untuk menghapusnya.`;
+      }
+      return isEn
+        ? `Vertices (${linkEditMode.linkId}): drag square handles, right-click pipe/vertex, or use Add / Delete / Quit Editing.`
+        : `Vertices (${linkEditMode.linkId}): geser kotak vertex, klik kanan pipa/vertex, atau gunakan Add / Delete / Quit Editing.`;
+    }
+    if (connectingCustomerId) {
+      return isEn
+        ? 'Click on a pipe to connect the customer point. Hold Shift to connect to a specific node.'
+        : 'Klik pada pipa untuk menghubungkan titik pelanggan. Tahan Shift untuk menyambungkan titik pelanggan ke simpul tertentu.';
+    }
+    if ((activeTool === 'pipe' || activeTool === 'pump' || activeTool === 'valve') && draftLinkStart) {
+      return isEn
+        ? `Click to place vertices. Snap to a node/pipe or double-click to finish ${activeLinkWord}.`
+        : `Klik untuk menempatkan titik. Tersambung di sambungan atau klik dua kali untuk mengakhiri ${activeLinkWord}.`;
+    }
+    if (activeTool === 'pipe' || activeTool === 'pump' || activeTool === 'valve') {
+      return isEn
+        ? `Click on an existing node to draw a ${activeLinkWord}, or click anywhere to start with a new junction.`
+        : `Klik pada node yang ada untuk menggambar ${activeLinkWord}, atau klik di mana saja untuk memulai dengan sambungan baru.`;
+    }
+    if (activeTool === 'junction') {
+      return isEn
+        ? 'Click anywhere to place a junction (or click on a pipe to split).'
+        : 'Klik di mana saja untuk menempatkan sambungan (atau klik pipa untuk membagi).';
+    }
+    if (activeTool === 'tank') {
+      return isEn
+        ? 'Click anywhere to place a tank (or click on a pipe to insert inline).'
+        : 'Klik di mana saja untuk menempatkan tangki (atau klik pipa untuk menyisipkan).';
+    }
+    if (activeTool === 'reservoir') {
+      return isEn
+        ? 'Click anywhere to place a reservoir (or click on a pipe to insert inline).'
+        : 'Klik di mana saja untuk menempatkan reservoir (atau klik pipa untuk menyisipkan).';
+    }
+    if (activeTool === 'customer-point') {
+      return isEn
+        ? 'Click anywhere to place a customer point.'
+        : 'Klik di mana saja untuk menempatkan titik pelanggan.';
+    }
+    return null;
+  }, [activeTool, connectingCustomerId, draftLinkStart, activeLinkWord, linkEditMode, vertexToolMode, lang]);
 
   return (
     <div
       ref={containerRef}
       data-testid="gis-map-viewport"
       className={`relative flex-1 h-full w-full overflow-hidden select-none ${
-        activeTool === 'select' && !linkEditMode ? 'cursor-default' : 'cursor-crosshair'
+        activeTool === 'select' && !linkEditMode && !connectingCustomerId
+          ? 'cursor-default'
+          : 'cursor-crosshair'
       }`}
     >
       <div ref={mapDivRef} className="absolute inset-0 z-0" />
@@ -2301,15 +4330,19 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
       />
 
       {/* Top-Center Floating 10-Tool Toolbar + Separate Indonesian City/Region Search Box on Right */}
-      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[500] flex items-center gap-2 max-w-[96vw]">
+      <div className="absolute top-2.5 sm:top-3 left-1/2 -translate-x-1/2 z-[500] flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 w-[calc(100%-1rem)] sm:w-auto max-w-[96vw]">
         <div
           role="radiogroup"
           aria-label={lang === 'id' ? 'Alat Gambar dan Seleksi Peta' : 'Map Drawing and Selection Tools'}
-          className="flex items-center gap-0.5 bg-sky-50/92 dark:bg-slate-900/92 backdrop-blur-md border border-sky-200/85 dark:border-sky-800/70 rounded-lg shadow-md px-1.5 py-1 overflow-x-auto"
+          className="indopanet-hud flex flex-wrap sm:flex-nowrap items-center justify-center gap-0.5 rounded-lg px-1.5 py-1 max-w-[196px] sm:max-w-full"
         >
           {mapTools.map((tool) => {
             const Icon = tool.icon;
             const active = activeTool === tool.id;
+            const titleText =
+              tool.tip !== tool.label
+                ? `${tool.label} (${tool.shortcut}) — ${tool.tip}`
+                : `${tool.label} (${tool.shortcut})`;
             return (
               <button
                 key={tool.id}
@@ -2317,12 +4350,12 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
                 role="radio"
                 aria-checked={active}
                 aria-label={tool.label}
-                title={`${tool.label} (${tool.shortcut})`}
+                title={titleText}
                 onClick={() => onChangeTool(tool.id)}
-                className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors shrink-0 ${
+                className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors duration-150 shrink-0 ${
                   active
-                    ? 'bg-sky-600 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-slate-800'
+                    ? 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -2331,48 +4364,93 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
           })}
         </div>
 
-        {/* Dedicated Indonesian Region / City Search Box (Right of Floating Toolbar) */}
-        <div className="relative hidden md:block">
-          <div className="flex items-center gap-1.5 bg-sky-50/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200/85 dark:border-sky-800/70 rounded-lg shadow-md px-2.5 py-1.5 w-56">
-            <Search className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400 shrink-0" />
+        {/* Dedicated Indonesian BPS Village/Region Search Box (Right of Floating Toolbar) */}
+        <div ref={citySearchBoxRef} className="relative block w-full sm:w-auto max-w-[340px] sm:max-w-none">
+          <div className="indopanet-hud flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 w-full sm:w-52 md:w-64 focus-within:border-[#0E7490] dark:focus-within:border-cyan-500/80 transition-colors">
+            <Search className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
             <input
               type="text"
-              aria-label={lang === 'id' ? 'Cari kota atau wilayah Indonesia' : 'Search Indonesian city or region'}
+              data-testid="bps-location-search-input"
+              aria-label={lang === 'en' ? 'Search Location / Region' : 'Cari Lokasi / Wilayah'}
               value={cityQuery}
               onFocus={() => {
                 setCitySuggestions(filterIndonesianCities(cityQuery));
                 setCityDropdownOpen(true);
+                if (getLoadedBpsVillageCount() < 1000) {
+                  void preloadIndonesianBpsCatalog().then(() => {
+                    if (cityDropdownOpenRef.current) {
+                      setCitySuggestions(filterIndonesianCities(cityQueryRef.current));
+                    }
+                  });
+                }
               }}
               onChange={(e) => {
                 const v = e.target.value;
                 setCityQuery(v);
                 setCitySuggestions(filterIndonesianCities(v));
                 setCityDropdownOpen(true);
+
+                if (searchTimerRef.current !== null) {
+                  window.clearTimeout(searchTimerRef.current);
+                }
+                const trimmed = v.trim();
+                if (trimmed.length < 2) {
+                  setCitySearchLoading(false);
+                  return;
+                }
+                const seq = ++searchSeqRef.current;
+                setCitySearchLoading(true);
+                searchTimerRef.current = window.setTimeout(async () => {
+                  try {
+                    const online = await searchIndonesianRegionsOnline(trimmed);
+                    if (seq === searchSeqRef.current) {
+                      setCitySuggestions(online);
+                      setCitySearchLoading(false);
+                    }
+                  } catch {
+                    if (seq === searchSeqRef.current) {
+                      setCitySearchLoading(false);
+                    }
+                  }
+                }, 140);
               }}
               onKeyDown={async (e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
+                  const seq = ++searchSeqRef.current;
+                  setCitySearchLoading(true);
                   const online = await searchIndonesianRegionsOnline(cityQuery);
-                  setCitySuggestions(online);
-                  setCityDropdownOpen(true);
-                  if (online[0]) flyToCity(online[0]);
+                  if (seq === searchSeqRef.current) {
+                    setCitySearchLoading(false);
+                    setCitySuggestions(online);
+                    setCityDropdownOpen(true);
+                    if (online[0]) flyToCity(online[0]);
+                  }
                 } else if (e.key === 'Escape') {
                   setCityDropdownOpen(false);
                 }
               }}
               placeholder={
-                lang === 'en' ? 'Search Indonesian city...' : 'Cari kota / wilayah...'
+                lang === 'en' ? 'Search Location / Region' : 'Cari Lokasi / Wilayah'
               }
               className="flex-1 min-w-0 bg-transparent text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
             />
+            {citySearchLoading && (
+              <span className="text-[10px] text-sky-600 dark:text-cyan-400 shrink-0 animate-pulse">
+                ...
+              </span>
+            )}
             {cityQuery && (
               <button
                 type="button"
-                aria-label={lang === 'id' ? 'Bersihkan pencarian kota' : 'Clear city search'}
+                aria-label={lang === 'id' ? 'Bersihkan pencarian lokasi' : 'Clear location search'}
                 onClick={() => {
+                  searchSeqRef.current += 1;
                   setCityQuery('');
                   setCitySuggestions(filterIndonesianCities(''));
+                  setCitySearchLoading(false);
                   setCityDropdownOpen(false);
+                  setSearchedLocationMarker(null);
                 }}
                 className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
               >
@@ -2381,34 +4459,118 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
             )}
           </div>
 
-          {cityDropdownOpen && citySuggestions.length > 0 && (
-            <div className="absolute right-0 top-10 w-64 max-h-60 overflow-y-auto bg-white/98 dark:bg-slate-900/98 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-lg shadow-xl py-1 z-[540]">
-              {citySuggestions.map((city) => (
-                <button
-                  key={`${city.name}-${city.lat}-${city.lng}`}
-                  type="button"
-                  onClick={() => flyToCity(city)}
-                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-sky-50 dark:hover:bg-sky-950/60 flex items-center justify-between gap-2"
-                >
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <MapPin className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                    <span className="font-medium text-slate-800 dark:text-slate-100 truncate">
-                      {city.name}
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-slate-500 shrink-0 truncate max-w-24">
-                    {city.province}
-                  </span>
-                </button>
-              ))}
+          {cityDropdownOpen && (
+            <div
+              data-testid="bps-location-search-dropdown"
+              className="indopanet-hud absolute left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-0 top-10 w-[min(20rem,calc(100vw-1rem))] max-h-72 overflow-y-auto rounded-lg py-1 z-[540]"
+            >
+              {citySuggestions.length === 0 ? (
+                <div className="px-3 py-2.5 text-xs text-slate-500 dark:text-slate-400">
+                  {citySearchLoading
+                    ? lang === 'en'
+                      ? 'Searching Indonesian BPS locations...'
+                      : 'Mencari wilayah BPS Indonesia...'
+                    : lang === 'en'
+                      ? 'Location not found'
+                      : 'Lokasi tidak ditemukan'}
+                </div>
+              ) : (
+                citySuggestions.map((city, idx) => {
+                  const segments = splitHighlightSegments(city.name, cityQuery);
+                  return (
+                    <button
+                      key={`${city.bpsCode || 'bps'}-${city.name}-${city.lat.toFixed(4)}-${city.lng.toFixed(4)}-${idx}`}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        if (searchTimerRef.current !== null) {
+                          window.clearTimeout(searchTimerRef.current);
+                          searchTimerRef.current = null;
+                        }
+                        searchSeqRef.current += 1;
+                      }}
+                      onClick={() => flyToCity(city)}
+                      className="w-full text-left px-3 py-2 text-xs hover:bg-sky-50 dark:hover:bg-sky-950/60 flex items-start justify-between gap-2 border-b border-slate-100 dark:border-slate-800/70 last:border-b-0"
+                    >
+                      <div className="flex items-start gap-2 min-w-0">
+                        <MapPin className="w-3.5 h-3.5 text-sky-600 shrink-0 mt-0.5" />
+                        <div className="min-w-0">
+                          <div className="font-medium text-slate-800 dark:text-slate-100 leading-snug break-words">
+                            {segments.map((seg, idx) =>
+                              seg.match ? (
+                                <mark
+                                  key={idx}
+                                  className="bg-amber-200/80 dark:bg-amber-500/35 text-slate-900 dark:text-amber-100 rounded px-0.5"
+                                >
+                                  {seg.text}
+                                </mark>
+                              ) : (
+                                <span key={idx}>{seg.text}</span>
+                              )
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            {city.province}
+                            {city.bpsCode ? ` · BPS ${city.bpsCode}` : ''} · {city.lat.toFixed(4)},{' '}
+                            {city.lng.toFixed(4)}
+                          </div>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
             </div>
           )}
         </div>
       </div>
 
-      {/* Sub-mode selector pill bar (Select Area / Trace / Drawing Tips) */}
-      {showSubModeBar && !draftLinkStart && !linkEditMode && (
-        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-[495] flex items-center gap-1 bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border border-sky-200/80 dark:border-sky-800/70 rounded-md shadow-sm px-2 py-1 text-[11px]">
+      {/* Pipe Tool Floating Diameter & Roughness HUD (matches video 00:47-00:54) */}
+      {activeTool === 'pipe' &&
+        !linkEditMode &&
+        !connectingCustomerId &&
+        onChangeDefaultPipeDiameter &&
+        onChangeDefaultPipeRoughness && (
+          <div
+            data-testid="pipe-drawing-hud"
+            className="indopanet-hud absolute top-[132px] sm:top-14 left-1/2 -translate-x-1/2 z-[495] flex flex-wrap items-center justify-center gap-2 sm:gap-3 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs w-auto max-w-[calc(100%-1rem)]"
+          >
+            <label className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-medium">
+              <span>Diameter ({conv.diamLabel})</span>
+              <input
+                type="number"
+                data-testid="pipe-hud-diameter"
+                min={1}
+                step={conv.isSI ? 10 : 1}
+                value={defaultPipeDiameter ?? (conv.isSI ? 200 : 8)}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  if (Number.isFinite(v) && v > 0) onChangeDefaultPipeDiameter(v);
+                }}
+                className="w-16 h-6 px-1.5 font-mono text-right bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-sky-500"
+              />
+            </label>
+            <label className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-medium">
+              <span>{lang === 'en' ? 'Roughness' : 'Kekasaran'}</span>
+              <input
+                type="number"
+                data-testid="pipe-hud-roughness"
+                min={0.0001}
+                step={network.options.headlossFormula === 'H-W' ? 5 : 0.01}
+                value={defaultPipeRoughness ?? (network.options.headlossFormula === 'H-W' ? 130 : 0.1)}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  if (Number.isFinite(v) && v > 0) onChangeDefaultPipeRoughness(v);
+                }}
+                className="w-16 h-6 px-1.5 font-mono text-right bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-sky-500"
+              />
+            </label>
+          </div>
+        )}
+
+      {/* Sub-mode selector bar (Select Area / Trace) */}
+      {showSubModeBar && !draftLinkStart && !linkEditMode && !connectingCustomerId && (
+        <div className="indopanet-hud absolute top-[132px] sm:top-14 left-1/2 -translate-x-1/2 z-[495] flex flex-wrap items-center justify-center gap-1 rounded-md px-2 py-1 text-[11px] max-w-[calc(100%-1rem)]">
           {activeTool === 'select-area' && (
             <>
               {(
@@ -2425,17 +4587,17 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
                     onChangeAreaSelectionMode(m);
                     setAreaPolyPoints([]);
                   }}
-                  className={`px-2 py-0.5 rounded font-medium ${
+                  className={`px-2 py-0.5 rounded font-medium transition-colors ${
                     areaSelectionMode === m
-                      ? 'bg-sky-600 text-white'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-slate-800'
+                      ? 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
                   {label}
                 </button>
               ))}
               {areaSelectionMode === 'polygon' && areaPolyPoints.length > 0 && (
-                <span className="text-sky-700 dark:text-cyan-300 pl-1">
+                <span className="text-[#0E7490] dark:text-cyan-300 pl-1 font-mono tabular-nums">
                   ({areaPolyPoints.length} pt — Enter / {lang === 'id' ? 'klik ganda' : 'dblclick'})
                 </span>
               )}
@@ -2455,10 +4617,10 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
                   key={m}
                   type="button"
                   onClick={() => onChangeTraceMode(m)}
-                  className={`px-2 py-0.5 rounded font-medium ${
+                  className={`px-2 py-0.5 rounded font-medium transition-colors ${
                     traceMode === m
-                      ? 'bg-sky-600 text-white'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-slate-800'
+                      ? 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
                   {label}
@@ -2466,24 +4628,78 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
               ))}
             </>
           )}
-
-          {(activeTool === 'junction' || activeTool === 'pipe') && (
-            <span className="text-slate-600 dark:text-slate-300 px-1">
-              {activeTool === 'junction'
-                ? lang === 'en'
-                  ? 'Click pipe to auto-split · Hold Shift to bypass'
-                  : 'Klik pipa untuk auto-split · Tahan Shift untuk lewati'
-                : lang === 'en'
-                  ? 'Click pipe to auto-split · Hold Ctrl for chained pipes'
-                  : 'Klik pipa untuk auto-split · Tahan Ctrl untuk berantai'}
-            </span>
-          )}
         </div>
       )}
 
-      {/* Link Edit Mode (Redraw / Reconnect) OR Draft Link OR Notification Banner */}
-      {linkEditMode ? (
-        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-[500] flex items-center gap-2.5 px-3 py-1.5 bg-sky-900 text-white text-xs rounded-lg shadow-md">
+      {/* Link Edit Mode (Vertices / Redraw / Reconnect) */}
+      {linkEditMode?.kind === 'vertices' ? (
+        <div
+          data-testid="vertex-editing-hud"
+          className="indopanet-hud absolute top-[132px] sm:top-14 left-1/2 -translate-x-1/2 z-[500] flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 px-2.5 py-1.5 rounded-lg text-xs max-w-[calc(100%-1rem)]"
+        >
+          <span className="font-mono font-bold text-[11px] text-[#0E7490] dark:text-cyan-400 px-1.5 tabular-nums">
+            {lang === 'id' ? 'Simpul' : 'Vertices'} · {linkEditMode.linkId} ({network.links[linkEditMode.linkId]?.vertices.length ?? 0})
+          </span>
+          <span className="h-4 w-px bg-slate-200 dark:bg-slate-700 hidden sm:inline" />
+          <button
+            type="button"
+            data-testid="vertex-tool-add"
+            onClick={() => setVertexToolMode((prev) => (prev === 'add' ? 'move' : 'add'))}
+            className={`px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5 transition-colors ${
+              vertexToolMode === 'add'
+                ? 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950 shadow-xs'
+                : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>{lang === 'id' ? 'Tambah Simpul' : 'Add Vertex'}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="vertex-tool-delete"
+            disabled={(network.links[linkEditMode.linkId]?.vertices.length ?? 0) === 0}
+            onClick={() => {
+              const target = network.links[linkEditMode.linkId];
+              if (!target || target.vertices.length === 0) return;
+              if (
+                selectedVertexIdx !== null &&
+                selectedVertexIdx >= 0 &&
+                selectedVertexIdx < target.vertices.length
+              ) {
+                onDeletePipeVertex?.(linkEditMode.linkId, selectedVertexIdx);
+                setSelectedVertexIdx(null);
+                setVertexToolMode('move');
+              } else {
+                setVertexToolMode((prev) => (prev === 'delete' ? 'move' : 'delete'));
+              }
+            }}
+            className={`px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5 transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+              vertexToolMode === 'delete'
+                ? 'bg-rose-600 text-white shadow-sm'
+                : 'text-slate-700 dark:text-slate-200 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-700 dark:hover:text-rose-300'
+            }`}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>{lang === 'id' ? 'Hapus Simpul' : 'Delete Vertex'}</span>
+          </button>
+          <span className="h-4 w-px bg-slate-200 dark:bg-slate-700 hidden sm:inline" />
+          <button
+            type="button"
+            data-testid="vertex-tool-quit"
+            onClick={() => {
+              setVertexContextMenu(null);
+              setVertexToolMode('move');
+              setSelectedVertexIdx(null);
+              onUpdateLinkEditMode(null);
+            }}
+            className="px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          >
+            <X className="w-3.5 h-3.5" />
+            <span>{lang === 'id' ? 'Selesai Ubah' : 'Quit Editing'}</span>
+          </button>
+        </div>
+      ) : linkEditMode ? (
+        <div className="absolute top-[132px] sm:top-14 left-1/2 -translate-x-1/2 z-[500] flex items-center gap-2.5 px-3 py-1.5 bg-[#090E17] border border-cyan-500/40 text-white text-xs rounded-lg shadow-lg max-w-[calc(100%-1rem)]">
           <span>
             {linkEditMode.kind === 'redraw'
               ? lang === 'en'
@@ -2504,46 +4720,131 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
               setDraftVertices([]);
             }}
             aria-label={lang === 'id' ? 'Batalkan edit link' : 'Cancel link edit'}
-            className="text-sky-200 hover:text-white"
+            className="text-cyan-300 hover:text-white"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
-      ) : draftLinkStart ? (
-        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-[500] flex items-center gap-2.5 px-3 py-1.5 bg-slate-900/95 text-white text-xs rounded-lg shadow-md">
-          <span>
-            {lang === 'id' ? 'Menggambar dari' : 'Drawing from'}{' '}
-            <strong className="font-mono text-cyan-300">{draftLinkStart}</strong> —{' '}
-            {lang === 'id'
-              ? 'klik node/pipa tujuan (Ctrl = berantai)'
-              : 'click target node/pipe (Ctrl = chain)'}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              setDraftLinkStart(null);
-              setDraftVertices([]);
-            }}
-            aria-label={lang === 'id' ? 'Batalkan gambar' : 'Cancel drawing'}
-            className="text-slate-300 hover:text-white"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      ) : (
-        bannerMessage && (
-          <div className="absolute top-22 left-1/2 -translate-x-1/2 z-[490] flex items-center gap-2.5 px-3.5 py-1.5 bg-sky-50/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200/85 dark:border-sky-800/70 rounded-lg shadow-md text-xs text-slate-800 dark:text-slate-200 max-w-[calc(100%-24px)]">
-            <span className="truncate">{bannerMessage}</span>
+      ) : null}
+
+      {/* Bottom-Center Floating Contextual Instruction Banner */}
+      {bottomInstructionText && (
+        <div
+          data-testid="map-bottom-instruction-banner"
+          className={`indopanet-hud items-center gap-2 absolute bottom-20 sm:bottom-[72px] left-1/2 -translate-x-1/2 z-[500] rounded-lg px-3 sm:px-3.5 py-1.5 text-[11px] sm:text-[11.5px] text-slate-700 dark:text-slate-200 max-w-[min(540px,calc(100%-1rem))] sm:max-w-[min(540px,calc(100%-140px))] ${
+            connectingCustomerId || draftLinkStart ? 'flex' : 'hidden sm:flex'
+          }`}
+        >
+          <span className="leading-snug">{bottomInstructionText}</span>
+          {connectingCustomerId ? (
             <button
               type="button"
-              onClick={onDismissBanner}
-              aria-label={lang === 'id' ? 'Tutup pesan' : 'Dismiss message'}
+              onClick={() => onCancelCustomerConnect?.()}
+              aria-label={lang === 'id' ? 'Batalkan sambungkan pelanggan' : 'Cancel customer connect'}
               className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 shrink-0"
             >
               <X className="w-3.5 h-3.5" />
             </button>
-          </div>
-        )
+          ) : (
+            draftLinkStart && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftLinkStart(null);
+                  setDraftVertices([]);
+                }}
+                aria-label={lang === 'id' ? 'Batalkan gambar' : 'Cancel drawing'}
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )
+          )}
+        </div>
+      )}
+
+      {/* Mobile Legend Toggle & Popover (<sm) */}
+      {(nodeColorBy !== 'none' || (linkColorBy !== 'none' && linkColorBy !== 'status')) && (
+        <div className="sm:hidden absolute top-[132px] left-2 z-[500] pointer-events-auto">
+          <button
+            type="button"
+            onClick={() => setMobileLegendOpen((v) => !v)}
+            aria-expanded={mobileLegendOpen}
+            aria-label={lang === 'id' ? 'Tampilkan legenda peta' : 'Toggle map legend'}
+            className="indopanet-hud px-2 py-1 rounded-md text-[10.5px] font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1"
+          >
+            <SlidersHorizontal className="w-3 h-3 text-[#0E7490] dark:text-cyan-400" />
+            <span>{lang === 'id' ? 'Legenda' : 'Legend'}</span>
+          </button>
+          {mobileLegendOpen && (
+            <div className="mt-1.5 flex flex-col gap-1.5 w-36 max-h-[45dvh] overflow-y-auto">
+              {nodeColorBy !== 'none' && (
+                <div className="indopanet-hud rounded-lg p-2 text-[11px]">
+                  <div className="font-bold text-slate-900 dark:text-slate-100 truncate mb-1">
+                    {nodeLegendTitle}
+                  </div>
+                  <div className="flex items-stretch gap-2">
+                    <div className="w-2.5 h-20 rounded-[2px] overflow-hidden flex flex-col shrink-0">
+                      {nodeRangeMode === 'continuous' ? (
+                        <div
+                          className="w-full h-full"
+                          style={{ background: `linear-gradient(180deg, ${nodeScale.colors.join(', ')})` }}
+                        />
+                      ) : (
+                        nodeScale.colors.map((hex, idx) => (
+                          <div key={`${hex}-${idx}`} className="flex-1" style={{ backgroundColor: hex }} />
+                        ))
+                      )}
+                    </div>
+                    <div className="relative flex-1 h-20">
+                      {nodeScale.breaks.map((brk, idx) => (
+                        <span
+                          key={idx}
+                          style={{ top: `${((idx + 1) * 100) / Math.max(2, nodeScale.colors.length)}%` }}
+                          className="absolute left-0 -translate-y-1/2 text-[10px] font-medium tabular-nums text-slate-800 dark:text-slate-200 leading-none"
+                        >
+                          {formatLegendBreak(brk, lang)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+              {linkColorBy !== 'none' && linkColorBy !== 'status' && (
+                <div className="indopanet-hud rounded-lg p-2 text-[11px]">
+                  <div className="font-bold text-slate-900 dark:text-slate-100 truncate mb-1">
+                    {linkLegendTitle}
+                  </div>
+                  <div className="flex items-stretch gap-2">
+                    <div className="w-2.5 h-20 rounded-[2px] overflow-hidden flex flex-col shrink-0">
+                      {linkRangeMode === 'continuous' ? (
+                        <div
+                          className="w-full h-full"
+                          style={{ background: `linear-gradient(180deg, ${linkScale.colors.join(', ')})` }}
+                        />
+                      ) : (
+                        linkScale.colors.map((hex, idx) => (
+                          <div key={`${hex}-${idx}`} className="flex-1" style={{ backgroundColor: hex }} />
+                        ))
+                      )}
+                    </div>
+                    <div className="relative flex-1 h-20">
+                      {linkScale.breaks.map((brk, idx) => (
+                        <span
+                          key={idx}
+                          style={{ top: `${((idx + 1) * 100) / Math.max(2, linkScale.colors.length)}%` }}
+                          className="absolute left-0 -translate-y-1/2 text-[10px] font-medium tabular-nums text-slate-800 dark:text-slate-200 leading-none"
+                        >
+                          {formatLegendBreak(brk, lang)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       )}
 
       {/* Top-Left Vertical Stacked Collapsible Legend Cards (Supports 3..7 classes cleanly) */}
@@ -2553,7 +4854,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
           className="hidden sm:flex flex-col gap-2 absolute top-16 left-3 z-[500] w-36 pointer-events-auto"
         >
           {nodeColorBy !== 'none' && (
-            <div className="bg-sky-50/92 dark:bg-slate-900/92 backdrop-blur-md border border-sky-200/85 dark:border-sky-800/70 rounded-md shadow-md p-2.5">
+            <div className="indopanet-hud rounded-lg p-2.5">
               <button
                 type="button"
                 onClick={() => setNodeLegendCollapsed((v) => !v)}
@@ -2599,7 +4900,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
           )}
 
           {linkColorBy !== 'none' && linkColorBy !== 'status' && (
-            <div className="bg-sky-50/92 dark:bg-slate-900/92 backdrop-blur-md border border-sky-200/85 dark:border-sky-800/70 rounded-md shadow-md p-2.5">
+            <div className="indopanet-hud rounded-lg p-2.5">
               <button
                 type="button"
                 onClick={() => setLinkLegendCollapsed((v) => !v)}
@@ -2647,47 +4948,59 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
       )}
 
       {/* Bottom-Left Compact Basemap Thumbnail Switcher */}
-      <div className="absolute bottom-4 left-3 z-[500] flex items-end gap-2">
+      <div className="absolute bottom-3 sm:bottom-4 left-2 sm:left-3 z-[500] flex items-end gap-2">
         <div className="relative">
           <button
             type="button"
+            data-testid="basemap-switcher-btn"
             onClick={() => setBasemapMenuOpen((v) => !v)}
             aria-label={lang === 'id' ? 'Ganti Peta Dasar' : 'Switch Basemap'}
             title={BASEMAP_CONFIG[basemap].label}
-            className="min-w-[68px] h-12 rounded-md border-2 border-white dark:border-slate-700 shadow-md overflow-hidden flex items-end justify-center text-[9px] font-semibold text-white bg-slate-800"
-            style={{ backgroundColor: BASEMAP_CONFIG[basemap].previewBg }}
+            className="min-w-[70px] sm:min-w-[78px] h-11 sm:h-12 rounded-md border-2 border-white dark:border-slate-700 shadow-md overflow-hidden flex items-end justify-center text-[9px] font-semibold text-white bg-slate-800"
+            style={{ background: BASEMAP_CONFIG[basemap].previewStyle }}
           >
-            <span className="w-full text-center bg-black/60 py-0.5 px-1.5 whitespace-nowrap">
+            <span className="w-full text-center bg-black/65 py-0.5 px-1.5 whitespace-nowrap">
               {BASEMAP_CONFIG[basemap].label}
             </span>
           </button>
 
           {basemapMenuOpen && (
-            <div className="absolute bottom-14 left-0 w-44 bg-sky-50/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800/70 rounded-lg shadow-xl py-1 z-[520]">
-              {(Object.keys(BASEMAP_CONFIG) as BasemapStyle[]).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => {
-                    onChangeBasemap(key);
-                    setBasemapMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-1.5 text-xs ${
-                    basemap === key
-                      ? 'bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-cyan-300 font-semibold'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-sky-100/60 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {BASEMAP_CONFIG[key].label}
-                </button>
-              ))}
+            <div
+              data-testid="basemap-switcher-menu"
+              className="indopanet-hud absolute bottom-14 left-0 w-52 max-w-[calc(100vw-1.5rem)] rounded-lg py-1.5 z-[520]"
+            >
+              {(Object.keys(BASEMAP_CONFIG) as BasemapStyle[]).map((key) => {
+                const cfg = BASEMAP_CONFIG[key];
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    data-testid={`basemap-option-${key}`}
+                    onClick={() => {
+                      onChangeBasemap(key);
+                      setBasemapMenuOpen(false);
+                    }}
+                    className={`w-full text-left px-2.5 py-1.5 text-xs flex items-center gap-2.5 transition-colors ${
+                      basemap === key
+                        ? 'bg-[#0E7490]/10 dark:bg-cyan-500/15 text-[#0E7490] dark:text-cyan-300 font-semibold'
+                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80'
+                    }`}
+                  >
+                    <span
+                      className="w-6 h-4 rounded border border-white/70 dark:border-slate-600 shadow-sm shrink-0"
+                      style={{ background: cfg.previewStyle }}
+                    />
+                    <span className="truncate">{cfg.label}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
       </div>
 
       {/* Bottom-Right Map Controls + Real-Time Cursor DEM Elevation Readout */}
-      <div className="absolute bottom-7 right-3 z-[500] flex flex-col items-end gap-2">
+      <div className="absolute bottom-6 sm:bottom-7 right-2 sm:right-3 z-[500] flex flex-col items-end gap-2">
         <button
           type="button"
           onClick={fitToNetwork}
@@ -2701,70 +5014,201 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = ({
                 ? 'Fokus Indonesia'
                 : 'Fit Indonesia'
           }
-          className="p-2 bg-sky-50/92 dark:bg-slate-900/92 backdrop-blur-md text-sky-900 dark:text-cyan-200 border border-sky-200/85 dark:border-sky-800/70 rounded-lg shadow-sm hover:bg-sky-100 dark:hover:bg-slate-800"
+          className="indopanet-hud p-2 text-[#0E7490] dark:text-cyan-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
         >
           <LocateFixed className="w-4 h-4" />
         </button>
 
-        <div className="flex flex-col bg-sky-50/92 dark:bg-slate-900/92 backdrop-blur-md border border-sky-200/85 dark:border-sky-800/70 rounded-lg shadow-sm overflow-hidden">
+        <div className="indopanet-hud flex flex-col rounded-lg overflow-hidden">
           <button
             type="button"
-            onClick={() => mapRef.current?.zoomIn()}
+            onClick={() => mapRef.current?.zoomIn(1, { animate: !isZoomAnimatingRef.current })}
             aria-label={lang === 'id' ? 'Perbesar peta' : 'Zoom in'}
-            className="p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border-b border-slate-200 dark:border-slate-700"
+            className="p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border-b border-slate-200/80 dark:border-slate-700/80 transition-colors"
           >
             <Plus className="w-4 h-4" />
           </button>
+          <div
+            data-testid="map-zoom-level"
+            className="px-1 py-0.5 text-[9px] font-mono text-center text-slate-500 dark:text-slate-400 border-b border-slate-200/80 dark:border-slate-700/80 tabular-nums"
+          >
+            {currentZoom.toFixed(1)}z
+          </div>
           <button
             type="button"
-            onClick={() => mapRef.current?.zoomOut()}
+            onClick={() => mapRef.current?.zoomOut(1, { animate: !isZoomAnimatingRef.current })}
             aria-label={lang === 'id' ? 'Perkecil peta' : 'Zoom out'}
-            className="p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
             <Minus className="w-4 h-4" />
           </button>
         </div>
 
-        <div
-          data-testid="cursor-dem-elevation"
-          className="flex items-center gap-2 px-2.5 py-1 bg-sky-50/92 dark:bg-slate-900/92 backdrop-blur-md border border-sky-200/85 dark:border-sky-800/70 rounded-md shadow-sm text-[11px] font-mono text-slate-700 dark:text-slate-200 tabular-nums"
-        >
-          <Mountain className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400 shrink-0" />
-          <span>
-            {cursorDemInfo.displayVal !== null
-              ? `${cursorDemInfo.displayVal} ${cursorDemInfo.unit}`
-              : 'N/A'}
-          </span>
-          {hoverPos && (() => {
-            const prefZone = network.coordinateBounds?.preferredUtmZone;
-            const displayCrs = network.coordinateBounds?.displayCrs || 'WGS84';
-            const utm = latLngToUtm(
-              hoverPos.lat,
-              hoverPos.lng,
-              prefZone && prefZone !== 'auto' ? prefZone : undefined
-            );
-            const fallbackZone = detectNaturalUtmZone(hoverPos.lat, hoverPos.lng).id;
-            return (
-              <button
-                type="button"
-                onClick={onToggleDisplayCrs}
-                title={
-                  lang === 'en'
-                    ? 'Click to toggle WGS84 ↔ UTM display'
-                    : 'Klik untuk beralih tampilan WGS84 ↔ UTM'
-                }
-                className="text-[10px] text-slate-500 dark:text-slate-400 hover:text-sky-700 dark:hover:text-cyan-300 hidden sm:inline border-l border-sky-200 dark:border-slate-700 pl-2"
-              >
-                {displayCrs === 'UTM'
-                  ? `UTM ${utm.zoneId} · E ${Math.round(utm.easting)} · N ${Math.round(utm.northing)}`
-                  : `${hoverPos.lat.toFixed(4)}, ${hoverPos.lng.toFixed(4)} · ${
-                      prefZone && prefZone !== 'auto' ? prefZone : fallbackZone
-                    }`}
-              </button>
-            );
-          })()}
-        </div>
+        <CursorDemReadout
+          lang={lang}
+          elevationSource={elevationSource}
+          datumOffsetM={datumOffsetM}
+          userDem={userDem}
+          flowUnits={network.options.flowUnits}
+          specificGravity={network.options.specificGravity}
+          displayLengthUnit={displayLengthUnitProp}
+          preferredUtmZone={network.coordinateBounds?.preferredUtmZone}
+          displayCrs={network.coordinateBounds?.displayCrs}
+          cursorListenerRef={cursorListenerRef}
+          initialPos={hoverPosRef.current ?? mapCenterPosRef.current}
+          onToggleDisplayCrs={onToggleDisplayCrs}
+          onToggleDisplayLengthUnit={onToggleDisplayLengthUnit}
+        />
       </div>
+
+      {/* Right-Click Floating Context Menu on Pipe */}
+      {pipeContextMenu && (
+        <div
+          ref={pipeContextMenuRef}
+          role="menu"
+          data-testid="pipe-context-menu"
+          aria-label={lang === 'id' ? `Menu Pipa ${pipeContextMenu.linkId}` : `Pipe ${pipeContextMenu.linkId} Menu`}
+          style={{ left: pipeContextMenu.x, top: pipeContextMenu.y }}
+          className="indopanet-hud absolute z-[650] w-56 rounded-lg py-1 text-xs overflow-hidden"
+        >
+          <div className="px-3 py-1.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+            <span className="font-mono font-bold text-[11px] text-[#0E7490] dark:text-cyan-400">
+              {lang === 'id' ? 'Pipa' : 'Pipe'} {pipeContextMenu.linkId}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPipeContextMenu(null)}
+              aria-label={lang === 'id' ? 'Tutup menu' : 'Close menu'}
+              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="ctx-show-elevation-profile"
+            onClick={() => {
+              const targetId = pipeContextMenu.linkId;
+              setPipeContextMenu(null);
+              onShowElevationProfile?.(targetId);
+            }}
+            className="w-full text-left px-3 py-2 flex items-center gap-2 text-slate-800 dark:text-slate-100 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-800 dark:hover:text-rose-200 font-medium transition-colors"
+          >
+            <Mountain className="w-3.5 h-3.5 text-red-700 dark:text-red-400 shrink-0" />
+            <span>
+              {lang === 'id' ? 'Tampilkan Profil Ketinggian' : 'Show Elevation Profile'}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="ctx-edit-vertices"
+            onClick={() => {
+              const targetId = pipeContextMenu.linkId;
+              setPipeContextMenu(null);
+              setVertexToolMode('move');
+              setSelectedVertexIdx(null);
+              onSelectAssets([{ kind: 'link', id: targetId }]);
+              onUpdateLinkEditMode({ kind: 'vertices', linkId: targetId });
+            }}
+            className="w-full text-left px-3 py-2 flex items-center gap-2 text-slate-800 dark:text-slate-100 hover:bg-sky-50 dark:hover:bg-sky-950/50 hover:text-sky-800 dark:hover:text-cyan-200 font-medium transition-colors"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+              className="text-sky-600 dark:text-cyan-400 shrink-0"
+            >
+              <path d="M2 12L8 4L14 11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              <rect x="6" y="2" width="4" height="4" fill="white" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
+            <span>{lang === 'id' ? 'Simpul Pipa (Vertices)' : 'Edit Vertices'}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="ctx-select-pipe"
+            onClick={() => {
+              const targetId = pipeContextMenu.linkId;
+              setPipeContextMenu(null);
+              onSelectAssets([{ kind: 'link', id: targetId }]);
+            }}
+            className="w-full text-left px-3 py-1.5 flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-slate-800 transition-colors"
+          >
+            <MousePointer2 className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400 shrink-0" />
+            <span>{lang === 'id' ? 'Pilih Pipa di Inspector' : 'Select Pipe in Inspector'}</span>
+          </button>
+        </div>
+      )}
+
+      {/* EPANET-style Right-Click Vertex Editing Context Menu */}
+      {vertexContextMenu && (
+        <div
+          ref={vertexContextMenuRef}
+          role="menu"
+          data-testid="vertex-context-menu"
+          aria-label={
+            lang === 'id'
+              ? `Menu Vertex Pipa ${vertexContextMenu.linkId}`
+              : `Pipe ${vertexContextMenu.linkId} Vertex Menu`
+          }
+          style={{ left: vertexContextMenu.x, top: vertexContextMenu.y }}
+          className="indopanet-hud absolute z-[660] w-44 rounded-lg py-1 text-[13px] text-slate-900 dark:text-slate-100 overflow-hidden"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="vertex-ctx-add"
+            onClick={() => {
+              const { linkId, latLng } = vertexContextMenu;
+              setVertexContextMenu(null);
+              const insertedIdx = onInsertPipeVertex?.(linkId, latLng, { snapToSegment: true });
+              if (insertedIdx !== null && insertedIdx !== undefined) {
+                setSelectedVertexIdx(insertedIdx);
+              }
+              setVertexToolMode('move');
+            }}
+            className="w-full text-left px-4 py-1.5 hover:bg-sky-50 dark:hover:bg-slate-800 transition-colors"
+          >
+            {lang === 'id' ? 'Tambah Simpul' : 'Add Vertex'}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="vertex-ctx-delete"
+            disabled={vertexContextMenu.vertexIndex === null}
+            onClick={() => {
+              const { linkId, vertexIndex } = vertexContextMenu;
+              setVertexContextMenu(null);
+              if (vertexIndex !== null) {
+                onDeletePipeVertex?.(linkId, vertexIndex);
+                setSelectedVertexIdx(null);
+              }
+            }}
+            className="w-full text-left px-4 py-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/50 disabled:text-slate-400 dark:disabled:text-slate-600 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors"
+          >
+            {lang === 'id' ? 'Hapus Simpul' : 'Delete Vertex'}
+          </button>
+          <div className="my-1 border-t border-slate-200 dark:border-slate-700" />
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="vertex-ctx-quit"
+            onClick={() => {
+              setVertexContextMenu(null);
+              setVertexToolMode('move');
+              setSelectedVertexIdx(null);
+              onUpdateLinkEditMode(null);
+            }}
+            className="w-full text-left px-4 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          >
+            {lang === 'id' ? 'Selesai Ubah' : 'Quit Editing'}
+          </button>
+        </div>
+      )}
     </div>
   );
-};
+});

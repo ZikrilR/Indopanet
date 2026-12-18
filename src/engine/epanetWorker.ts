@@ -1,4 +1,4 @@
-import { runEpanetWasmCore } from './epanetRunnerCore';
+import { EpanetSimulationError, runEpanetWasmCore } from './epanetRunnerCore';
 import { HydraulicNetwork } from './types';
 import { Language } from '../i18n/translations';
 
@@ -37,6 +37,7 @@ self.onmessage = async (event: MessageEvent<WorkerStartMessage>) => {
       jobId: msg.jobId,
       name: err instanceof Error ? err.name : 'Error',
       message: err instanceof Error ? err.message : String(err),
+      reportText: err instanceof EpanetSimulationError ? err.reportText : undefined,
     });
   }
 };

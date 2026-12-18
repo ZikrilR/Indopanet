@@ -365,7 +365,7 @@ test('Network Review, Customer Point Allocation, Boundary Trace, Valve Criticali
   const traced = traceNetwork(cleanNet, 'node', 'J1', 'boundary');
   assert.ok(traced.nodeIds.includes('J2'));
 
-  assert.equal(EPANETJS_EXAMPLE_SCRIPTS.length, 16);
+  assert.equal(EPANETJS_EXAMPLE_SCRIPTS.length, 17);
   const sim = await runHydraulicSimulationAsync(cleanNet);
   const scriptRes = runEpanetScript(
     EPANETJS_EXAMPLE_SCRIPTS[1].code,
@@ -377,6 +377,27 @@ test('Network Review, Customer Point Allocation, Boundary Trace, Valve Criticali
   );
   assert.equal(scriptRes.error, undefined);
   assert.ok(scriptRes.tableRows && scriptRes.tableRows.length > 0);
+  assert.ok(Array.isArray(scriptRes.attachedFiles));
+
+  const customApiRes = runEpanetScript(
+    `const t = network.trace({ startId: 'R1', mode: 'connected', excludedLinkIds: ['P1'] });
+     console.log('after-excl', t.nodeIds.length);
+     selection.set(['P1', 'J2']);
+     ui.attachFile('summary.json', { count: t.nodeIds.length });`,
+    cleanNet,
+    sim,
+    0,
+    [],
+    (a, b) => findHydraulicPath(cleanNet, a, b)
+  );
+  assert.equal(customApiRes.error, undefined);
+  assert.ok(customApiRes.logs[0].startsWith('after-excl'));
+  assert.deepEqual(customApiRes.newSelection, [
+    { kind: 'link', id: 'P1' },
+    { kind: 'node', id: 'J2' },
+  ]);
+  assert.equal(customApiRes.attachedFiles[0].filename, 'summary.json');
+  assert.equal(customApiRes.attachedFiles[0].mimeType, 'application/json;charset=utf-8');
 
   // Add radial branch for valve criticality
   cleanNet.nodes['J-BRANCH'] = {
@@ -402,6 +423,25 @@ test('Network Review, Customer Point Allocation, Boundary Trace, Valve Criticali
   const critList = runValveCriticalityAnalysis(cleanNet, 'P-BRANCH');
   assert.deepEqual(critList[0].isolatedNodeIds, ['J-BRANCH']);
   assert.equal(critList[0].unservedDemand, 12);
+
+  // Verify Find critical pipes in network preset + network.trace + selection.set + ui.attachFile
+  const critPreset = EPANETJS_EXAMPLE_SCRIPTS.find((s) => s.id === 'find-critical-pipes');
+  assert.ok(critPreset, 'find-critical-pipes preset must exist');
+  assert.equal(critPreset.title, 'Find critical pipes in network');
+  const critRes = runEpanetScript(
+    critPreset.code,
+    cleanNet,
+    sim,
+    0,
+    [],
+    (a, b) => findHydraulicPath(cleanNet, a, b)
+  );
+  assert.equal(critRes.error, undefined);
+  assert.ok(critRes.tableRows && critRes.tableRows.some((r) => r.Pipe_ID === 'P-BRANCH'));
+  assert.ok(critRes.newSelection && critRes.newSelection.some((s) => s.kind === 'link' && s.id === 'P-BRANCH'));
+  assert.equal(critRes.attachedFiles.length, 1);
+  assert.equal(critRes.attachedFiles[0].filename, 'critical_pipes.csv');
+  assert.ok(critRes.attachedFiles[0].content.includes('P-BRANCH'));
 
   const obs: SensorObservation[] = [
     { id: 'S1', assetKind: 'node', assetId: 'J2', metric: 'pressure', value: 40, timestamp: '00:00' },
@@ -1308,3 +1348,259 @@ test('AI Agent tools execute Indopanet network creation, EPANET 2.2 WASM simulat
   assert.equal(ctxSummary.preferredUtmZone, '48S');
   assert.ok(ctxSummary.simulationSummary.minPressure > 20);
 });
+
+test('EPANET WASM recovers cleanly after Error 200 (no 14% hang) and surfaces exact .rpt error details', async () => {
+  const brokenNet = createSyntheticLoopedEpsFixture();
+  brokenNet.controls = [
+    {
+      id: 'BAD-CTRL',
+      text: 'LINK NONEXISTENT_PIPE CLOSED AT TIME 1',
+      enabled: true,
+    },
+  ];
+
+  let caughtMessage = '';
+  try {
+    await runHydraulicSimulationAsync(brokenNet);
+  } catch (err) {
+    caughtMessage = err instanceof Error ? err.message : String(err);
+  }
+
+  assert.ok(
+    caughtMessage.includes('200') || caughtMessage.includes('204') || caughtMessage.includes('NONEXISTENT_PIPE'),
+    `Expected detailed EPANET input error message, got: ${caughtMessage}`
+  );
+
+  // Immediately run a valid network on the same process — must NOT hang at 14%
+  const validNet = createSyntheticLoopedEpsFixture();
+  const progressEvents: number[] = [];
+  const res = await runHydraulicSimulationAsync(validNet, {
+    onProgress: (pct) => progressEvents.push(pct),
+  });
+
+  assert.equal(res.engineUsed, 'epanet-wasm');
+  assert.equal(res.summary.convergedAllSteps, true);
+  assert.ok(progressEvents.includes(100), 'Expected simulation progress to reach 100%');
+});
+
+test('Real-world INP edge cases (missing patterns, GPV curve ID, tank initLevel=0, HH:MM:SS timesteps, bracketed title) solve cleanly', async () => {
+  const inp = `
+[TITLE]
+[Proyek SPAM Monte] Uji Edge Cases
+
+[JUNCTIONS]
+J1 50 12 MISSING_PAT
+J2 45 8
+
+[RESERVOIRS]
+R1 110 MISSING_HEAD_PAT
+
+[TANKS]
+T1 90 0 0 1.5 10 0
+
+[PIPES]
+P1 R1 J1 600 250 130 0 Open
+P2 J1 T1 400 200 130 0 Open
+
+[VALVES]
+V1 J1 J2 200 GPV GPV_CURVE 0
+
+[CURVES]
+GPV_CURVE 0 0
+GPV_CURVE 10 2
+GPV_CURVE 30 8
+
+[TIMES]
+Duration 02:00:00
+Hydraulic Timestep 00:30:00
+Report Timestep 00:30:00
+
+[OPTIONS]
+Units LPS
+Headloss H-W
+Pattern GHOST_DEFAULT_PAT
+
+[COORDINATES]
+R1 107.60 -6.90
+J1 107.605 -6.90
+J2 107.61 -6.90
+T1 107.605 -6.905
+[END]
+  `;
+
+  const parsed = parseInpFile(inp, 'EdgeCaseModel');
+  const tank = parsed.nodes['T1'];
+  assert.equal(tank.type, 'tank');
+  if (tank.type === 'tank') {
+    assert.equal(tank.initLevel, 0, 'Tank initLevel=0 must not be corrupted to default 2');
+    assert.equal(tank.minLevel, 0);
+    assert.equal(tank.maxLevel, 1.5);
+  }
+  const gpv = parsed.links['V1'];
+  assert.equal(gpv.type, 'valve');
+  if (gpv.type === 'valve') {
+    assert.equal(gpv.valveType, 'GPV');
+    assert.equal(gpv.curveId, 'GPV_CURVE');
+  }
+
+  const exportedForSim = exportToInp(parsed, { forSimulation: true });
+  assert.equal(exportedForSim.includes('MISSING_PAT'), false);
+  assert.equal(exportedForSim.includes('GHOST_DEFAULT_PAT'), false);
+  assert.ok(exportedForSim.includes('GPV_CURVE'));
+
+  const sim = await runHydraulicSimulationAsync(parsed);
+  assert.equal(sim.engineUsed, 'epanet-wasm');
+  assert.equal(sim.summary.convergedAllSteps, true);
+  assert.ok(sim.timesteps.length >= 4, `Expected >=4 timesteps for 2h/30m, got ${sim.timesteps.length}`);
+});
+
+test('EPANET Error 110 / 233 prevention: disconnected islands, isolated nodes, self-loops & dangling controls solve main network cleanly with WARN-DISCONNECTED', async () => {
+  const inp = `
+[TITLE]
+Test Disconnected Island + Isolated Node + Self-Loop
+
+[JUNCTIONS]
+J1 10 2.5
+J2 8 1.5
+J_ISLAND_A 12 1.0
+J_ISLAND_B 11 0.5
+J_ORPHAN 15 0.0
+
+[RESERVOIRS]
+R1 45
+
+[PIPES]
+P1 R1 J1 300 200 130 0 Open
+P2 J1 J2 250 150 130 0 Open
+P_ISLAND J_ISLAND_A J_ISLAND_B 180 100 130 0 Open
+P_SELF J1 J1 50 100 130 0 Open
+
+[CONTROLS]
+LINK P_ISLAND CLOSED IF NODE J_ISLAND_A BELOW 5
+
+[OPTIONS]
+Units LPS
+Headloss H-W
+
+[COORDINATES]
+R1 107.60 -6.90
+J1 107.603 -6.90
+J2 107.606 -6.90
+J_ISLAND_A 107.612 -6.905
+J_ISLAND_B 107.615 -6.905
+J_ORPHAN 107.620 -6.908
+[END]
+  `;
+
+  const net = parseInpFile(inp, 'IslandTest');
+  const sim = await runHydraulicSimulationAsync(net, { lang: 'id' });
+
+  assert.equal(sim.engineUsed, 'epanet-wasm');
+  assert.equal(sim.summary.convergedAllSteps, true);
+  assert.ok(sim.timesteps.length >= 1);
+  // Connected nodes J1, J2 have valid positive hydraulic pressures
+  assert.ok((sim.timesteps[0].nodes['J1']?.pressure ?? 0) > 25);
+  assert.ok((sim.timesteps[0].nodes['J2']?.pressure ?? 0) > 25);
+  // Disconnected island & orphan nodes are reported in structured diagnostics
+  const discDiag = sim.diagnostics?.find((d) => d.code === 'WARN-DISCONNECTED');
+  assert.ok(discDiag, 'Expected WARN-DISCONNECTED diagnostic');
+  assert.ok(discDiag.assetIds.includes('J_ISLAND_A'));
+  assert.ok(discDiag.assetIds.includes('J_ISLAND_B'));
+  assert.ok(discDiag.assetIds.includes('J_ORPHAN'));
+  assert.ok(sim.diagnostics?.some((d) => d.code === 'WARN-SELF-LOOP'));
+});
+
+test('EPANET Error 110 prevention: unsorted/duplicate pump curve X is sanitized and invalid pumps/orphan sources/illegal valves yield clear localized errors', async () => {
+  // 1) Pump with unsorted / duplicate X values solves cleanly instead of Error 230 -> Error 110
+  const dupXInp = `
+[JUNCTIONS]
+J1 10 2.0
+[RESERVOIRS]
+R1 5
+[PUMPS]
+PMP1 R1 J1 HEAD C_PUMP
+[CURVES]
+C_PUMP 20 10
+C_PUMP 0 45
+C_PUMP 10 32
+C_PUMP 10 30
+[OPTIONS]
+Units LPS
+[END]
+  `;
+  const dupNet = parseInpFile(dupXInp, 'DupXCurve');
+  const dupSim = await runHydraulicSimulationAsync(dupNet);
+  assert.equal(dupSim.engineUsed, 'epanet-wasm');
+  assert.ok((dupSim.timesteps[0].nodes['J1']?.pressure ?? 0) > 10);
+
+  // 2) Pump with non-decreasing (VOLUME-like) curve throws clear localized message naming PMP_BAD (never cryptic Error 110)
+  const badPumpInp = `
+[JUNCTIONS]
+J1 10 2.0
+[RESERVOIRS]
+R1 5
+[PUMPS]
+PMP_BAD R1 J1 HEAD C_VOL
+[CURVES]
+C_VOL 0 0
+C_VOL 10 50
+C_VOL 20 100
+[OPTIONS]
+Units LPS
+[END]
+  `;
+  const badPumpNet = parseInpFile(badPumpInp, 'BadPump');
+  let badPumpErr = '';
+  try {
+    await runHydraulicSimulationAsync(badPumpNet, { lang: 'id' });
+  } catch (err) {
+    badPumpErr = err instanceof Error ? err.message : String(err);
+  }
+  assert.ok(badPumpErr.includes('PMP_BAD'), `Expected Pump ID in error, got: ${badPumpErr}`);
+  assert.equal(badPumpErr.includes('Error 110: Error 110'), false);
+
+  // 3) Orphan Reservoir + disconnected pipe island throws clear message naming R_ORPHAN
+  const orphanResInp = `
+[JUNCTIONS]
+J1 10 1
+J2 10 1
+[RESERVOIRS]
+R_ORPHAN 40
+[PIPES]
+P1 J1 J2 100 100 130 0 Open
+[OPTIONS]
+Units LPS
+[END]
+  `;
+  const orphanResNet = parseInpFile(orphanResInp, 'OrphanRes');
+  let orphanResErr = '';
+  try {
+    await runHydraulicSimulationAsync(orphanResNet, { lang: 'id' });
+  } catch (err) {
+    orphanResErr = err instanceof Error ? err.message : String(err);
+  }
+  assert.ok(orphanResErr.includes('R_ORPHAN'), `Expected Reservoir ID in error, got: ${orphanResErr}`);
+
+  // 4) PRV directly attached to Reservoir throws clear localized message naming V_ILL & R1
+  const illegalValveInp = `
+[JUNCTIONS]
+J1 10 2
+[RESERVOIRS]
+R1 50
+[VALVES]
+V_ILL R1 J1 150 PRV 20 0
+[OPTIONS]
+Units LPS
+[END]
+  `;
+  const illegalValveNet = parseInpFile(illegalValveInp, 'IllegalValve');
+  let illegalValveErr = '';
+  try {
+    await runHydraulicSimulationAsync(illegalValveNet, { lang: 'id' });
+  } catch (err) {
+    illegalValveErr = err instanceof Error ? err.message : String(err);
+  }
+  assert.ok(illegalValveErr.includes('V_ILL') && illegalValveErr.includes('R1'), `Expected valve & source IDs, got: ${illegalValveErr}`);
+});
+
+

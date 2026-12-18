@@ -59,6 +59,7 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
   const [dataset, setDataset] = useState<ParsedCustomerDataset | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [isParsing, setIsParsing] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
 
   const [mapping, setMapping] = useState<CustomerImportFieldMapping>({
     idField: '',
@@ -153,14 +154,14 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
       role="dialog"
       aria-modal="true"
       aria-label={t.customerPoints.wizardTitle}
-      className="fixed inset-0 z-[920] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-[920] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden text-xs">
+      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden text-xs">
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-sky-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/60 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Home className="w-4 h-4 text-sky-600 dark:text-cyan-400" />
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-sky-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/60 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Home className="w-4 h-4 text-sky-600 dark:text-cyan-400 shrink-0" />
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
               {t.customerPoints.wizardTitle}
             </h2>
           </div>
@@ -168,14 +169,14 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
             type="button"
             onClick={resetAndClose}
             aria-label={t.common.close}
-            className="text-slate-400 hover:text-slate-700"
+            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Step Indicator */}
-        <div className="px-5 py-2.5 border-b border-slate-100 dark:border-slate-800 grid grid-cols-3 gap-2 bg-slate-50/60 dark:bg-slate-950/30">
+        <div className="px-3 sm:px-5 py-2.5 border-b border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2 bg-slate-50/60 dark:bg-slate-950/30 shrink-0">
           {[
             { num: 1 as const, label: t.customerPoints.stepFile },
             { num: 2 as const, label: t.customerPoints.stepMapping },
@@ -200,7 +201,7 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {step === 1 && (
             <div className="space-y-4">
               <input
@@ -217,20 +218,37 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full py-10 px-6 border-2 border-dashed border-sky-300 dark:border-sky-700 hover:border-sky-500 rounded-xl bg-sky-50/40 dark:bg-sky-950/20 flex flex-col items-center justify-center gap-2 text-center transition-colors"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={(e) => {
+                  e.preventDefault();
+                  setIsDragging(false);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragging(false);
+                  handleFilesSelected(e.dataTransfer.files);
+                }}
+                className={`w-full py-10 px-6 border-2 border-dashed rounded-xl flex flex-col items-center justify-center gap-2 text-center transition-colors ${
+                  isDragging
+                    ? 'border-sky-600 bg-sky-100/70 dark:bg-sky-950/50'
+                    : 'border-sky-300 dark:border-sky-700 hover:border-sky-500 bg-sky-50/40 dark:bg-sky-950/20'
+                }`}
               >
                 <FileUp className="w-8 h-8 text-sky-600 dark:text-cyan-400" />
                 <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   {isParsing
                     ? t.common.loading
                     : isId
-                      ? 'Pilih Berkas Titik Pelanggan'
-                      : 'Choose Customer Point Files'}
+                      ? 'Jatuhkan file di sini atau klik untuk menjelajah'
+                      : 'Drop files here or click to browse'}
                 </div>
                 <div className="text-[11px] text-slate-500 max-w-md">
                   {isId
-                    ? 'Mendukung GeoJSON (.geojson/.json), Shapefile (.zip atau pilih .shp + .dbf bersamaan), AutoCAD DXF (.dxf), dan CSV (.csv/.txt).'
-                    : 'Supports GeoJSON (.geojson/.json), Shapefile (.zip or .shp + .dbf), AutoCAD DXF (.dxf), and CSV (.csv/.txt).'}
+                    ? 'Format yang didukung: GeoJSON, GeoJSONL, Shapefile (.zip / .shp + .dbf), DXF, CSV'
+                    : 'Supported formats: GeoJSON, GeoJSONL, Shapefile (.zip / .shp + .dbf), DXF, CSV'}
                 </div>
               </button>
 
@@ -352,9 +370,15 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
                     }
                     className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
                   >
-                    <option value="l/d">l/d (Liter / Hari — standar epanet-js)</option>
-                    <option value="m3/month">m³/bulan (Rekening Air PDAM)</option>
-                    <option value="l/s">l/s (Liter / Detik)</option>
+                    <option value="l/d">
+                      {isId ? 'l/d (Liter / Hari — standar epanet-js)' : 'l/d (Liters / Day — epanet-js standard)'}
+                    </option>
+                    <option value="m3/month">
+                      {isId ? 'm³/bulan (Rekening Air PDAM)' : 'm³/month (Utility Billing)'}
+                    </option>
+                    <option value="l/s">
+                      {isId ? 'l/s (Liter / Detik)' : 'l/s (Liters / Sec)'}
+                    </option>
                     <option value="flowUnit">
                       {isId ? `Satuan Aktif (${conv.flowLabel})` : `Project Flow Unit (${conv.flowLabel})`}
                     </option>
@@ -404,7 +428,7 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
 
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                    Demand Pattern
+                    {isId ? 'Pola Kebutuhan (Pattern)' : 'Demand Pattern'}
                   </label>
                   <select
                     value={demandConfig.patternId || ''}
@@ -432,7 +456,7 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
                     onChange={(e) =>
                       setDemandConfig((prev) => ({ ...prev, defaultZone: e.target.value }))
                     }
-                    placeholder="cth. DMA Pusat"
+                    placeholder={isId ? 'cth. DMA Pusat' : 'e.g. Central DMA'}
                     className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
                   />
                 </div>
@@ -445,7 +469,7 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
                 </div>
                 <div className="space-y-1 font-mono text-[11px]">
                   {previewBuilt.map((cp) => (
-                    <div key={cp.id} className="flex items-center justify-between">
+                    <div key={cp.id} className="flex flex-wrap items-center justify-between gap-1">
                       <span>
                         {cp.id} · {cp.label}
                       </span>
@@ -457,7 +481,7 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
                   ))}
                   {previewBuilt.length === 0 && (
                     <div className="text-slate-500">
-                      Fallback:{' '}
+                      {isId ? 'Nilai Default:' : 'Fallback:'}{' '}
                       {convertDemandToFlowUnits(
                         demandConfig.fallbackDemand,
                         demandConfig.inputUnit,
@@ -488,7 +512,7 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             onClick={step === 1 ? resetAndClose : () => setStep((s) => (s === 3 ? 2 : 1))}

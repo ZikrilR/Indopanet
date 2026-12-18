@@ -75,7 +75,16 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
   const [newPipeLeakArea, setNewPipeLeakArea] = useState<string>('');
 
   // New Pump Library form
-  const [newPumpName, setNewPumpName] = useState('Pompa Sentrifugal 30 kW');
+  const [newPumpName, setNewPumpName] = useState(
+    isId ? 'Pompa Sentrifugal 30 kW' : 'Centrifugal Pump 30 kW'
+  );
+  React.useEffect(() => {
+    setNewPumpName((prev) => {
+      if (isId && prev === 'Centrifugal Pump 30 kW') return 'Pompa Sentrifugal 30 kW';
+      if (!isId && prev === 'Pompa Sentrifugal 30 kW') return 'Centrifugal Pump 30 kW';
+      return prev;
+    });
+  }, [isId]);
   const [newPumpMode, setNewPumpMode] = useState<PumpModeType>('3-point');
   const [newPumpShutoff, setNewPumpShutoff] = useState(65);
   const [newPumpDesignQ, setNewPumpDesignQ] = useState(50);
@@ -125,11 +134,11 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={t.toolbar.operationalData}
-      className="fixed inset-0 z-[900] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-[900] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
     >
-      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200/80 dark:border-sky-800/70 rounded-xl shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden text-xs">
+      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200/80 dark:border-sky-800/70 rounded-xl shadow-2xl w-full max-w-4xl max-h-[90dvh] flex flex-col overflow-hidden text-xs">
         {/* Top Tab Navigation */}
-        <div className="px-4 pt-3 border-b border-sky-100 dark:border-slate-800 bg-sky-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2">
+        <div className="px-3 sm:px-4 pt-3 border-b border-sky-100 dark:border-slate-800 bg-sky-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-1 overflow-x-auto">
             {(
               [
@@ -239,12 +248,12 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                       className="p-3 rounded-lg border border-sky-200/80 dark:border-slate-800 bg-sky-50/20 dark:bg-slate-950/40 space-y-2.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+                        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
                           <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
                             {pat.id}
                           </span>
                           <select
-                            aria-label={`Category ${pat.id}`}
+                            aria-label={`${t.operational.patternCategory} ${pat.id}`}
                             value={pat.category || 'demand'}
                             onChange={(e) => {
                               const nextCat = e.target.value as PatternCategory;
@@ -347,7 +356,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                       </div>
 
                       {/* Multiplier Input Grid */}
-                      <div className="grid grid-cols-6 sm:grid-cols-12 gap-1">
+                      <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-12 gap-1">
                         {pat.multipliers.map((m, idx) => (
                           <div key={idx} className="space-y-0.5">
                             <div className="text-[9px] text-center text-slate-400 font-mono">
@@ -505,23 +514,40 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                       )}
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-center">
-                        <div className="space-y-1.5">
-                          <div className="grid grid-cols-[28px_1fr_1fr_28px] gap-1.5 text-[10px] font-semibold text-slate-500">
+                        <div className="space-y-1.5 min-w-0">
+                          <div className="grid grid-cols-[24px_minmax(0,1fr)_minmax(0,1fr)_24px] gap-1.5 text-[10px] font-semibold text-slate-500">
                             <span>#</span>
-                            <span>{c.curveType === 'VOLUME' ? 'Level' : 'Flow (X)'}</span>
+                            <span>
+                              {c.curveType === 'VOLUME'
+                                ? isId
+                                  ? 'Tinggi Muka (X)'
+                                  : 'Level (X)'
+                                : isId
+                                  ? 'Debit / Aliran (X)'
+                                  : 'Flow (X)'}
+                            </span>
                             <span>
                               {c.curveType === 'PUMP'
                                 ? 'Head (Y)'
                                 : c.curveType === 'EFFICIENCY'
-                                  ? 'Eff % (Y)'
+                                  ? isId
+                                    ? 'Efisiensi % (Y)'
+                                    : 'Eff % (Y)'
                                   : c.curveType === 'VOLUME'
-                                    ? 'Vol (Y)'
-                                    : 'Headloss (Y)'}
+                                    ? isId
+                                      ? 'Volume (Y)'
+                                      : 'Vol (Y)'
+                                    : isId
+                                      ? 'Kehilangan Head (Y)'
+                                      : 'Headloss (Y)'}
                             </span>
                             <span />
                           </div>
                           {pts.map((pt, idx) => (
-                            <div key={idx} className="grid grid-cols-[28px_1fr_1fr_28px] gap-1.5 items-center font-mono">
+                            <div
+                              key={idx}
+                              className="grid grid-cols-[24px_minmax(0,1fr)_minmax(0,1fr)_24px] gap-1.5 items-center font-mono"
+                            >
                               <span className="text-slate-400">#{idx + 1}</span>
                               <input
                                 type="number"
@@ -534,7 +560,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                                     curves: { ...n.curves, [c.id]: { ...c, points: nextPts } },
                                   }));
                                 }}
-                                className="px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                                className="w-full min-w-0 px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
                               />
                               <input
                                 type="number"
@@ -547,11 +573,12 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                                     curves: { ...n.curves, [c.id]: { ...c, points: nextPts } },
                                   }));
                                 }}
-                                className="px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                                className="w-full min-w-0 px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
                               />
                               <button
                                 type="button"
                                 disabled={pts.length <= 1}
+                                aria-label={isId ? `Hapus titik #${idx + 1}` : `Delete point #${idx + 1}`}
                                 onClick={() => {
                                   const nextPts = pts.filter((_, i) => i !== idx);
                                   onUpdateNetwork((n) => ({
@@ -630,7 +657,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                     <option value="custom-curve">{t.rightPanel.pumpCustomCurve}</option>
                   </select>
                   <div className="flex items-center gap-2">
-                    <span className="text-slate-500 shrink-0">Eff %</span>
+                    <span className="text-slate-500 shrink-0">{isId ? 'Efisiensi %' : 'Eff %'}</span>
                     <input
                       type="number"
                       value={newPumpEff}
@@ -642,7 +669,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
 
                 {newPumpMode === 'constant-power' ? (
                   <div className="flex items-center gap-2">
-                    <span className="text-slate-500">Power (kW):</span>
+                    <span className="text-slate-500">{isId ? 'Daya (kW):' : 'Power (kW):'}</span>
                     <input
                       type="number"
                       value={newPumpPower}
@@ -654,7 +681,9 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {newPumpMode === '3-point' && (
                       <div>
-                        <label className="block text-[10px] text-slate-500">Shutoff Head</label>
+                        <label className="block text-[10px] text-slate-500">
+                          {isId ? 'Head Shutoff' : 'Shutoff Head'}
+                        </label>
                         <input
                           type="number"
                           value={newPumpShutoff}
@@ -664,7 +693,9 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                       </div>
                     )}
                     <div>
-                      <label className="block text-[10px] text-slate-500">Design Q</label>
+                      <label className="block text-[10px] text-slate-500">
+                        {isId ? 'Debit Desain (Qd)' : 'Design Q'}
+                      </label>
                       <input
                         type="number"
                         value={newPumpDesignQ}
@@ -673,7 +704,9 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] text-slate-500">Design H</label>
+                      <label className="block text-[10px] text-slate-500">
+                        {isId ? 'Head Desain (Hd)' : 'Design H'}
+                      </label>
                       <input
                         type="number"
                         value={newPumpDesignH}
@@ -683,7 +716,9 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                     </div>
                     {newPumpMode === '3-point' && (
                       <div>
-                        <label className="block text-[10px] text-slate-500">Max Q</label>
+                        <label className="block text-[10px] text-slate-500">
+                          {isId ? 'Debit Maks (Qmaks)' : 'Max Q'}
+                        </label>
                         <input
                           type="number"
                           value={newPumpMaxQ}
@@ -785,6 +820,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                       )}
                       <button
                         type="button"
+                        aria-label={`${t.common.delete} ${lib.name}`}
                         onClick={() =>
                           onUpdateNetwork((n) => ({
                             ...n,
@@ -946,6 +982,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                     )}
                     <button
                       type="button"
+                      aria-label={`${t.common.delete} ${lib.name}`}
                       onClick={() =>
                         onUpdateNetwork((n) => ({
                           ...n,
@@ -975,12 +1012,12 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
 
               {tab === 'controls' ? (
                 <>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap sm:flex-nowrap gap-2">
                     <input
                       type="text"
                       value={newControlText}
                       onChange={(e) => setNewControlText(e.target.value)}
-                      className="flex-1 px-2.5 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                      className="flex-1 min-w-0 px-2.5 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
                     />
                     <button
                       type="button"
@@ -994,7 +1031,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                           ],
                         }));
                       }}
-                      className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded"
+                      className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded shrink-0"
                     >
                       {t.common.add}
                     </button>
@@ -1034,17 +1071,18 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                               ),
                             }))
                           }
-                          className="flex-1 font-mono text-[11px] bg-transparent border-b border-transparent focus:border-sky-400 outline-none"
+                          className="flex-1 min-w-0 font-mono text-[11px] bg-transparent border-b border-transparent focus:border-sky-400 outline-none"
                         />
                         <button
                           type="button"
+                          aria-label={`${t.common.delete} ${c.id}`}
                           onClick={() =>
                             onUpdateNetwork((n) => ({
                               ...n,
                               controls: n.controls.filter((x) => x.id !== c.id),
                             }))
                           }
-                          className="text-red-600 hover:text-red-800"
+                          className="text-red-600 hover:text-red-800 shrink-0"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1118,6 +1156,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                         />
                         <button
                           type="button"
+                          aria-label={`${t.common.delete} ${r.id}`}
                           onClick={() =>
                             onUpdateNetwork((n) => ({
                               ...n,
@@ -1191,22 +1230,22 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                   <label className="block text-[10px] text-slate-500 mb-0.5">
                     {isId ? 'Satuan / Default' : 'Unit / Default'}
                   </label>
-                  <div className="flex gap-1">
-                    <input
-                      type="text"
-                      value={newAttrUnit}
-                      onChange={(e) => setNewAttrUnit(e.target.value)}
-                      placeholder="unit"
-                      className="w-16 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                    />
-                    <input
-                      type="text"
-                      value={newAttrDefault}
-                      onChange={(e) => setNewAttrDefault(e.target.value)}
-                      placeholder="default"
-                      className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                    />
-                  </div>
+                    <div className="flex gap-1">
+                      <input
+                        type="text"
+                        value={newAttrUnit}
+                        onChange={(e) => setNewAttrUnit(e.target.value)}
+                        placeholder={isId ? 'satuan' : 'unit'}
+                        className="w-16 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                      />
+                      <input
+                        type="text"
+                        value={newAttrDefault}
+                        onChange={(e) => setNewAttrDefault(e.target.value)}
+                        placeholder={isId ? 'bawaan' : 'default'}
+                        className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                      />
+                    </div>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <label className="flex items-center gap-1 text-[11px] cursor-pointer">

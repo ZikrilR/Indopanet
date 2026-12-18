@@ -141,13 +141,13 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'Georeference Network Coordinates' : 'Georeferensi Koordinat Jaringan (.inp)'}
-      className="fixed inset-0 z-[910] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-[910] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden text-xs">
-        <div className="px-5 py-3.5 border-b border-sky-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/70 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Compass className="w-4 h-4 text-sky-600 dark:text-cyan-400" />
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden text-xs">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-sky-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/70 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Compass className="w-4 h-4 text-sky-600 dark:text-cyan-400 shrink-0" />
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
               {isEn ? 'Georeference Model Coordinates (WGS84)' : 'Georeferensi Koordinat Model (.inp → WGS84)'}
             </h2>
           </div>
@@ -155,15 +155,15 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={isEn ? 'Close' : 'Tutup'}
-            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {/* Mode Tabs */}
-          <div className="flex flex-wrap gap-1.5 bg-sky-50 dark:bg-slate-950 p-1 rounded-lg border border-sky-200/70 dark:border-slate-800">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 bg-sky-50 dark:bg-slate-950 p-1 rounded-lg border border-sky-200/70 dark:border-slate-800">
             {[
               { id: 'utm-convert' as const, label: isEn ? 'Regional UTM Zone' : 'Konversi UTM Wilayah' },
               { id: 'anchor-1pt' as const, label: isEn ? '1-Point Anchor' : '1-Titik Jangkar' },
@@ -174,7 +174,7 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
                 key={t.id}
                 type="button"
                 onClick={() => setMode(t.id)}
-                className={`flex-1 px-2.5 py-1.5 rounded-md font-medium transition-colors whitespace-nowrap ${
+                className={`sm:flex-1 px-2.5 py-1.5 rounded-md font-medium transition-colors text-center truncate ${
                   mode === t.id
                     ? 'bg-sky-600 text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800'
@@ -200,7 +200,7 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
                       {isEn ? 'Select Indonesian Regional UTM Zone' : 'Pilih Zona UTM Wilayah NKRI'}
                     </label>
                     <select
-                      aria-label="Pilih Zona UTM Wilayah"
+                      aria-label={isEn ? 'Select Regional UTM Zone' : 'Pilih Zona UTM Wilayah'}
                       value={utmZoneId}
                       onChange={(e) => setUtmZoneId(e.target.value)}
                       className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-sky-200 dark:border-slate-700 rounded"
@@ -267,7 +267,7 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
                       </select>
                     </div>
                   </div>
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] text-slate-500">
                       {isEn ? 'Target Coordinate Input' : 'Format Input Titik Acuan'}
                     </span>
@@ -297,9 +297,11 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
                     </div>
                   </div>
                   {anchorCoordMode === 'wgs84' ? (
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[11px] text-slate-500 mb-1">Target Latitude (LS/LU)</label>
+                        <label className="block text-[11px] text-slate-500 mb-1">
+                          {isEn ? 'Target Latitude' : 'Target Latitude (LS/LU)'}
+                        </label>
                         <input
                           type="number"
                           step="0.0001"
@@ -309,7 +311,9 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-slate-500 mb-1">Target Longitude (BT)</label>
+                        <label className="block text-[11px] text-slate-500 mb-1">
+                          {isEn ? 'Target Longitude' : 'Target Longitude (BT)'}
+                        </label>
                         <input
                           type="number"
                           step="0.0001"
@@ -325,8 +329,11 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
                       return (
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           <div>
-                            <label className="block text-[11px] text-slate-500 mb-1">Zona UTM</label>
+                            <label className="block text-[11px] text-slate-500 mb-1">
+                              {isEn ? 'UTM Zone' : 'Zona UTM'}
+                            </label>
                             <select
+                              aria-label={isEn ? 'Anchor UTM Zone' : 'Zona UTM Titik Acuan'}
                               value={utmZoneId}
                               onChange={(e) => setUtmZoneId(e.target.value)}
                               className="w-full px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
@@ -382,6 +389,7 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <select
+                        aria-label={isEn ? 'Control Point 1 Node' : 'Node Titik Kontrol 1'}
                         value={p1NodeId}
                         onChange={(e) => setP1NodeId(e.target.value)}
                         className="px-2 py-1.5 font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
@@ -393,7 +401,7 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
                       <input
                         type="number"
                         step="0.0001"
-                        aria-label="Titik Kontrol 1 Latitude"
+                        aria-label={isEn ? 'Control Point 1 Latitude' : 'Titik Kontrol 1 Latitude'}
                         value={p1Lat}
                         onChange={(e) => setP1Lat(Number(e.target.value))}
                         className="px-2 py-1.5 font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
@@ -401,7 +409,7 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
                       <input
                         type="number"
                         step="0.0001"
-                        aria-label="Titik Kontrol 1 Longitude"
+                        aria-label={isEn ? 'Control Point 1 Longitude' : 'Titik Kontrol 1 Longitude'}
                         value={p1Lng}
                         onChange={(e) => setP1Lng(Number(e.target.value))}
                         className="px-2 py-1.5 font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
@@ -416,6 +424,7 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <select
+                        aria-label={isEn ? 'Control Point 2 Node' : 'Node Titik Kontrol 2'}
                         value={p2NodeId}
                         onChange={(e) => setP2NodeId(e.target.value)}
                         className="px-2 py-1.5 font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
@@ -427,7 +436,7 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
                       <input
                         type="number"
                         step="0.0001"
-                        aria-label="Titik Kontrol 2 Latitude"
+                        aria-label={isEn ? 'Control Point 2 Latitude' : 'Titik Kontrol 2 Latitude'}
                         value={p2Lat}
                         onChange={(e) => setP2Lat(Number(e.target.value))}
                         className="px-2 py-1.5 font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
@@ -435,7 +444,7 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
                       <input
                         type="number"
                         step="0.0001"
-                        aria-label="Titik Kontrol 2 Longitude"
+                        aria-label={isEn ? 'Control Point 2 Longitude' : 'Titik Kontrol 2 Longitude'}
                         value={p2Lng}
                         onChange={(e) => setP2Lng(Number(e.target.value))}
                         className="px-2 py-1.5 font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
@@ -542,7 +551,7 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
           )}
         </div>
 
-        <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex justify-end gap-2">
+        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex flex-wrap justify-end gap-2 shrink-0">
           <button
             type="button"
             onClick={onClose}

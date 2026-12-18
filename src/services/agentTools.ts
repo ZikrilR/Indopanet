@@ -39,10 +39,18 @@ import { calculatePolylineLengthMeters } from '../engine/units';
 import {
   filterIndonesianCities,
   INDONESIA_CITIES_CATALOG,
+  type IndonesianRegionEntry,
   sampleActiveDemElevationMeters,
   searchIndonesianRegionsOnline,
 } from '../services/elevationService';
+import { buildStreetBendVertices } from './roadNetworkBuilder';
 import { INDONESIAN_UTM_ZONES } from '../engine/utmProjection';
+import {
+  BUILTIN_ALL_DEMANDS_SCENARIO,
+  BUILTIN_BASE_DEMANDS_SCENARIO,
+  computeNetworkDemandBreakdown,
+  getActiveDemandScenarioLabel,
+} from '../engine/demandScenarios';
 import { buildIndopanetProjectPayload, downloadBinaryFile, downloadTextFile } from './localFileService';
 import type { BottomPanelTab } from '../components/BottomWorkspacePanel';
 import type { LeftActivityTab } from '../components/ActivityLeftPanel';
@@ -176,6 +184,18 @@ export function buildWorkspaceContextSummary(deps: AgentWorkspaceSnapshotDeps): 
       curves: Object.keys(network.curves).length,
     },
     options: network.options,
+    demandScenario: {
+      activeLabel: getActiveDemandScenarioLabel(network, deps.lang),
+      mode: network.options.demandScenarioMode ?? 'all',
+      effectiveTotalDemand: Number(
+        computeNetworkDemandBreakdown(network).effectiveTotalDemand.toFixed(3)
+      ),
+      customScenarios: (network.demandScenarios ?? []).map((s) => ({
+        id: s.id,
+        name: s.name,
+        globalMultiplier: s.globalMultiplier,
+      })),
+    },
     selectedAssets: deps.selectedAssets.slice(0, 20),
     nodes: nodes.slice(0, 80).map((n) => ({
       id: n.id,
@@ -234,6 +254,27 @@ export function buildWorkspaceContextSummary(deps: AgentWorkspaceSnapshotDeps): 
   };
 
   return JSON.stringify(payload);
+}
+
+export async function resolveIndonesianCityTarget(query: string): Promise<IndonesianRegionEntry> {
+  const trimmed = query.trim();
+  const qNorm = trimmed.toLowerCase().replace(/^(kota|kabupaten|kab\.?)\s+/i, '').trim();
+  const catalogCityMatch = INDONESIA_CITIES_CATALOG.find(
+    (entry) =>
+      entry.kabupaten.toLowerCase() === qNorm ||
+      entry.kabupaten.toLowerCase().startsWith(`${qNorm} `) ||
+      (qNorm === 'jakarta' && entry.kabupaten.toLowerCase() === 'jakarta pusat') ||
+      (qNorm === 'jogja' && entry.kabupaten.toLowerCase() === 'yogyakarta') ||
+      (qNorm === 'solo' && entry.kabupaten.toLowerCase().includes('surakarta')) ||
+      (qNorm === 'bali' && entry.kabupaten.toLowerCase() === 'denpasar') ||
+      (qNorm === 'lombok' && entry.kabupaten.toLowerCase() === 'mataram')
+  );
+  let matches = catalogCityMatch ? [catalogCityMatch] : filterIndonesianCities(trimmed);
+  if (matches.length === 0 || (trimmed.length >= 3 && !matches[0].name.toLowerCase().includes(qNorm))) {
+    const online = await searchIndonesianRegionsOnline(trimmed);
+    if (online.length > 0) matches = online;
+  }
+  return matches[0] || INDONESIA_CITIES_CATALOG[0];
 }
 
 export async function executeIndopanetToolCall(
@@ -307,12 +348,7 @@ export async function executeIndopanetToolCall(
       case 'fly_to_indonesia_city': {
         const query = String(args.query || '').trim();
         const zoom = Number.isFinite(Number(args.zoom)) ? Math.max(5, Math.min(18, Number(args.zoom))) : 14;
-        let matches = filterIndonesianCities(query);
-        if (matches.length === 0 || (query.length >= 3 && !matches[0].name.toLowerCase().includes(query.toLowerCase()))) {
-          const online = await searchIndonesianRegionsOnline(query);
-          if (online.length > 0) matches = online;
-        }
-        const target = matches[0] || INDONESIA_CITIES_CATALOG[0];
+        const target = await resolveIndonesianCityTarget(query);
         cb.flyTo(target.lat, target.lng, zoom);
         return {
           actionLabel: `Map -> ${target.name}`,
@@ -444,6 +480,7 @@ export async function executeIndopanetToolCall(
         const items = Array.isArray(args.items) ? (args.items as Array<Record<string, unknown>>) : [];
         const createdIds: string[] = [];
         const errors: string[] = [];
+        let totalVertices = 0;
 
         cb.setNetworkState((prev) => {
           const nextLinks = { ...prev.links };
@@ -457,7 +494,22 @@ export async function executeIndopanetToolCall(
               return;
             }
             const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : nextLinkId(nextLinks, 'P');
-            const geoLen = Math.max(10, Math.round(calculatePolylineLengthMeters([n1, n2]) * 10) / 10);
+            const rawVerts = Array.isArray(item.vertices)
+              ? (item.vertices as Array<Record<string, unknown>>)
+                  .map((v) => ({ lat: Number(v?.lat), lng: Number(v?.lng) }))
+                  .filter((v) => Number.isFinite(v.lat) && Number.isFinite(v.lng))
+              : [];
+            const vertices =
+              rawVerts.length > 0
+                ? rawVerts
+                : item.alignToRoad === true
+                  ? buildStreetBendVertices(n1, n2, true)
+                  : [];
+            totalVertices += vertices.length;
+            const geoLen = Math.max(
+              10,
+              Math.round(calculatePolylineLengthMeters([n1, ...vertices, n2]) * 10) / 10
+            );
             const length = Number.isFinite(Number(item.length)) && Number(item.length) > 0 ? Number(item.length) : geoLen;
             const diameter = Number.isFinite(Number(item.diameter)) && Number(item.diameter) > 0 ? Number(item.diameter) : 150;
             const roughness = Number.isFinite(Number(item.roughness)) && Number(item.roughness) > 0 ? Number(item.roughness) : 140;
@@ -468,7 +520,7 @@ export async function executeIndopanetToolCall(
               type: 'pipe',
               fromNode,
               toNode,
-              vertices: [],
+              vertices,
               length,
               diameter,
               roughness,
@@ -485,7 +537,7 @@ export async function executeIndopanetToolCall(
 
         return {
           actionLabel: `+${createdIds.length} Pipe`,
-          result: { ok: createdIds.length > 0, createdIds, errors },
+          result: { ok: createdIds.length > 0, createdIds, totalVertices, errors },
         };
       }
 
@@ -771,6 +823,26 @@ export async function executeIndopanetToolCall(
             nextOpts.hydraulicTimestepHours = Math.max(0.05, Number(args.hydraulicTimestepHours));
           }
           if (Number.isFinite(Number(args.demandMultiplier))) nextOpts.demandMultiplier = Math.max(0, Number(args.demandMultiplier));
+          if (args.demandScenarioMode === 'base') {
+            nextOpts.activeDemandScenarioId = BUILTIN_BASE_DEMANDS_SCENARIO.id;
+            nextOpts.demandScenarioMode = 'base';
+            nextOpts.demandIncludeExtraCategories = false;
+            nextOpts.demandIncludeCustomerPoints = false;
+            nextOpts.demandCategoryMultipliers = undefined;
+          } else if (args.demandScenarioMode === 'all') {
+            nextOpts.activeDemandScenarioId = BUILTIN_ALL_DEMANDS_SCENARIO.id;
+            nextOpts.demandScenarioMode = 'all';
+            nextOpts.demandIncludeExtraCategories = true;
+            nextOpts.demandIncludeCustomerPoints = true;
+          } else if (args.demandScenarioMode === 'custom') {
+            nextOpts.demandScenarioMode = 'custom';
+          }
+          if (typeof args.demandIncludeExtraCategories === 'boolean') {
+            nextOpts.demandIncludeExtraCategories = args.demandIncludeExtraCategories;
+          }
+          if (typeof args.demandIncludeCustomerPoints === 'boolean') {
+            nextOpts.demandIncludeCustomerPoints = args.demandIncludeCustomerPoints;
+          }
           if (args.demandModel === 'DDA' || args.demandModel === 'PDA') nextOpts.demandModel = args.demandModel;
           if (Number.isFinite(Number(args.minimumPressure))) nextOpts.minimumPressure = Number(args.minimumPressure);
           if (Number.isFinite(Number(args.requiredPressure))) nextOpts.requiredPressure = Number(args.requiredPressure);
@@ -941,7 +1013,7 @@ export async function executeIndopanetToolCall(
           const bytes = exportResultsXlsx(net, sim, 0, cb.lang);
           downloadBinaryFile(`${slug}_results.xlsx`, bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         } else {
-          downloadTextFile(`${slug}.indopanet.json`, buildIndopanetProjectPayload(net), 'application/json;charset=utf-8');
+          downloadTextFile(`${slug}.idpnet.json`, buildIndopanetProjectPayload(net), 'application/json;charset=utf-8');
         }
         return { actionLabel: `Export .${format}`, result: { ok: true, format } };
       }

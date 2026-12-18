@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bot,
   ChevronDown,
@@ -13,10 +14,13 @@ import {
   FolderOpen,
   GitBranch,
   Globe,
+  GraduationCap,
+  Heart,
   History,
   Home,
   LineChart,
   MapPin,
+  MessageSquareWarning,
   PanelBottom,
   PanelLeft,
   PanelRight,
@@ -74,7 +78,7 @@ export interface ActionToolbarProps {
   onImportGeoJsonFile: (file: File) => void;
   onOpenModelBuilder: () => void;
   onOpenCustomerImportWizard: () => void;
-  onImportZonesFile: (file: File) => void;
+  onOpenZoneImportWizard: () => void;
   onImportSensorFiles: (files: File[]) => void;
   onOpenGeoreference: () => void;
   onExportInp: () => void;
@@ -88,6 +92,7 @@ export interface ActionToolbarProps {
   onOpenOperational: (tab: OperationalTab) => void;
   onOpenDataTables: () => void;
   onOpenHglProfile: () => void;
+  onOpenDemoModal: () => void;
   onRunSimulation: () => void;
   onStopSimulation: () => void;
   onOpenSimSettings: () => void;
@@ -102,11 +107,13 @@ export interface ActionToolbarProps {
   showAiAgent?: boolean;
   aiAgentOpen?: boolean;
   onToggleAiAgent?: () => void;
+  onOpenDonateModal?: () => void;
+  onOpenFeedbackModal?: () => void;
 }
 
 type FileSubmenu = 'new' | 'import' | 'export' | 'recents' | null;
 
-export const ActionToolbar: React.FC<ActionToolbarProps> = ({
+export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
   lang,
   canUndo,
   canRedo,
@@ -133,7 +140,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
   onImportGeoJsonFile,
   onOpenModelBuilder,
   onOpenCustomerImportWizard,
-  onImportZonesFile,
+  onOpenZoneImportWizard,
   onImportSensorFiles,
   onOpenGeoreference,
   onExportInp,
@@ -147,6 +154,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
   onOpenOperational,
   onOpenDataTables,
   onOpenHglProfile,
+  onOpenDemoModal,
   onRunSimulation,
   onStopSimulation,
   onOpenSimSettings,
@@ -161,38 +169,105 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
   showAiAgent = false,
   aiAgentOpen = false,
   onToggleAiAgent,
+  onOpenDonateModal,
+  onOpenFeedbackModal,
 }) => {
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [fileSubmenu, setFileSubmenu] = useState<FileSubmenu>(null);
+  const [submenuPos, setSubmenuPos] = useState<{ top: number; left: number } | null>(null);
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
   const [opMenuOpen, setOpMenuOpen] = useState(false);
+  const [opMenuShiftPx, setOpMenuShiftPx] = useState(0);
 
   const fileWrapRef = useRef<HTMLDivElement | null>(null);
+  const flyoutPortalRef = useRef<HTMLDivElement | null>(null);
+  const hoverCloseTimerRef = useRef<number | null>(null);
   const opWrapRef = useRef<HTMLDivElement | null>(null);
 
   const inpRef = useRef<HTMLInputElement | null>(null);
   const geoRef = useRef<HTMLInputElement | null>(null);
-  const zoneGeoRef = useRef<HTMLInputElement | null>(null);
   const sensorRef = useRef<HTMLInputElement | null>(null);
+
+  const clearHoverCloseTimer = useCallback(() => {
+    if (hoverCloseTimerRef.current !== null) {
+      window.clearTimeout(hoverCloseTimerRef.current);
+      hoverCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleCloseSubmenu = useCallback(() => {
+    clearHoverCloseTimer();
+    hoverCloseTimerRef.current = window.setTimeout(() => {
+      setFileSubmenu(null);
+      setSubmenuPos(null);
+    }, 150);
+  }, [clearHoverCloseTimer]);
+
+  const openDesktopSubmenu = useCallback(
+    (kind: Exclude<FileSubmenu, null>, anchorEl: HTMLElement | null) => {
+      clearHoverCloseTimer();
+      setFileSubmenu(kind);
+      if (anchorEl && typeof window !== 'undefined' && window.innerWidth >= 768) {
+        const rect = anchorEl.getBoundingClientRect();
+        const estimatedWidth = kind === 'export' || kind === 'recents' ? 236 : 220;
+        const maxLeft = Math.max(8, window.innerWidth - estimatedWidth - 8);
+        const left = Math.min(rect.right, maxLeft);
+        const maxTop = Math.max(8, window.innerHeight - 230);
+        const top = Math.min(rect.top, maxTop);
+        setSubmenuPos({ top, left });
+      }
+    },
+    [clearHoverCloseTimer]
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const syncViewport = () => setIsDesktopViewport(mq.matches);
+    syncViewport();
+    mq.addEventListener?.('change', syncViewport);
+    return () => mq.removeEventListener?.('change', syncViewport);
+  }, []);
 
   useEffect(() => {
     const onDocDown = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (fileWrapRef.current && !fileWrapRef.current.contains(target)) {
+      const insideFile = fileWrapRef.current?.contains(target) ?? false;
+      const insideFlyout = flyoutPortalRef.current?.contains(target) ?? false;
+      if (!insideFile && !insideFlyout) {
+        clearHoverCloseTimer();
         setFileMenuOpen(false);
         setFileSubmenu(null);
+        setSubmenuPos(null);
       }
       if (opWrapRef.current && !opWrapRef.current.contains(target)) {
         setOpMenuOpen(false);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        clearHoverCloseTimer();
+        setFileMenuOpen(false);
+        setFileSubmenu(null);
+        setSubmenuPos(null);
+        setOpMenuOpen(false);
+      }
+    };
     document.addEventListener('mousedown', onDocDown);
-    return () => document.removeEventListener('mousedown', onDocDown);
-  }, []);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      window.removeEventListener('keydown', onKeyDown);
+      clearHoverCloseTimer();
+    };
+  }, [clearHoverCloseTimer]);
 
   const currentTs = timesteps[timestepIndex] ?? timesteps[0];
 
   return (
-    <div className="min-h-10 sm:h-10 shrink-0 bg-sky-50/90 dark:bg-slate-900/95 backdrop-blur-md border-b border-sky-200/80 dark:border-sky-900/60 px-2 sm:px-3 py-1 sm:py-0 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 z-[610] select-none overflow-visible">
+    <div className="min-h-10 xl:h-10 shrink-0 bg-[#F4F7FA] dark:bg-[#0D131F] border-b border-slate-200/90 dark:border-slate-800/90 px-1.5 sm:px-2 lg:px-3 py-1 xl:py-0 flex flex-wrap items-center justify-between gap-1 lg:gap-2 z-[610] select-none overflow-visible">
       {/* Hidden file inputs */}
       <input
         ref={inpRef}
@@ -208,22 +283,11 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
       <input
         ref={geoRef}
         type="file"
-        accept=".geojson,.json,.indopanet.json,.ejsdb"
+        accept=".geojson,.json,.idpnet.json,.indopanet.json,.ejsdb"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) onImportGeoJsonFile(f);
-          e.target.value = '';
-        }}
-      />
-      <input
-        ref={zoneGeoRef}
-        type="file"
-        accept=".geojson,.json"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) onImportZonesFile(f);
           e.target.value = '';
         }}
       />
@@ -241,248 +305,142 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
       />
 
       {/* Left Toolbar Group */}
-      <div className="flex flex-wrap items-center gap-0.5 sm:gap-1 min-w-0">
+      <div className="flex flex-wrap items-center gap-0.5 lg:gap-1 min-w-0">
         {/* File Dropdown (1:1 epanet-js nested submenus + 100% local disk) */}
         <div ref={fileWrapRef} className="relative">
           <button
             type="button"
             onClick={() => {
+              clearHoverCloseTimer();
               setFileMenuOpen((v) => !v);
               setFileSubmenu(null);
+              setSubmenuPos(null);
               setOpMenuOpen(false);
             }}
             aria-label={lang === 'id' ? 'Menu Berkas' : 'File menu'}
-            className={`flex items-center gap-1 px-2 py-1.5 text-xs font-medium rounded transition-colors ${
+            aria-expanded={fileMenuOpen}
+            className={`flex items-center gap-0.5 lg:gap-1 px-1.5 lg:px-2 py-1 lg:py-1.5 text-xs font-medium rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
               fileMenuOpen
-                ? 'bg-sky-100 dark:bg-slate-800 text-sky-900 dark:text-white'
-                : 'text-slate-700 dark:text-slate-200 hover:bg-sky-100/70 dark:hover:bg-slate-800'
+                ? 'bg-white dark:bg-[#162033] text-slate-950 dark:text-white border border-slate-200 dark:border-slate-700'
+                : 'text-slate-700 dark:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
             }`}
           >
-            <FolderOpen className="w-4 h-4 text-sky-700 dark:text-cyan-400" />
+            <FolderOpen className="w-4 h-4 text-[#0E7490] dark:text-cyan-400" />
             <ChevronDown className="w-3 h-3 text-slate-400" />
           </button>
 
-          {fileMenuOpen && (
-            <div className="absolute left-0 top-full mt-1 w-56 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-slate-700 rounded-lg shadow-xl py-1.5 z-[750]">
-              {/* Proyek baru > */}
-              <div className="relative" onMouseEnter={() => setFileSubmenu('new')}>
-                <button
-                  type="button"
-                  onClick={() => setFileSubmenu('new')}
-                  className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between ${
-                    fileSubmenu === 'new'
-                      ? 'bg-sky-50 dark:bg-slate-800 text-sky-900 dark:text-white'
-                      : 'text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <FilePlus className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400" />
-                    <span>{lang === 'id' ? 'Proyek baru' : 'New project'}</span>
-                  </span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                </button>
+          {fileMenuOpen && (() => {
+            const renderSubmenuContent = (kind: Exclude<FileSubmenu, null>) => {
+              const closeAll = () => {
+                clearHoverCloseTimer();
+                setFileMenuOpen(false);
+                setFileSubmenu(null);
+                setSubmenuPos(null);
+              };
 
-                {fileSubmenu === 'new' && (
-                  <div className="sm:absolute sm:left-full sm:top-0 sm:ml-1 sm:w-52 max-sm:mx-2 max-sm:my-1 max-sm:bg-sky-50 max-sm:dark:bg-slate-800/60 bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700 rounded-lg sm:shadow-xl py-1.5 z-[760]">
+              if (kind === 'new') {
+                return (
+                  <>
                     <button
                       type="button"
                       onClick={() => {
                         onNewProject();
-                        setFileMenuOpen(false);
-                        setFileSubmenu(null);
+                        closeAll();
                       }}
                       className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
-                      <FileText className="w-3.5 h-3.5 text-slate-500" />
+                      <FileText className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{lang === 'id' ? 'Proyek kosong' : 'Blank project'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         onOpenModelBuilder();
-                        setFileMenuOpen(false);
-                        setFileSubmenu(null);
+                        closeAll();
                       }}
                       className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
-                      <Globe className="w-3.5 h-3.5 text-slate-500" />
+                      <Globe className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{lang === 'id' ? 'Dari data GIS' : 'From GIS data'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         inpRef.current?.click();
-                        setFileMenuOpen(false);
-                        setFileSubmenu(null);
+                        closeAll();
                       }}
                       className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
-                      <FileCode2 className="w-3.5 h-3.5 text-slate-500" />
+                      <FileCode2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{lang === 'id' ? 'Dari EPANET INP' : 'From EPANET INP'}</span>
                     </button>
-                  </div>
-                )}
-              </div>
+                  </>
+                );
+              }
 
-              {/* Buka dari Disk / Manajer Lokal */}
-              <button
-                type="button"
-                onMouseEnter={() => setFileSubmenu(null)}
-                onClick={() => {
-                  onPickFromDisk();
-                  setFileMenuOpen(false);
-                }}
-                className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
-              >
-                <FolderOpen className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400" />
-                <span>{lang === 'id' ? 'Buka File Lokal...' : 'Open local file...'}</span>
-              </button>
-
-              <button
-                type="button"
-                onMouseEnter={() => setFileSubmenu(null)}
-                onClick={() => {
-                  onOpenLocalProjects();
-                  setFileMenuOpen(false);
-                }}
-                className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
-              >
-                <History className="w-3.5 h-3.5 text-slate-500" />
-                <span>{lang === 'id' ? 'Draf & Templat Lokal' : 'Local drafts & templates'}</span>
-              </button>
-
-              <div className="my-1 border-t border-sky-100 dark:border-slate-800" />
-
-              {/* Simpan & Simpan sebagai... */}
-              <button
-                type="button"
-                onMouseEnter={() => setFileSubmenu(null)}
-                onClick={() => {
-                  onSaveProject();
-                  setFileMenuOpen(false);
-                }}
-                className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
-              >
-                <Save className="w-3.5 h-3.5 text-slate-500" />
-                <span>{lang === 'id' ? 'Simpan' : 'Save'}</span>
-              </button>
-              <button
-                type="button"
-                onMouseEnter={() => setFileSubmenu(null)}
-                onClick={() => {
-                  onSaveAsProject();
-                  setFileMenuOpen(false);
-                }}
-                className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
-              >
-                <SaveAll className="w-3.5 h-3.5 text-slate-500" />
-                <span>{lang === 'id' ? 'Simpan sebagai...' : 'Save as...'}</span>
-              </button>
-
-              <div className="my-1 border-t border-sky-100 dark:border-slate-800" />
-
-              {/* Impor > */}
-              <div className="relative" onMouseEnter={() => setFileSubmenu('import')}>
-                <button
-                  type="button"
-                  onClick={() => setFileSubmenu('import')}
-                  className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between ${
-                    fileSubmenu === 'import'
-                      ? 'bg-sky-50 dark:bg-slate-800 text-sky-900 dark:text-white'
-                      : 'text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Download className="w-3.5 h-3.5 text-slate-500" />
-                    <span>{lang === 'id' ? 'Impor' : 'Import'}</span>
-                  </span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                </button>
-
-                {fileSubmenu === 'import' && (
-                  <div className="sm:absolute sm:left-full sm:top-0 sm:ml-1 sm:w-52 max-sm:mx-2 max-sm:my-1 max-sm:bg-sky-50 max-sm:dark:bg-slate-800/60 bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700 rounded-lg sm:shadow-xl py-1.5 z-[760]">
+              if (kind === 'import') {
+                return (
+                  <>
                     <button
                       type="button"
                       onClick={() => {
                         onOpenCustomerImportWizard();
-                        setFileMenuOpen(false);
-                        setFileSubmenu(null);
+                        closeAll();
                       }}
                       className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
-                      <Home className="w-3.5 h-3.5 text-slate-500" />
+                      <Home className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{lang === 'id' ? 'Titik pelanggan' : 'Customer points'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => {
-                        zoneGeoRef.current?.click();
-                        setFileMenuOpen(false);
-                        setFileSubmenu(null);
+                        onOpenZoneImportWizard();
+                        closeAll();
                       }}
                       className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
-                      <MapPin className="w-3.5 h-3.5 text-slate-500" />
+                      <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{lang === 'id' ? 'Zona' : 'Zones'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         sensorRef.current?.click();
-                        setFileMenuOpen(false);
-                        setFileSubmenu(null);
+                        closeAll();
                       }}
                       className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
-                      <Radio className="w-3.5 h-3.5 text-slate-500" />
+                      <Radio className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{lang === 'id' ? 'Data sensor (.csv/.json/.zip)' : 'Sensor data (.csv/.json/.zip)'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         onOpenGeoreference();
-                        setFileMenuOpen(false);
-                        setFileSubmenu(null);
+                        closeAll();
                       }}
                       className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
-                      <Compass className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400" />
+                      <Compass className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400 shrink-0" />
                       <span>{lang === 'id' ? 'Georeferensi (.inp → WGS84)' : 'Georeference (.inp → WGS84)'}</span>
                     </button>
-                  </div>
-                )}
-              </div>
+                  </>
+                );
+              }
 
-              {/* Ekspor > */}
-              <div className="relative" onMouseEnter={() => setFileSubmenu('export')}>
-                <button
-                  type="button"
-                  onClick={() => setFileSubmenu('export')}
-                  className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between ${
-                    fileSubmenu === 'export'
-                      ? 'bg-sky-50 dark:bg-slate-800 text-sky-900 dark:text-white'
-                      : 'text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Upload className="w-3.5 h-3.5 text-slate-500" />
-                    <span>{lang === 'id' ? 'Ekspor' : 'Export'}</span>
-                  </span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                </button>
-
-                {fileSubmenu === 'export' && (
-                  <div className="sm:absolute sm:left-full sm:top-0 sm:ml-1 sm:w-56 max-sm:mx-2 max-sm:my-1 max-sm:bg-sky-50 max-sm:dark:bg-slate-800/60 bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700 rounded-lg sm:shadow-xl py-1.5 z-[760]">
+              if (kind === 'export') {
+                return (
+                  <>
                     <button
                       type="button"
                       onClick={() => {
                         onExportInp();
-                        setFileMenuOpen(false);
-                        setFileSubmenu(null);
+                        closeAll();
                       }}
                       className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
-                      <FileCode2 className="w-3.5 h-3.5 text-slate-500" />
+                      <FileCode2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>EPANET INP</span>
                     </button>
                     <button
@@ -490,24 +448,22 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
                       disabled={!hasActiveScenario}
                       onClick={() => {
                         onExportScenarioAsProject();
-                        setFileMenuOpen(false);
-                        setFileSubmenu(null);
+                        closeAll();
                       }}
                       className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-2.5"
                     >
-                      <GitBranch className="w-3.5 h-3.5 text-slate-500" />
+                      <GitBranch className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{lang === 'id' ? 'Skenario sebagai proyek' : 'Scenario as project'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         onExportGeoJson();
-                        setFileMenuOpen(false);
-                        setFileSubmenu(null);
+                        closeAll();
                       }}
                       className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
-                      <FileText className="w-3.5 h-3.5 text-slate-500" />
+                      <FileText className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{lang === 'id' ? 'Data aset GeoJSON...' : 'Asset data GeoJSON...'}</span>
                     </button>
                     <button
@@ -515,12 +471,11 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
                       disabled={!hasSimulation}
                       onClick={() => {
                         onExportCsv();
-                        setFileMenuOpen(false);
-                        setFileSubmenu(null);
+                        closeAll();
                       }}
                       className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-2.5"
                     >
-                      <FileSpreadsheet className="w-3.5 h-3.5 text-slate-500" />
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{lang === 'id' ? 'Hasil simulasi CSV' : 'Simulation results CSV'}</span>
                     </button>
                     <button
@@ -528,65 +483,333 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
                       disabled={!hasSimulation}
                       onClick={() => {
                         onExportXlsx();
-                        setFileMenuOpen(false);
-                        setFileSubmenu(null);
+                        closeAll();
                       }}
                       className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-2.5"
                     >
-                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <span>{lang === 'id' ? 'Workbook Excel (.xlsx)' : 'Excel Workbook (.xlsx)'}</span>
                     </button>
-                  </div>
-                )}
-              </div>
+                  </>
+                );
+              }
 
-              <div className="my-1 border-t border-sky-100 dark:border-slate-800" />
+              return recentProjects.length === 0 ? (
+                <div className="px-3 py-2 text-[11px] text-slate-400">
+                  {lang === 'id' ? 'Belum ada riwayat tersimpan' : 'No recent files'}
+                </div>
+              ) : (
+                recentProjects.slice(0, 6).map((rec) => (
+                  <button
+                    key={rec.id}
+                    type="button"
+                    onClick={() => {
+                      onLoadRecentProject(rec);
+                      closeAll();
+                    }}
+                    className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 truncate"
+                  >
+                    {rec.name}.idpnet.json
+                  </button>
+                ))
+              );
+            };
 
-              {/* Terbaru > */}
-              <div className="relative" onMouseEnter={() => setFileSubmenu('recents')}>
+            return (
+              <div
+                data-testid="file-dropdown-menu"
+                onMouseLeave={() => {
+                  if (isDesktopViewport) scheduleCloseSubmenu();
+                }}
+                className="absolute left-0 top-full mt-1.5 w-[min(14.5rem,calc(100vw-1rem))] max-md:max-h-[calc(100dvh-6rem)] max-md:overflow-y-auto md:overflow-visible bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-[0_14px_32px_-10px_rgba(15,23,42,0.22)] dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.78)] py-1.5 z-[900]"
+              >
+                {/* Proyek baru > */}
+                <div
+                  className="relative"
+                  onMouseEnter={(e) => {
+                    if (isDesktopViewport) openDesktopSubmenu('new', e.currentTarget);
+                  }}
+                >
+                  <button
+                    type="button"
+                    data-testid="file-trigger-new"
+                    aria-expanded={fileSubmenu === 'new'}
+                    onClick={(e) => {
+                      if (isDesktopViewport) {
+                        openDesktopSubmenu('new', e.currentTarget.parentElement);
+                      } else {
+                        setFileSubmenu((cur) => (cur === 'new' ? null : 'new'));
+                      }
+                    }}
+                    className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between ${
+                      fileSubmenu === 'new'
+                        ? 'bg-sky-50 dark:bg-slate-800 text-sky-900 dark:text-white'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <FilePlus className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400" />
+                      <span>{lang === 'id' ? 'Proyek baru' : 'New project'}</span>
+                    </span>
+                    <ChevronRight
+                      className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                        !isDesktopViewport && fileSubmenu === 'new' ? 'rotate-90' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {!isDesktopViewport && fileSubmenu === 'new' && (
+                    <div className="mx-2 my-1 bg-sky-50/90 dark:bg-slate-800/70 border border-sky-200 dark:border-slate-700 rounded-lg py-1">
+                      {renderSubmenuContent('new')}
+                    </div>
+                  )}
+                </div>
+
+                {/* Buka dari Disk / Manajer Lokal */}
                 <button
                   type="button"
-                  onClick={() => setFileSubmenu('recents')}
-                  className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between ${
-                    fileSubmenu === 'recents'
-                      ? 'bg-sky-50 dark:bg-slate-800 text-sky-900 dark:text-white'
-                      : 'text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800'
-                  }`}
+                  onMouseEnter={() => {
+                    if (isDesktopViewport) {
+                      clearHoverCloseTimer();
+                      setFileSubmenu(null);
+                      setSubmenuPos(null);
+                    }
+                  }}
+                  onClick={() => {
+                    onPickFromDisk();
+                    setFileMenuOpen(false);
+                    setFileSubmenu(null);
+                  }}
+                  className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
                 >
-                  <span className="flex items-center gap-2.5">
-                    <History className="w-3.5 h-3.5 text-slate-500" />
-                    <span>{lang === 'id' ? 'Terbaru (Lokal)' : 'Recents (Local)'}</span>
-                  </span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                  <FolderOpen className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400" />
+                  <span>{lang === 'id' ? 'Buka File Lokal...' : 'Open local file...'}</span>
                 </button>
 
-                {fileSubmenu === 'recents' && (
-                  <div className="sm:absolute sm:left-full sm:top-0 sm:ml-1 sm:w-60 max-sm:mx-2 max-sm:my-1 max-sm:bg-sky-50 max-sm:dark:bg-slate-800/60 bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700 rounded-lg sm:shadow-xl py-1.5 z-[760]">
-                    {recentProjects.length === 0 ? (
-                      <div className="px-3 py-2 text-[11px] text-slate-400">
-                        {lang === 'id' ? 'Belum ada riwayat tersimpan' : 'No recent files'}
+                <button
+                  type="button"
+                  onMouseEnter={() => {
+                    if (isDesktopViewport) {
+                      clearHoverCloseTimer();
+                      setFileSubmenu(null);
+                      setSubmenuPos(null);
+                    }
+                  }}
+                  onClick={() => {
+                    onOpenLocalProjects();
+                    setFileMenuOpen(false);
+                    setFileSubmenu(null);
+                  }}
+                  className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                >
+                  <History className="w-3.5 h-3.5 text-slate-500" />
+                  <span>{lang === 'id' ? 'Draf & Templat Lokal' : 'Local drafts & templates'}</span>
+                </button>
+
+                <div className="my-1 border-t border-sky-100 dark:border-slate-800" />
+
+                {/* Simpan & Simpan sebagai... */}
+                <button
+                  type="button"
+                  onMouseEnter={() => {
+                    if (isDesktopViewport) {
+                      clearHoverCloseTimer();
+                      setFileSubmenu(null);
+                      setSubmenuPos(null);
+                    }
+                  }}
+                  onClick={() => {
+                    onSaveProject();
+                    setFileMenuOpen(false);
+                    setFileSubmenu(null);
+                  }}
+                  className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                >
+                  <Save className="w-3.5 h-3.5 text-slate-500" />
+                  <span>{lang === 'id' ? 'Simpan' : 'Save'}</span>
+                </button>
+                <button
+                  type="button"
+                  onMouseEnter={() => {
+                    if (isDesktopViewport) {
+                      clearHoverCloseTimer();
+                      setFileSubmenu(null);
+                      setSubmenuPos(null);
+                    }
+                  }}
+                  onClick={() => {
+                    onSaveAsProject();
+                    setFileMenuOpen(false);
+                    setFileSubmenu(null);
+                  }}
+                  className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                >
+                  <SaveAll className="w-3.5 h-3.5 text-slate-500" />
+                  <span>{lang === 'id' ? 'Simpan sebagai...' : 'Save as...'}</span>
+                </button>
+
+                <div className="my-1 border-t border-sky-100 dark:border-slate-800" />
+
+                {/* Impor > */}
+                <div
+                  className="relative"
+                  onMouseEnter={(e) => {
+                    if (isDesktopViewport) openDesktopSubmenu('import', e.currentTarget);
+                  }}
+                >
+                  <button
+                    type="button"
+                    data-testid="file-trigger-import"
+                    aria-expanded={fileSubmenu === 'import'}
+                    onClick={(e) => {
+                      if (isDesktopViewport) {
+                        openDesktopSubmenu('import', e.currentTarget.parentElement);
+                      } else {
+                        setFileSubmenu((cur) => (cur === 'import' ? null : 'import'));
+                      }
+                    }}
+                    className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between ${
+                      fileSubmenu === 'import'
+                        ? 'bg-sky-50 dark:bg-slate-800 text-sky-900 dark:text-white'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Download className="w-3.5 h-3.5 text-slate-500" />
+                      <span>{lang === 'id' ? 'Impor' : 'Import'}</span>
+                    </span>
+                    <ChevronRight
+                      className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                        !isDesktopViewport && fileSubmenu === 'import' ? 'rotate-90' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {!isDesktopViewport && fileSubmenu === 'import' && (
+                    <div className="mx-2 my-1 bg-sky-50/90 dark:bg-slate-800/70 border border-sky-200 dark:border-slate-700 rounded-lg py-1">
+                      {renderSubmenuContent('import')}
+                    </div>
+                  )}
+                </div>
+
+                {/* Ekspor > */}
+                <div
+                  className="relative"
+                  onMouseEnter={(e) => {
+                    if (isDesktopViewport) openDesktopSubmenu('export', e.currentTarget);
+                  }}
+                >
+                  <button
+                    type="button"
+                    data-testid="file-trigger-export"
+                    aria-expanded={fileSubmenu === 'export'}
+                    onClick={(e) => {
+                      if (isDesktopViewport) {
+                        openDesktopSubmenu('export', e.currentTarget.parentElement);
+                      } else {
+                        setFileSubmenu((cur) => (cur === 'export' ? null : 'export'));
+                      }
+                    }}
+                    className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between ${
+                      fileSubmenu === 'export'
+                        ? 'bg-sky-50 dark:bg-slate-800 text-sky-900 dark:text-white'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Upload className="w-3.5 h-3.5 text-slate-500" />
+                      <span>{lang === 'id' ? 'Ekspor' : 'Export'}</span>
+                    </span>
+                    <ChevronRight
+                      className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                        !isDesktopViewport && fileSubmenu === 'export' ? 'rotate-90' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {!isDesktopViewport && fileSubmenu === 'export' && (
+                    <div className="mx-2 my-1 bg-sky-50/90 dark:bg-slate-800/70 border border-sky-200 dark:border-slate-700 rounded-lg py-1">
+                      {renderSubmenuContent('export')}
+                    </div>
+                  )}
+                </div>
+
+                <div className="my-1 border-t border-sky-100 dark:border-slate-800" />
+
+                {/* Terbaru > */}
+                <div
+                  className="relative"
+                  onMouseEnter={(e) => {
+                    if (isDesktopViewport) openDesktopSubmenu('recents', e.currentTarget);
+                  }}
+                >
+                  <button
+                    type="button"
+                    data-testid="file-trigger-recents"
+                    aria-expanded={fileSubmenu === 'recents'}
+                    onClick={(e) => {
+                      if (isDesktopViewport) {
+                        openDesktopSubmenu('recents', e.currentTarget.parentElement);
+                      } else {
+                        setFileSubmenu((cur) => (cur === 'recents' ? null : 'recents'));
+                      }
+                    }}
+                    className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between ${
+                      fileSubmenu === 'recents'
+                        ? 'bg-sky-50 dark:bg-slate-800 text-sky-900 dark:text-white'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <History className="w-3.5 h-3.5 text-slate-500" />
+                      <span>{lang === 'id' ? 'Terbaru (Lokal)' : 'Recents (Local)'}</span>
+                    </span>
+                    <ChevronRight
+                      className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                        !isDesktopViewport && fileSubmenu === 'recents' ? 'rotate-90' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {!isDesktopViewport && fileSubmenu === 'recents' && (
+                    <div className="mx-2 my-1 bg-sky-50/90 dark:bg-slate-800/70 border border-sky-200 dark:border-slate-700 rounded-lg py-1">
+                      {renderSubmenuContent('recents')}
+                    </div>
+                  )}
+                </div>
+
+                {/* Desktop (>= 768px) Right-Side Flyout via Portal with Invisible Hover Bridge */}
+                {isDesktopViewport &&
+                  fileSubmenu &&
+                  submenuPos &&
+                  typeof document !== 'undefined' &&
+                  createPortal(
+                    <div
+                      ref={flyoutPortalRef}
+                      data-testid="file-submenu-flyout"
+                      onMouseEnter={clearHoverCloseTimer}
+                      onMouseLeave={scheduleCloseSubmenu}
+                      style={{
+                        position: 'fixed',
+                        top: `${submenuPos.top}px`,
+                        left: `${submenuPos.left}px`,
+                        zIndex: 9999,
+                      }}
+                      className="pl-1.5 -ml-0.5"
+                    >
+                      <div
+                        className={`${
+                          fileSubmenu === 'export' || fileSubmenu === 'recents' ? 'w-56' : 'w-52'
+                        } bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-[0_14px_32px_-10px_rgba(15,23,42,0.24)] dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.82)] py-1.5`}
+                      >
+                        {renderSubmenuContent(fileSubmenu)}
                       </div>
-                    ) : (
-                      recentProjects.slice(0, 6).map((rec) => (
-                        <button
-                          key={rec.id}
-                          type="button"
-                          onClick={() => {
-                            onLoadRecentProject(rec);
-                            setFileMenuOpen(false);
-                            setFileSubmenu(null);
-                          }}
-                          className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 truncate"
-                        >
-                          {rec.name}.indopanet.json
-                        </button>
-                      ))
-                    )}
-                  </div>
-                )}
+                    </div>,
+                    document.body
+                  )}
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
 
         {/* Save Button */}
@@ -595,7 +818,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
           onClick={onSaveProject}
           title={lang === 'id' ? 'Simpan Proyek ke Lokal' : 'Save Project Locally'}
           aria-label={lang === 'id' ? 'Simpan' : 'Save'}
-          className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
         >
           <Save className="w-4 h-4" />
         </button>
@@ -606,21 +829,21 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
           onClick={onAllocateCustomers}
           title={lang === 'id' ? 'Alokasikan Titik Pelanggan ke Jaringan' : 'Allocate customer points'}
           aria-label={lang === 'id' ? 'Alokasikan titik pelanggan' : 'Allocate customer points'}
-          className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
         >
           <Crosshair className="w-4 h-4" />
         </button>
 
-        <div className="h-4 w-px bg-sky-200/80 dark:bg-slate-700 mx-0.5 hidden sm:block" />
+        <div className="h-4 w-px bg-sky-200/80 dark:bg-slate-700 mx-0.5 hidden lg:block" />
 
         {/* Undo / Redo */}
         <button
           type="button"
           onClick={onUndo}
           disabled={!canUndo}
-          title="Undo (Ctrl+Z)"
-          aria-label="Undo"
-          className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded disabled:opacity-35"
+          title={lang === 'id' ? 'Urungkan (Ctrl+Z)' : 'Undo (Ctrl+Z)'}
+          aria-label={lang === 'id' ? 'Urungkan' : 'Undo'}
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded disabled:opacity-35"
         >
           <Undo2 className="w-4 h-4" />
         </button>
@@ -628,33 +851,43 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
           type="button"
           onClick={onRedo}
           disabled={!canRedo}
-          title="Redo (Ctrl+Y)"
-          aria-label="Redo"
-          className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded disabled:opacity-35"
+          title={lang === 'id' ? 'Ulangi (Ctrl+Y)' : 'Redo (Ctrl+Y)'}
+          aria-label={lang === 'id' ? 'Ulangi' : 'Redo'}
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded disabled:opacity-35"
         >
           <Redo2 className="w-4 h-4" />
         </button>
 
-        <div className="h-4 w-px bg-sky-200/80 dark:bg-slate-700 mx-0.5 hidden sm:block" />
+        <div className="h-4 w-px bg-sky-200/80 dark:bg-slate-700 mx-0.5 hidden lg:block" />
 
         {/* Operational Data Dropdown */}
         <div ref={opWrapRef} className="relative">
           <button
             type="button"
             onClick={() => {
-              setOpMenuOpen((v) => !v);
+              const nextOpen = !opMenuOpen;
+              if (nextOpen && opWrapRef.current && typeof window !== 'undefined') {
+                const rect = opWrapRef.current.getBoundingClientRect();
+                const menuW = Math.min(224, window.innerWidth - 16);
+                const overflowRight = rect.left + menuW - (window.innerWidth - 8);
+                setOpMenuShiftPx(overflowRight > 0 ? -overflowRight : 0);
+              }
+              setOpMenuOpen(nextOpen);
               setFileMenuOpen(false);
             }}
             title={lang === 'id' ? 'Data Operasional & Pustaka' : 'Operational Data'}
             aria-label={lang === 'id' ? 'Data Operasional' : 'Operational Data'}
-            className="flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
+            className="flex items-center gap-0.5 lg:gap-1 px-1.5 lg:px-2 py-1 lg:py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
           >
             <Sliders className="w-4 h-4 text-sky-700 dark:text-cyan-400" />
             <ChevronDown className="w-3 h-3 text-slate-400" />
           </button>
 
           {opMenuOpen && (
-            <div className="absolute left-0 top-full mt-1 w-56 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-slate-700 rounded-lg shadow-xl py-1 z-[750]">
+            <div
+              style={opMenuShiftPx !== 0 ? { transform: `translateX(${opMenuShiftPx}px)` } : undefined}
+              className="absolute left-0 top-full mt-1 w-[min(14rem,calc(100vw-1rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-slate-700 rounded-lg shadow-xl py-1 z-[750]"
+            >
               {(
                 [
                   { id: 'patterns', label: lang === 'id' ? 'Pola Waktu (Patterns)' : 'Patterns' },
@@ -700,7 +933,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
           onClick={onOpenDataTables}
           title={lang === 'id' ? 'Tabel Data Aset' : 'Data tables'}
           aria-label={lang === 'id' ? 'Tabel Data' : 'Data tables'}
-          className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
         >
           <Table2 className="w-4 h-4" />
         </button>
@@ -710,20 +943,36 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
           onClick={onOpenHglProfile}
           title={lang === 'id' ? 'Profil Garis Energi (HGL)' : 'HGL profile'}
           aria-label={lang === 'id' ? 'Profil HGL' : 'HGL profile'}
-          className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
         >
           <LineChart className="w-4 h-4" />
         </button>
 
-        <div className="h-4 w-px bg-sky-200/80 dark:bg-slate-700 mx-0.5 hidden sm:block" />
+        <div className="h-4 w-px bg-slate-200 dark:bg-slate-800 mx-0.5 lg:mx-1 hidden lg:block" />
+
+        {/* Demo Menu Button (Immediately Before Simulasikan) */}
+        <button
+          type="button"
+          onClick={onOpenDemoModal}
+          title={
+            lang === 'id'
+              ? 'Buka 15 Contoh Simulasi Belajar (Gravitasi, Pompa, Katup, Kualitas Air)'
+              : 'Open 15 Learning Simulation Demos (Gravity, Pump, Valve, Water Quality)'
+          }
+          aria-label={lang === 'id' ? 'Demo' : 'Demo'}
+          className="flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border border-slate-200/95 dark:border-slate-700/80 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
+        >
+          <GraduationCap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <span>Demo</span>
+        </button>
 
         {/* Primary Simulasikan & Stop Simulation Controls */}
         {isSimulating ? (
-          <div className="flex items-center gap-2 px-2 py-1 bg-sky-100/90 dark:bg-sky-950/70 border border-sky-300 dark:border-sky-700 rounded-md">
-            <div className="flex items-center gap-2 text-[11px] font-mono text-sky-900 dark:text-cyan-200 tabular-nums whitespace-nowrap">
-              <div className="w-14 sm:w-16 h-1.5 bg-sky-200/80 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div className="flex items-center gap-2 px-2 py-1 bg-white dark:bg-[#131C2E] border border-[#0E7490]/40 dark:border-cyan-500/40 rounded-md">
+            <div className="flex items-center gap-2 text-[11px] font-mono text-slate-800 dark:text-cyan-200 tabular-nums whitespace-nowrap">
+              <div className="w-14 sm:w-16 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-sky-500 to-cyan-400 transition-all duration-150"
+                  className="h-full bg-gradient-to-r from-[#0E7490] to-cyan-400 transition-[width] duration-150"
                   style={{ width: `${Math.max(5, Math.min(100, simProgressPct))}%` }}
                 />
               </div>
@@ -736,7 +985,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
               type="button"
               onClick={onStopSimulation}
               aria-label={lang === 'id' ? 'Hentikan Simulasi' : 'Stop Simulation'}
-              className="flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded transition-colors whitespace-nowrap"
+              className="flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-md transition-colors duration-150 whitespace-nowrap"
             >
               <Square className="w-3 h-3 fill-current" />
               <span>{lang === 'id' ? 'Hentikan' : 'Stop'}</span>
@@ -747,9 +996,9 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
             type="button"
             onClick={onRunSimulation}
             aria-label={lang === 'id' ? 'Simulasikan' : 'Simulate'}
-            className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-sky-900 dark:text-cyan-100 bg-sky-100/80 dark:bg-sky-950/50 hover:bg-sky-200/80 dark:hover:bg-sky-900/60 border border-sky-300/80 dark:border-sky-800/70 rounded transition-colors whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 lg:gap-1.5 px-2 lg:px-2.5 py-1 text-[11px] lg:text-xs font-semibold text-white dark:text-slate-950 bg-[#0E7490] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 border border-[#0E7490] dark:border-cyan-400 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-1"
           >
-            <Zap className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400 fill-cyan-400/40" />
+            <Zap className="w-3.5 h-3.5 fill-current" />
             <span>{lang === 'id' ? 'Simulasikan' : 'Simulate'}</span>
           </button>
         )}
@@ -759,7 +1008,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
           onClick={onOpenSimSettings}
           title={lang === 'id' ? 'Pengaturan Simulasi' : 'Simulation settings'}
           aria-label={lang === 'id' ? 'Pengaturan Simulasi' : 'Simulation settings'}
-          className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
         >
           <Settings className="w-4 h-4" />
         </button>
@@ -770,7 +1019,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
           disabled={!hasSimulation}
           title={lang === 'id' ? 'Laporan Simulasi' : 'View report'}
           aria-label={lang === 'id' ? 'Laporan Simulasi' : 'View report'}
-          className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded disabled:opacity-35"
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
         >
           <FileText className="w-4 h-4" />
         </button>
@@ -786,16 +1035,42 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
                 : 'Indopanet AI Agent (Web Only)'
             }
             aria-label={lang === 'id' ? 'AI Agent' : 'AI Agent'}
-            className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded border transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium rounded-md border transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
               aiAgentOpen
-                ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
-                : 'text-sky-900 dark:text-cyan-100 bg-sky-100/70 dark:bg-sky-950/50 hover:bg-sky-200/80 dark:hover:bg-sky-900/60 border-sky-300/80 dark:border-sky-800/70'
+                ? 'bg-slate-900 dark:bg-cyan-500/20 text-white dark:text-cyan-200 border-slate-900 dark:border-cyan-400/60'
+                : 'text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border-slate-200/95 dark:border-slate-700/80'
             }`}
           >
-            <Bot className="w-3.5 h-3.5 text-current shrink-0" />
+            <Bot className={`w-3.5 h-3.5 shrink-0 ${aiAgentOpen ? 'text-cyan-400' : 'text-[#0E7490] dark:text-cyan-400'}`} />
             <span>AI Agent</span>
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={onOpenDonateModal}
+          title={lang === 'id' ? 'Dukung Pengembangan Indopanet' : 'Support Indopanet Development'}
+          aria-label={lang === 'id' ? 'Donasi' : 'Donate'}
+          className="flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border border-slate-200/95 dark:border-slate-700/80 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
+        >
+          <Heart className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
+          <span>{lang === 'id' ? 'Donasi' : 'Donate'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenFeedbackModal}
+          title={
+            lang === 'id'
+              ? 'Pelaporan Bug, Error & Saran'
+              : 'Report Bugs, Errors & Feedback'
+          }
+          aria-label={lang === 'id' ? 'Lapor & Saran' : 'Report & Feedback'}
+          className="flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border border-slate-200/95 dark:border-slate-700/80 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
+        >
+          <MessageSquareWarning className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+          <span>{lang === 'id' ? 'Lapor & Saran' : 'Feedback'}</span>
+        </button>
 
         {/* Inline EPS Time Browser */}
         {timesteps.length > 1 && currentTs && (
@@ -861,13 +1136,13 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
       </div>
 
       {/* Right Toolbar Group: Search + Panel Toggles */}
-      <div className="flex items-center gap-1 shrink-0 ml-auto">
+      <div className="flex items-center gap-0.5 lg:gap-1 shrink-0 ml-auto">
         <button
           type="button"
           onClick={onOpenSearch}
           title={lang === 'id' ? 'Cari aset (Ctrl+K)' : 'Search assets (Ctrl+K)'}
           aria-label={lang === 'id' ? 'Cari aset' : 'Search assets'}
-          className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
         >
           <Search className="w-4 h-4" />
         </button>
@@ -878,10 +1153,10 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
           title={lang === 'id' ? 'Tampilkan/sembunyikan panel kiri' : 'Toggle left panel'}
           aria-label={lang === 'id' ? 'Panel kiri' : 'Toggle left panel'}
           aria-pressed={leftPanelOpen}
-          className={`p-1.5 rounded transition-colors ${
+          className={`p-1 lg:p-1.5 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
             leftPanelOpen
-              ? 'bg-sky-200/80 dark:bg-sky-900/50 text-sky-800 dark:text-cyan-300'
-              : 'text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800'
+              ? 'bg-white dark:bg-[#162235] text-[#0E7490] dark:text-cyan-400 border border-slate-200 dark:border-slate-700'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
           }`}
         >
           <PanelLeft className="w-4 h-4" />
@@ -893,10 +1168,10 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
           title={lang === 'id' ? 'Tampilkan/sembunyikan panel bawah' : 'Toggle bottom panel'}
           aria-label={lang === 'id' ? 'Panel bawah' : 'Toggle bottom panel'}
           aria-pressed={bottomPanelOpen}
-          className={`p-1.5 rounded transition-colors ${
+          className={`p-1 lg:p-1.5 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
             bottomPanelOpen
-              ? 'bg-sky-200/80 dark:bg-sky-900/50 text-sky-800 dark:text-cyan-300'
-              : 'text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800'
+              ? 'bg-white dark:bg-[#162235] text-[#0E7490] dark:text-cyan-400 border border-slate-200 dark:border-slate-700'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
           }`}
         >
           <PanelBottom className="w-4 h-4" />
@@ -908,10 +1183,10 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
           title={lang === 'id' ? 'Tampilkan/sembunyikan panel kanan' : 'Toggle side panel'}
           aria-label={lang === 'id' ? 'Panel kanan' : 'Toggle side panel'}
           aria-pressed={rightPanelOpen}
-          className={`p-1.5 rounded transition-colors ${
+          className={`p-1 lg:p-1.5 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
             rightPanelOpen
-              ? 'bg-sky-200/80 dark:bg-sky-900/50 text-sky-800 dark:text-cyan-300'
-              : 'text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800'
+              ? 'bg-white dark:bg-[#162235] text-[#0E7490] dark:text-cyan-400 border border-slate-200 dark:border-slate-700'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
           }`}
         >
           <PanelRight className="w-4 h-4" />
@@ -919,4 +1194,4 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
       </div>
     </div>
   );
-};
+});

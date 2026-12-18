@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="dropError" x1="16" y1="8" x2="48" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="55%" stop-color="#0E7490"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 6C32 6 12 27.5 12 40.5C12 51.27 20.95 58 32 58C43.05 58 52 51.27 52 40.5C52 27.5 32 6 32 6Z" fill="url(#dropError)" stroke="#475569" stroke-width="2"/>
+  <path d="M22 36C22 30 26 22 30 16" stroke="#E2E8F0" stroke-width="2.2" stroke-linecap="round" opacity="0.55"/>
+  <circle cx="25.5" cy="38" r="2.5" fill="#0F172A"/>
+  <circle cx="38.5" cy="38" r="2.5" fill="#0F172A"/>
+  <path d="M26.5 47C28.5 44.2 35.5 44.2 37.5 47" stroke="#0F172A" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="48" cy="18" r="8" fill="#E11D48" stroke="#FFFFFF" stroke-width="2"/>
+  <line x1="48" y1="14" x2="48" y2="19" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="48" cy="22" r="1.2" fill="#FFFFFF"/>
+</svg>

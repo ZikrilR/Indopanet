@@ -13,125 +13,16 @@ export const INDONESIA_BOUNDS = {
   maxLng: 141.5,
 } as const;
 
-export interface IndonesianRegionEntry {
-  name: string;
-  province: string;
-  lat: number;
-  lng: number;
-  zoom: number;
-}
-
-export const INDONESIA_CITIES_CATALOG: IndonesianRegionEntry[] = [
-  { name: 'Jakarta Pusat', province: 'DKI Jakarta', lat: -6.1865, lng: 106.8341, zoom: 13 },
-  { name: 'Jakarta Selatan', province: 'DKI Jakarta', lat: -6.2615, lng: 106.8106, zoom: 13 },
-  { name: 'Jakarta Utara', province: 'DKI Jakarta', lat: -6.1384, lng: 106.8639, zoom: 13 },
-  { name: 'Bandung', province: 'Jawa Barat', lat: -6.9175, lng: 107.6191, zoom: 13 },
-  { name: 'Bogor', province: 'Jawa Barat', lat: -6.5971, lng: 106.806, zoom: 13 },
-  { name: 'Bekasi', province: 'Jawa Barat', lat: -6.2383, lng: 106.9756, zoom: 13 },
-  { name: 'Depok', province: 'Jawa Barat', lat: -6.4025, lng: 106.7942, zoom: 13 },
-  { name: 'Tangerang', province: 'Banten', lat: -6.1783, lng: 106.6319, zoom: 13 },
-  { name: 'Serang', province: 'Banten', lat: -6.12, lng: 106.1503, zoom: 13 },
-  { name: 'Cirebon', province: 'Jawa Barat', lat: -6.732, lng: 108.5523, zoom: 13 },
-  { name: 'Tasikmalaya', province: 'Jawa Barat', lat: -7.3274, lng: 108.2207, zoom: 13 },
-  { name: 'Garut', province: 'Jawa Barat', lat: -7.2279, lng: 107.9087, zoom: 13 },
-  { name: 'Semarang', province: 'Jawa Tengah', lat: -6.9667, lng: 110.4167, zoom: 13 },
-  { name: 'Surakarta (Solo)', province: 'Jawa Tengah', lat: -7.5755, lng: 110.8243, zoom: 13 },
-  { name: 'Purwokerto', province: 'Jawa Tengah', lat: -7.4243, lng: 109.2391, zoom: 13 },
-  { name: 'Magelang', province: 'Jawa Tengah', lat: -7.4797, lng: 110.2177, zoom: 13 },
-  { name: 'Yogyakarta', province: 'DI Yogyakarta', lat: -7.7956, lng: 110.3695, zoom: 13 },
-  { name: 'Surabaya', province: 'Jawa Timur', lat: -7.2575, lng: 112.7521, zoom: 13 },
-  { name: 'Malang', province: 'Jawa Timur', lat: -7.9666, lng: 112.6326, zoom: 13 },
-  { name: 'Kediri', province: 'Jawa Timur', lat: -7.848, lng: 112.0178, zoom: 13 },
-  { name: 'Jember', province: 'Jawa Timur', lat: -8.1845, lng: 113.6681, zoom: 13 },
-  { name: 'Banda Aceh', province: 'Aceh', lat: 5.5483, lng: 95.3238, zoom: 13 },
-  { name: 'Lhokseumawe / Paya Bakong', province: 'Aceh Utara', lat: 5.1801, lng: 97.1507, zoom: 12 },
-  { name: 'Medan', province: 'Sumatera Utara', lat: 3.5952, lng: 98.6722, zoom: 13 },
-  { name: 'Pematangsiantar', province: 'Sumatera Utara', lat: 2.97, lng: 99.0682, zoom: 13 },
-  { name: 'Padang', province: 'Sumatera Barat', lat: -0.9471, lng: 100.4172, zoom: 13 },
-  { name: 'Bukittinggi', province: 'Sumatera Barat', lat: -0.3056, lng: 100.3692, zoom: 13 },
-  { name: 'Pekanbaru', province: 'Riau', lat: 0.5071, lng: 101.4478, zoom: 13 },
-  { name: 'Batam', province: 'Kepulauan Riau', lat: 1.0456, lng: 104.0305, zoom: 13 },
-  { name: 'Jambi', province: 'Jambi', lat: -1.6101, lng: 103.6131, zoom: 13 },
-  { name: 'Palembang', province: 'Sumatera Selatan', lat: -2.9761, lng: 104.7754, zoom: 13 },
-  { name: 'Bengkulu', province: 'Bengkulu', lat: -3.7928, lng: 102.2608, zoom: 13 },
-  { name: 'Bandar Lampung', province: 'Lampung', lat: -5.3971, lng: 105.2668, zoom: 13 },
-  { name: 'Denpasar', province: 'Bali', lat: -8.6705, lng: 115.2126, zoom: 13 },
-  { name: 'Mataram', province: 'Nusa Tenggara Barat', lat: -8.5833, lng: 116.1167, zoom: 13 },
-  { name: 'Kupang', province: 'Nusa Tenggara Timur', lat: -10.1772, lng: 123.607, zoom: 13 },
-  { name: 'Labuan Bajo', province: 'Nusa Tenggara Timur', lat: -8.4964, lng: 119.8877, zoom: 13 },
-  { name: 'Pontianak', province: 'Kalimantan Barat', lat: -0.0263, lng: 109.3425, zoom: 13 },
-  { name: 'Palangkaraya', province: 'Kalimantan Tengah', lat: -2.2136, lng: 113.9108, zoom: 13 },
-  { name: 'Banjarmasin', province: 'Kalimantan Selatan', lat: -3.3186, lng: 114.5944, zoom: 13 },
-  { name: 'Balikpapan', province: 'Kalimantan Timur', lat: -1.2379, lng: 116.8529, zoom: 13 },
-  { name: 'Samarinda', province: 'Kalimantan Timur', lat: -0.4948, lng: 117.1436, zoom: 13 },
-  { name: 'IKN Nusantara (Sepaku)', province: 'Kalimantan Timur', lat: -0.973, lng: 116.709, zoom: 13 },
-  { name: 'Tarakan', province: 'Kalimantan Utara', lat: 3.3274, lng: 117.5785, zoom: 13 },
-  { name: 'Makassar', province: 'Sulawesi Selatan', lat: -5.1477, lng: 119.4327, zoom: 13 },
-  { name: 'Kendari', province: 'Sulawesi Tenggara', lat: -3.9985, lng: 122.513, zoom: 13 },
-  { name: 'Palu', province: 'Sulawesi Tengah', lat: -0.9003, lng: 119.878, zoom: 13 },
-  { name: 'Gorontalo', province: 'Gorontalo', lat: 0.5435, lng: 123.0568, zoom: 13 },
-  { name: 'Manado', province: 'Sulawesi Utara', lat: 1.4748, lng: 124.8421, zoom: 13 },
-  { name: 'Ambon', province: 'Maluku', lat: -3.6954, lng: 128.1814, zoom: 13 },
-  { name: 'Ternate', province: 'Maluku Utara', lat: 0.7893, lng: 127.3827, zoom: 13 },
-  { name: 'Sorong', province: 'Papua Barat Daya', lat: -0.8762, lng: 131.2558, zoom: 13 },
-  { name: 'Manokwari', province: 'Papua Barat', lat: -0.8615, lng: 134.062, zoom: 13 },
-  { name: 'Jayapura', province: 'Papua', lat: -2.5916, lng: 140.669, zoom: 13 },
-  { name: 'Merauke', province: 'Papua Selatan', lat: -8.4932, lng: 140.4018, zoom: 13 },
-];
-
-export function filterIndonesianCities(query: string): IndonesianRegionEntry[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return INDONESIA_CITIES_CATALOG.slice(0, 8);
-  return INDONESIA_CITIES_CATALOG.filter(
-    (c) => c.name.toLowerCase().includes(q) || c.province.toLowerCase().includes(q)
-  ).slice(0, 10);
-}
-
-export async function searchIndonesianRegionsOnline(query: string): Promise<IndonesianRegionEntry[]> {
-  const localMatches = filterIndonesianCities(query);
-  const q = query.trim();
-  if (q.length < 3) return localMatches;
-
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3200);
-    const resp = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&countrycodes=id&limit=5&q=${encodeURIComponent(q)}`,
-      { signal: controller.signal, headers: { Accept: 'application/json' } }
-    );
-    clearTimeout(timeout);
-    if (!resp.ok) return localMatches;
-    const rows = (await resp.json()) as Array<{
-      display_name: string;
-      lat: string;
-      lon: string;
-    }>;
-    const remote: IndonesianRegionEntry[] = rows
-      .map((r) => {
-        const lat = Number(r.lat);
-        const lng = Number(r.lon);
-        const parts = r.display_name.split(',').map((s) => s.trim());
-        return {
-          name: parts[0] || q,
-          province: parts.slice(1, 3).join(', ') || 'Indonesia',
-          lat,
-          lng,
-          zoom: 13,
-        };
-      })
-      .filter((item) => isWithinIndonesiaBounds(item.lat, item.lng));
-
-    const merged = [...localMatches];
-    for (const r of remote) {
-      if (!merged.some((m) => Math.hypot(m.lat - r.lat, m.lng - r.lng) < 0.03)) {
-        merged.push(r);
-      }
-    }
-    return merged.slice(0, 10);
-  } catch {
-    return localMatches;
-  }
-}
+export {
+  INDONESIA_CITIES_CATALOG,
+  filterIndonesianCities,
+  getLoadedBpsVillageCount,
+  preloadIndonesianBpsCatalog,
+  searchIndonesianRegionsOnline,
+  scoreBpsRegionEntry,
+  splitHighlightSegments,
+} from './bpsLocationSearch';
+export type { IndonesianRegionEntry, BpsCatalogSeed, NominatimRawRow } from './bpsLocationSearch';
 
 export function isWithinIndonesiaBounds(lat: number, lng: number): boolean {
   return (
@@ -603,7 +494,113 @@ export function sampleUserDemElevationMeters(
 }
 
 /**
- * Synchronous real-time DEM cursor elevation lookup (returns meters or null outside DEM bounds).
+ * Shared spatial cache for online Copernicus / Open-Meteo DEM elevations (raw meters before datumOffsetM).
+ * Ensures synchronous cursor readouts, elevation profiles, HGL terrain, and batch node syncs agree 100%.
+ */
+interface CachedCopernicusEntry {
+  lat: number;
+  lng: number;
+  rawElevM: number;
+}
+
+const copernicusRawCache = new Map<string, CachedCopernicusEntry>();
+const copernicusAttemptedKeys = new Set<string>();
+const copernicusInFlightKeys = new Set<string>();
+const demCacheListeners = new Set<() => void>();
+let demCacheVersion = 0;
+
+function formatCopernicusCoordKey(lat: number, lng: number): string {
+  return `${lat.toFixed(4)},${lng.toFixed(4)}`;
+}
+
+function notifyDemCacheListeners(): void {
+  demCacheVersion += 1;
+  demCacheListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
+
+export function getDemCacheVersion(): number {
+  return demCacheVersion;
+}
+
+export function subscribeDemCache(listener: () => void): () => void {
+  demCacheListeners.add(listener);
+  return () => {
+    demCacheListeners.delete(listener);
+  };
+}
+
+export function setCopernicusCacheEntries(
+  entries: Array<{ lat: number; lng: number; rawElevM: number }>
+): boolean {
+  let changed = false;
+  for (const item of entries) {
+    if (!Number.isFinite(item.lat) || !Number.isFinite(item.lng) || !Number.isFinite(item.rawElevM)) {
+      continue;
+    }
+    const key = formatCopernicusCoordKey(item.lat, item.lng);
+    const prev = copernicusRawCache.get(key);
+    if (!prev || Math.abs(prev.rawElevM - item.rawElevM) > 1e-4) {
+      copernicusRawCache.set(key, {
+        lat: item.lat,
+        lng: item.lng,
+        rawElevM: item.rawElevM,
+      });
+      changed = true;
+    }
+    copernicusAttemptedKeys.add(key);
+  }
+  if (changed) notifyDemCacheListeners();
+  return changed;
+}
+
+export function clearCopernicusCache(): void {
+  copernicusRawCache.clear();
+  copernicusAttemptedKeys.clear();
+  copernicusInFlightKeys.clear();
+  notifyDemCacheListeners();
+}
+
+function lookupCopernicusCachedRawMeters(point: LatLngPoint): number | null {
+  const exactKey = formatCopernicusCoordKey(point.lat, point.lng);
+  const exact = copernicusRawCache.get(exactKey);
+  if (exact) return exact.rawElevM;
+  if (copernicusRawCache.size === 0) return null;
+
+  // Lightweight spatial IDW lookup within ~350 m (0.0032 deg) so intermediate profile/cursor points align
+  const maxDegSq = 0.0032 * 0.0032;
+  let weightSum = 0;
+  let valueSum = 0;
+  let hits = 0;
+
+  for (const entry of copernicusRawCache.values()) {
+    const dLat = point.lat - entry.lat;
+    const dLng = point.lng - entry.lng;
+    const d2 = dLat * dLat + dLng * dLng;
+    if (d2 < 1e-11) return entry.rawElevM;
+    if (d2 <= maxDegSq) {
+      const w = 1 / d2;
+      weightSum += w;
+      valueSum += w * entry.rawElevM;
+      hits += 1;
+    }
+  }
+
+  if (hits > 0 && weightSum > 0) {
+    return valueSum / weightSum;
+  }
+  return null;
+}
+
+/**
+ * Synchronous real-time DEM elevation lookup (meters above datum, or null outside bounds).
+ * Shared single source of truth used by bottom-right cursor readout, node placement, pipe splits,
+ * HGL terrain sampling, and the Elevation Profile chart.
  */
 export function sampleActiveDemElevationMeters(
   point: LatLngPoint | null,
@@ -611,23 +608,45 @@ export function sampleActiveDemElevationMeters(
   datumOffsetM: number,
   userDem?: UserDemLayerConfig | null
 ): { elevationM: number | null; sourceKind: 'user-dem' | 'terrain-dem' | 'unavailable' } {
-  if (!point) return { elevationM: null, sourceKind: 'unavailable' };
+  if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lng)) {
+    return { elevationM: null, sourceKind: 'unavailable' };
+  }
 
-  if (userDem?.enabled) {
-    const sampled = sampleUserDemElevationMeters(point, userDem);
-    if (sampled !== null) {
-      return { elevationM: sampled, sourceKind: 'user-dem' };
+  if (elevationSource === 'user-dem') {
+    if (userDem?.enabled) {
+      const sampled = sampleUserDemElevationMeters(point, userDem);
+      if (sampled !== null) {
+        return { elevationM: sampled, sourceKind: 'user-dem' };
+      }
     }
-    if (elevationSource === 'user-dem') {
+    if (!isWithinIndonesiaBounds(point.lat, point.lng)) {
       return { elevationM: null, sourceKind: 'unavailable' };
     }
+    return {
+      elevationM: computeIndonesiaSrtmElevation(point, 'srtm', datumOffsetM),
+      sourceKind: 'terrain-dem',
+    };
   }
 
   if (!isWithinIndonesiaBounds(point.lat, point.lng)) {
     return { elevationM: null, sourceKind: 'unavailable' };
   }
 
-  const variant = elevationSource === 'copernicus-open-meteo' || elevationSource === 'local-datum' ? 'copernicus' : 'srtm';
+  if (elevationSource === 'copernicus-open-meteo') {
+    const cachedRaw = lookupCopernicusCachedRawMeters(point);
+    if (cachedRaw !== null && Number.isFinite(cachedRaw)) {
+      return {
+        elevationM: Math.round((cachedRaw + datumOffsetM) * 10) / 10,
+        sourceKind: 'terrain-dem',
+      };
+    }
+    return {
+      elevationM: computeIndonesiaSrtmElevation(point, 'copernicus', datumOffsetM),
+      sourceKind: 'terrain-dem',
+    };
+  }
+
+  const variant = elevationSource === 'local-datum' ? 'copernicus' : 'srtm';
   return {
     elevationM: computeIndonesiaSrtmElevation(point, variant, datumOffsetM),
     sourceKind: 'terrain-dem',
@@ -635,40 +654,39 @@ export function sampleActiveDemElevationMeters(
 }
 
 /**
- * Fetches DEM terrain elevation (meters above sea level) for Indonesian coordinates or User DEM raster.
+ * Prefetches uncached Open-Meteo Copernicus elevations for a list of coordinates,
+ * stores raw meters in the shared spatial cache, and notifies active UI subscribers.
  */
-export async function fetchBatchElevationsMeters(
-  points: LatLngPoint[],
-  sourceId: ElevationSourceId = 'srtm-regional',
-  datumOffsetM = 0,
-  userDem?: UserDemLayerConfig | null
-): Promise<number[]> {
-  if (points.length === 0) return [];
+export async function prefetchCopernicusElevations(points: LatLngPoint[]): Promise<boolean> {
+  const uniquePending: Array<{ key: string; point: LatLngPoint }> = [];
+  const seenBatch = new Set<string>();
 
-  if (sourceId === 'user-dem' && userDem?.enabled) {
-    return points.map(
-      (p) =>
-        sampleUserDemElevationMeters(p, userDem) ??
-        computeIndonesiaSrtmElevation(p, 'srtm', datumOffsetM)
-    );
+  for (const pt of points) {
+    if (!isWithinIndonesiaBounds(pt.lat, pt.lng)) continue;
+    const key = formatCopernicusCoordKey(pt.lat, pt.lng);
+    if (
+      seenBatch.has(key) ||
+      copernicusRawCache.has(key) ||
+      copernicusAttemptedKeys.has(key) ||
+      copernicusInFlightKeys.has(key)
+    ) {
+      continue;
+    }
+    seenBatch.add(key);
+    uniquePending.push({ key, point: pt });
   }
 
-  if (sourceId === 'srtm-regional') {
-    return points.map((p) => computeIndonesiaSrtmElevation(p, 'srtm', datumOffsetM));
-  }
+  if (uniquePending.length === 0) return false;
 
-  if (sourceId === 'local-datum') {
-    return points.map((p) => computeIndonesiaSrtmElevation(p, 'copernicus', datumOffsetM));
-  }
-
-  const results: number[] = [];
+  uniquePending.forEach((item) => copernicusInFlightKeys.add(item.key));
+  let updatedAny = false;
   const chunkSize = 80;
 
   try {
-    for (let i = 0; i < points.length; i += chunkSize) {
-      const slice = points.slice(i, i + chunkSize);
-      const lats = slice.map((p) => p.lat.toFixed(6)).join(',');
-      const lngs = slice.map((p) => p.lng.toFixed(6)).join(',');
+    for (let i = 0; i < uniquePending.length; i += chunkSize) {
+      const slice = uniquePending.slice(i, i + chunkSize);
+      const lats = slice.map((item) => item.point.lat.toFixed(6)).join(',');
+      const lngs = slice.map((item) => item.point.lng.toFixed(6)).join(',');
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 4500);
 
@@ -683,10 +701,99 @@ export async function fetchBatchElevationsMeters(
       if (!Array.isArray(json.elevation) || json.elevation.length !== slice.length) {
         throw new Error('Invalid elevation response');
       }
-      results.push(...json.elevation.map((v) => Math.round((v + datumOffsetM) * 10) / 10));
+
+      const entries = slice.map((item, idx) => ({
+        lat: item.point.lat,
+        lng: item.point.lng,
+        rawElevM: Number(json.elevation![idx]),
+      }));
+      if (setCopernicusCacheEntries(entries)) {
+        updatedAny = true;
+      }
     }
-    return results;
+    return updatedAny;
   } catch {
-    return points.map((p) => computeIndonesiaSrtmElevation(p, 'copernicus', datumOffsetM));
+    uniquePending.forEach((item) => copernicusAttemptedKeys.add(item.key));
+    return updatedAny;
+  } finally {
+    uniquePending.forEach((item) => copernicusInFlightKeys.delete(item.key));
   }
 }
+
+/**
+ * Fetches DEM terrain elevation (meters above sea level) for Indonesian coordinates or User DEM raster.
+ * Always agrees with sampleActiveDemElevationMeters and keeps the Copernicus cache synchronized.
+ */
+export async function fetchBatchElevationsMeters(
+  points: LatLngPoint[],
+  sourceId: ElevationSourceId = 'srtm-regional',
+  datumOffsetM = 0,
+  userDem?: UserDemLayerConfig | null
+): Promise<number[]> {
+  if (points.length === 0) return [];
+
+  if (sourceId !== 'copernicus-open-meteo') {
+    return points.map(
+      (p) =>
+        sampleActiveDemElevationMeters(p, sourceId, datumOffsetM, userDem).elevationM ??
+        computeIndonesiaSrtmElevation(p, sourceId === 'local-datum' ? 'copernicus' : 'srtm', datumOffsetM)
+    );
+  }
+
+  const missing: LatLngPoint[] = [];
+  for (const p of points) {
+    if (!isWithinIndonesiaBounds(p.lat, p.lng)) continue;
+    const key = formatCopernicusCoordKey(p.lat, p.lng);
+    if (!copernicusRawCache.has(key)) {
+      missing.push(p);
+    }
+  }
+
+  if (missing.length > 0) {
+    // Clear attempted guard on explicit batch sync so user-initiated sync retries network cleanly
+    missing.forEach((p) => copernicusAttemptedKeys.delete(formatCopernicusCoordKey(p.lat, p.lng)));
+    await prefetchCopernicusElevations(missing);
+  }
+
+  return points.map(
+    (p) =>
+      sampleActiveDemElevationMeters(p, 'copernicus-open-meteo', datumOffsetM, userDem).elevationM ??
+      computeIndonesiaSrtmElevation(p, 'copernicus', datumOffsetM)
+  );
+}
+
+export function restoreAllDemSourceIds(): ElevationSourceId[] {
+  return ELEVATION_SOURCES.map((s) => s.id);
+}
+
+/**
+ * Removes a DEM source from the dropdown list while ensuring at least one DEM remains available
+ * and shifting the active DEM source to a remaining entry if the active source is removed.
+ */
+export function removeDemSourceOption(
+  visibleIds: ElevationSourceId[],
+  targetId: ElevationSourceId,
+  activeId: ElevationSourceId
+): {
+  visibleIds: ElevationSourceId[];
+  nextActiveId: ElevationSourceId;
+  removed: boolean;
+} {
+  const validIds = visibleIds.filter((id) => ELEVATION_SOURCES.some((s) => s.id === id));
+  const currentList = validIds.length > 0 ? validIds : restoreAllDemSourceIds();
+  if (!currentList.includes(targetId) || currentList.length <= 1) {
+    return {
+      visibleIds: currentList,
+      nextActiveId: currentList.includes(activeId) ? activeId : currentList[0],
+      removed: false,
+    };
+  }
+  const nextVisible = currentList.filter((id) => id !== targetId);
+  const nextActiveId = nextVisible.includes(activeId) ? activeId : nextVisible[0];
+  return {
+    visibleIds: nextVisible,
+    nextActiveId,
+    removed: true,
+  };
+}
+

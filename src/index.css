@@ -5,8 +5,30 @@
 
 @layer base {
   :root {
+    --font-display: 'Bricolage Grotesque', 'Plus Jakarta Sans', system-ui, sans-serif;
     --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    /* AntiSlopUI 3-tier calibrated surfaces (Brand: Indopanet Hydro-Teal #0E7490) */
+    --surface-canvas: #f4f7fa;
+    --surface-chrome: #f4f7fa;
+    --surface-panel: #ffffff;
+    --surface-elevated: #ffffff;
+    --border-hairline: rgba(15, 23, 42, 0.1);
+    --accent-brand: #0e7490;
+    --accent-brand-hover: #0b5e75;
+    --accent-soft: rgba(14, 116, 144, 0.1);
+  }
+
+  .dark {
+    --surface-canvas: #070b12;
+    --surface-chrome: #090e17;
+    --surface-panel: #0d131f;
+    --surface-elevated: #121b2c;
+    --border-hairline: rgba(148, 163, 184, 0.15);
+    --accent-brand: #06b6d4;
+    --accent-brand-hover: #22d3ee;
+    --accent-soft: rgba(6, 182, 212, 0.14);
   }
 
   html,
@@ -14,7 +36,23 @@
   #root {
     height: 100%;
     font-family: var(--font-sans);
+    background-color: var(--surface-canvas);
   }
+
+  button,
+  [role="button"],
+  select {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled {
+    cursor: not-allowed;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
 }
 
 .font-mono,
@@ -23,7 +61,82 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Precision engineering scrollbars (Hydro-cyan theme) */
+/* Precision futuristic floating instrument HUD surface */
+.indopanet-hud {
+  background-color: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(15, 23, 42, 0.11);
+  box-shadow:
+    0 10px 28px -12px rgba(15, 23, 42, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(12px);
+}
+
+.dark .indopanet-hud {
+  background-color: rgba(13, 19, 31, 0.94);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow:
+    0 16px 36px -12px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(12px);
+}
+
+/* Subtle engineering blueprint grid texture for launch studio / empty panels */
+.indopanet-blueprint-grid {
+  background-image:
+    linear-gradient(to right, rgba(14, 116, 144, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(14, 116, 144, 0.055) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.dark .indopanet-blueprint-grid {
+  background-image:
+    linear-gradient(to right, rgba(34, 211, 238, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(34, 211, 238, 0.06) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Compositor-only toast animations (transform & opacity only, ≤200ms entrance) */
+@keyframes indopanet-toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(16px, -4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes indopanet-toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.indopanet-toast-enter {
+  animation: indopanet-toast-in 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.indopanet-toast-timer {
+  transform-origin: left center;
+  animation-name: indopanet-toast-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .indopanet-toast-enter {
+    animation: none;
+  }
+  .indopanet-toast-timer {
+    animation: none;
+  }
+}
+
+/* Precision engineering scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -34,36 +147,44 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(2, 132, 199, 0.28);
+  background: rgba(14, 116, 144, 0.25);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(6, 182, 212, 0.55);
+  background: rgba(14, 116, 144, 0.5);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.22);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 211, 238, 0.45);
 }
 
 /* Leaflet overrides for clean CAD/GIS integration */
 .leaflet-container {
   font-family: var(--font-sans);
-  background-color: #f0f9ff;
+  background-color: #eef3f7;
   outline: none;
 }
 
 .dark .leaflet-container {
-  background-color: #07111f;
+  background-color: #070b12;
 }
 
 .leaflet-control-attribution {
   font-size: 10px !important;
   line-height: 1.4 !important;
   white-space: nowrap;
-  background: rgba(240, 249, 255, 0.85) !important;
+  background: rgba(244, 247, 250, 0.88) !important;
   backdrop-filter: blur(6px);
-  color: #334155 !important;
+  color: #475569 !important;
   padding: 2px 6px !important;
 }
 
 .dark .leaflet-control-attribution {
-  background: rgba(15, 23, 42, 0.84) !important;
+  background: rgba(9, 14, 23, 0.88) !important;
   color: #94a3b8 !important;
 }

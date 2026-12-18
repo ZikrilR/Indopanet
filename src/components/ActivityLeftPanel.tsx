@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   Bookmark,
   Braces,
   Check,
@@ -12,6 +13,7 @@ import {
   GitFork,
   Layers,
   ListChecks,
+  Maximize2,
   Play,
   Plus,
   RefreshCw,
@@ -19,6 +21,7 @@ import {
   Sliders,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   AssetSelectionItem,
@@ -34,6 +37,10 @@ import {
   generateScriptFromPrompt,
   runNetworkReview,
 } from '../engine/reviewAndTools';
+import {
+  computeConnectivitySubnetworks,
+  ConnectivitySubnetwork,
+} from '../engine/nodeSnapTopology';
 import { OperationalTab } from './ActionToolbar';
 
 export type LeftActivityTab = 'review' | 'collections' | 'scripts';
@@ -48,8 +55,11 @@ export interface ActivityLeftPanelProps {
   selectedAssets: AssetSelectionItem[];
   scriptCode: string;
   onChangeScriptCode: (code: string) => void;
-  onRunScript: (code?: string) => void;
+  onRunScript: (code?: string, title?: string) => void;
+  hasScriptOutput?: boolean;
+  onOpenScriptModal?: () => void;
   onFocusIssue: (issue: ReviewIssue) => void;
+  onSelectSubnetwork?: (subnet: ConnectivitySubnetwork) => void;
   onSelectZone: (zoneName: string) => void;
   onSelectAsset: (kind: 'node' | 'link', id: string) => void;
   onFocusCoords: (lat: number, lng: number, zoom?: number) => void;
@@ -61,9 +71,10 @@ export interface ActivityLeftPanelProps {
   onSaveBookmark: (name: string) => void;
   onFocusBookmark: (bm: MapBookmark) => void;
   onDeleteBookmark: (id: string) => void;
+  externalReviewTrigger?: number;
 }
 
-export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = ({
+export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
   lang,
   isOpen,
   activeTab,
@@ -74,7 +85,10 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = ({
   scriptCode,
   onChangeScriptCode,
   onRunScript,
+  hasScriptOutput = false,
+  onOpenScriptModal,
   onFocusIssue,
+  onSelectSubnetwork,
   onSelectZone,
   onSelectAsset,
   onFocusCoords,
@@ -86,10 +100,13 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = ({
   onSaveBookmark,
   onFocusBookmark,
   onDeleteBookmark,
+  externalReviewTrigger = 0,
 }) => {
   const [proximityTolM, setProximityTolM] = useState(12);
   const [reviewReport, setReviewReport] = useState<NetworkReviewReport | null>(null);
   const [expandedCategory, setExpandedCategory] = useState<string | null>('orphan');
+  const [connectivityDrilldown, setConnectivityDrilldown] = useState(false);
+  const [activeSubnetId, setActiveSubnetId] = useState<string | null>(null);
   const [examplesExpanded, setExamplesExpanded] = useState(true);
   const [nlPrompt, setNlPrompt] = useState('');
   const [assistantNote, setAssistantNote] = useState<string | null>(null);
@@ -98,17 +115,58 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = ({
   const [editingSelName, setEditingSelName] = useState('');
   const [newBookmarkName, setNewBookmarkName] = useState('');
 
-  const zones = useMemo(() => computeZoneSummaries(network), [network]);
+  const zones = useMemo(
+    () => (isOpen && activeTab === 'collections' ? computeZoneSummaries(network) : []),
+    [isOpen, activeTab, network]
+  );
   const customerList = useMemo(
-    () => Object.values(network.customerPoints ?? {}),
-    [network.customerPoints]
+    () => (isOpen && activeTab === 'collections' ? Object.values(network.customerPoints ?? {}) : []),
+    [isOpen, activeTab, network.customerPoints]
+  );
+
+  // Live sub-networks list that recalculates immediately whenever topology changes
+  const connectivitySubnetworks = useMemo(
+    () => (isOpen && activeTab === 'review' ? computeConnectivitySubnetworks(network) : []),
+    [isOpen, activeTab, network]
+  );
+
+  const unsuppliedSubnetworkCount = useMemo(
+    () => connectivitySubnetworks.filter((s) => !s.hasSupplySource).length,
+    [connectivitySubnetworks]
   );
 
   const handleRunReview = (cat?: string) => {
-    const rep = runNetworkReview(network, proximityTolM);
+    const rep = runNetworkReview(network, proximityTolM, lang);
     setReviewReport(rep);
-    if (cat) setExpandedCategory(cat);
+    if (cat === 'connectivity') {
+      setConnectivityDrilldown(true);
+    } else if (cat) {
+      setExpandedCategory(cat);
+    }
   };
+
+  // Auto-refresh review results live when network edits or locale switch occur while Review panel is open
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'review' || !reviewReport) return;
+    const timer = window.setTimeout(() => {
+      setReviewReport(runNetworkReview(network, proximityTolM, lang));
+    }, 120);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [network, proximityTolM, isOpen, activeTab, lang]);
+
+  useEffect(() => {
+    if (externalReviewTrigger <= 0) return;
+    const rep = runNetworkReview(network, proximityTolM, lang);
+    setReviewReport(rep);
+    if (rep.orphans.length > 0) setExpandedCategory('orphan');
+    else if (rep.disconnectedSubnets.length > 0) {
+      setExpandedCategory('connectivity');
+      setConnectivityDrilldown(true);
+    } else if (rep.crossingPipes.length > 0) setExpandedCategory('crossing');
+    else if (rep.proximity.length > 0) setExpandedCategory('proximity');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalReviewTrigger]);
 
   const reviewSections = useMemo(() => {
     const r = reviewReport;
@@ -148,11 +206,11 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = ({
 
   return (
     <div className="flex h-full shrink-0 z-[520]">
-      {/* Exact epanet-js Left Activity Bar (Vertical Icon Tabs) */}
+      {/* Precision Left Activity Rail */}
       <div
         role="tablist"
         aria-label={lang === 'id' ? 'Panel Aktivitas Kiri' : 'Left Activity Bar'}
-        className="w-11 shrink-0 bg-sky-50/90 dark:bg-slate-950 border-r border-sky-200/80 dark:border-sky-900/60 flex flex-col items-center py-2 gap-1.5 select-none"
+        className="w-11 shrink-0 bg-[#F4F7FA] dark:bg-[#090E17] border-r border-slate-200/90 dark:border-slate-800/90 flex flex-col items-center py-2 gap-1.5 select-none"
       >
         <button
           type="button"
@@ -168,10 +226,10 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = ({
               if (!reviewReport) handleRunReview();
             }
           }}
-          className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors ${
+          className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
             isOpen && activeTab === 'review'
-              ? 'bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-cyan-300'
-              : 'text-slate-500 dark:text-slate-400 hover:bg-sky-100/70 dark:hover:bg-slate-800'
+              ? 'bg-white dark:bg-[#162235] text-[#0E7490] dark:text-cyan-400 border border-slate-200 dark:border-slate-700'
+              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
           }`}
         >
           <ListChecks className="w-4 h-4" />
@@ -190,10 +248,10 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = ({
               onToggleOpen(true);
             }
           }}
-          className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors ${
+          className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
             isOpen && activeTab === 'collections'
-              ? 'bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-cyan-300'
-              : 'text-slate-500 dark:text-slate-400 hover:bg-sky-100/70 dark:hover:bg-slate-800'
+              ? 'bg-white dark:bg-[#162235] text-[#0E7490] dark:text-cyan-400 border border-slate-200 dark:border-slate-700'
+              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
           }`}
         >
           <Bookmark className="w-4 h-4" />
@@ -212,10 +270,10 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = ({
               onToggleOpen(true);
             }
           }}
-          className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors ${
+          className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
             isOpen && activeTab === 'scripts'
-              ? 'bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-cyan-300'
-              : 'text-slate-500 dark:text-slate-400 hover:bg-sky-100/70 dark:hover:bg-slate-800'
+              ? 'bg-white dark:bg-[#162235] text-[#0E7490] dark:text-cyan-400 border border-slate-200 dark:border-slate-700'
+              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
           }`}
         >
           <Braces className="w-4 h-4" />
@@ -238,122 +296,286 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = ({
                   ? 'Skrip'
                   : 'Scripts'
           }
-          className="fixed md:static left-11 top-20 bottom-7 md:top-auto md:bottom-auto w-72 shrink-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-r border-sky-200/80 dark:border-sky-900/60 flex flex-col h-[calc(100vh-6.75rem)] md:h-full overflow-hidden shadow-lg md:shadow-none z-[530]"
+          className="absolute lg:static inset-y-0 left-11 lg:left-auto w-[min(18rem,calc(100vw-2.75rem))] max-w-full shrink-0 bg-white dark:bg-[#0D131F] border-r border-slate-200/90 dark:border-slate-800/90 flex flex-col h-full overflow-hidden shadow-lg lg:shadow-none z-[530]"
         >
           {activeTab === 'review' && (
             <div className="flex flex-col h-full overflow-y-auto">
-              <div className="px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                <h2 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                  {lang === 'id' ? 'Tinjauan Jaringan' : 'Network Review'}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => handleRunReview()}
-                  className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-sky-700 dark:text-cyan-300 bg-sky-50 dark:bg-sky-950/50 hover:bg-sky-100 dark:hover:bg-sky-900/60 rounded"
-                >
-                  <RefreshCw className="w-3 h-3" />
-                  <span>{lang === 'id' ? 'Periksa' : 'Run checks'}</span>
-                </button>
-              </div>
+              {connectivityDrilldown ? (
+                <>
+                  <div className="px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setConnectivityDrilldown(false)}
+                        aria-label={lang === 'id' ? 'Kembali ke Tinjauan Jaringan' : 'Back to Network Review'}
+                        className="p-1 -ml-1 rounded text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <h2 className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        {lang === 'id' ? 'Jejak konektivitas' : 'Connectivity trace'}
+                      </h2>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleRunReview('connectivity')}
+                        aria-label={lang === 'id' ? 'Segarkan jejak konektivitas' : 'Refresh connectivity trace'}
+                        title={lang === 'id' ? 'Segarkan' : 'Refresh'}
+                        className="p-1 rounded text-slate-500 hover:text-sky-700 dark:hover:text-cyan-300 hover:bg-sky-50 dark:hover:bg-slate-800 transition-colors"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleOpen(false)}
+                        aria-label={lang === 'id' ? 'Tutup panel kiri' : 'Close left panel'}
+                        className="lg:hidden p-1 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
 
-              <div className="p-3.5 space-y-3">
-                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                  {lang === 'id'
-                    ? 'Jalankan pemeriksaan topologi untuk memastikan konektivitas jaringan dan kualitas data GIS sebelum simulasi.'
-                    : "Run a series of checks to validate your network's topology and ensure data quality."}
-                </p>
+                  <div className="p-3 space-y-2.5 flex-1 overflow-y-auto">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                      {lang === 'id'
+                        ? 'Identifikasi sub-jaringan yang terputus dan periksa apakah semuanya memiliki sumber pasokan air. Seret node ujung ke pipa terdekat untuk menyambungkan otomatis.'
+                        : 'Identify disconnected sub-networks and check whether every one has a water supply source. Drag an endpoint node onto a pipe to snap and connect automatically.'}
+                    </p>
 
-                <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 pb-2 border-b border-slate-100 dark:border-slate-800">
-                  <span>{lang === 'id' ? 'Toleransi kedekatan (m):' : 'Proximity tolerance (m):'}</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={200}
-                    value={proximityTolM}
-                    onChange={(e) => {
-                      const v = Number(e.target.value);
-                      if (Number.isFinite(v) && v >= 1) {
-                        setProximityTolM(Math.min(200, v));
-                      }
-                    }}
-                    className="w-16 px-2 py-0.5 text-right font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-200"
-                  />
-                </div>
+                    {connectivitySubnetworks.length === 0 ? (
+                      <div className="p-3 rounded-md border border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+                        {lang === 'id'
+                          ? 'Belum ada pipa atau jaringan untuk ditelusuri.'
+                          : 'No pipes or connected links to trace yet.'}
+                      </div>
+                    ) : (
+                      <div className="space-y-1" data-testid="connectivity-subnetwork-list">
+                        {connectivitySubnetworks.length === 1 &&
+                          connectivitySubnetworks[0].hasSupplySource && (
+                            <div className="mb-2 px-2.5 py-1.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 flex items-center gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-300 font-medium">
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                {lang === 'id'
+                                  ? 'Semua pipa terhubung ke sumber air.'
+                                  : 'All pipes are connected to a supply source.'}
+                              </span>
+                            </div>
+                          )}
 
-                <div className="space-y-1">
-                  {reviewSections.map((sec) => {
-                    const Icon = sec.icon;
-                    const expanded = expandedCategory === sec.id;
-                    const count = sec.issues.length;
-                    return (
-                      <div key={sec.id} className="rounded-md border border-slate-100 dark:border-slate-800 overflow-hidden">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!reviewReport) handleRunReview(sec.id);
-                            else setExpandedCategory(expanded ? null : sec.id);
-                          }}
-                          className="w-full px-2.5 py-2 flex items-center justify-between text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <Icon className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                            <span className="font-medium text-slate-800 dark:text-slate-200 truncate">
-                              {sec.label}
-                            </span>
-                          </div>
-                          {reviewReport && (
-                            <span
-                              className={`text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded ${
-                                count > 0
-                                  ? 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50'
-                                  : 'text-emerald-700 dark:text-emerald-400'
+                        {connectivitySubnetworks.map((sub) => {
+                          const isActive = activeSubnetId === sub.id;
+                          const pipeLabel =
+                            sub.pipeCount > 0
+                              ? `${sub.pipeCount} ${lang === 'id' ? 'pipa' : sub.pipeCount === 1 ? 'pipe' : 'pipes'}`
+                              : `${sub.linkCount} link`;
+                          return (
+                            <button
+                              key={sub.id}
+                              type="button"
+                              data-testid={`connectivity-subnet-item-${sub.index}`}
+                              onClick={() => {
+                                setActiveSubnetId(sub.id);
+                                onSelectSubnetwork?.(sub);
+                              }}
+                              className={`w-full text-left px-2.5 py-2 rounded-md border transition-colors flex items-start justify-between gap-2 ${
+                                isActive
+                                  ? 'bg-sky-50/90 dark:bg-cyan-950/40 border-sky-300 dark:border-cyan-700'
+                                  : 'bg-white dark:bg-slate-900/70 border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/70 hover:border-slate-200 dark:hover:border-slate-700'
                               }`}
                             >
-                              {count}
-                            </span>
-                          )}
-                        </button>
-
-                        {expanded && reviewReport && (
-                          <div className="px-2.5 pb-2 pt-1 bg-slate-50/70 dark:bg-slate-950/40 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
-                            {sec.issues.length === 0 ? (
-                              <div className="flex items-center gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400 py-1">
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>{lang === 'id' ? 'Tidak ada masalah ditemukan.' : 'All clear.'}</span>
-                              </div>
-                            ) : (
-                              sec.issues.map((issue) => (
-                                <button
-                                  key={issue.id}
-                                  type="button"
-                                  onClick={() => onFocusIssue(issue)}
-                                  className="w-full text-left p-2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-sky-400 transition-colors"
+                              <div className="min-w-0">
+                                <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 leading-tight">
+                                  {lang === 'id'
+                                    ? `Jaringan ${sub.index}`
+                                    : `Sub-network ${sub.index}`}
+                                </div>
+                                <div
+                                  className={`mt-0.5 text-[11px] flex items-center gap-1 flex-wrap ${
+                                    !sub.hasSupplySource
+                                      ? 'text-slate-600 dark:text-slate-300'
+                                      : 'text-slate-500 dark:text-slate-400'
+                                  }`}
                                 >
-                                  <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
-                                    {issue.title}
+                                  {!sub.hasSupplySource && (
+                                    <AlertTriangle className="w-3 h-3 text-amber-500 shrink-0" />
+                                  )}
+                                  <span>
+                                    {!sub.hasSupplySource
+                                      ? lang === 'id'
+                                        ? `Tidak ada sumber pasokan · ${pipeLabel}`
+                                        : `No supply source · ${pipeLabel}`
+                                      : pipeLabel}
+                                  </span>
+                                </div>
+                              </div>
+                              <span
+                                className={`mt-0.5 p-1 rounded shrink-0 ${
+                                  isActive
+                                    ? 'bg-sky-100 dark:bg-cyan-900/60 text-[#0E7490] dark:text-cyan-300'
+                                    : 'text-slate-400'
+                                }`}
+                              >
+                                <Maximize2 className="w-3 h-3" />
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                    <h2 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      {lang === 'id' ? 'Tinjauan Jaringan' : 'Network Review'}
+                    </h2>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleRunReview()}
+                        className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-sky-700 dark:text-cyan-300 bg-sky-50 dark:bg-sky-950/50 hover:bg-sky-100 dark:hover:bg-sky-900/60 rounded"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>{lang === 'id' ? 'Periksa' : 'Run checks'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleOpen(false)}
+                        aria-label={lang === 'id' ? 'Tutup panel kiri' : 'Close left panel'}
+                        className="lg:hidden p-1 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 space-y-3">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      {lang === 'id'
+                        ? 'Jalankan pemeriksaan topologi untuk memastikan konektivitas jaringan dan kualitas data GIS sebelum simulasi.'
+                        : "Run a series of checks to validate your network's topology and ensure data quality."}
+                    </p>
+
+                    <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 pb-2 border-b border-slate-100 dark:border-slate-800">
+                      <span>{lang === 'id' ? 'Toleransi kedekatan (m):' : 'Proximity tolerance (m):'}</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={200}
+                        value={proximityTolM}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (Number.isFinite(v) && v >= 1) {
+                            setProximityTolM(Math.min(200, v));
+                          }
+                        }}
+                        className="w-16 px-2 py-0.5 text-right font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-200"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      {reviewSections.map((sec) => {
+                        const Icon = sec.icon;
+                        const expanded = expandedCategory === sec.id;
+                        const isConn = sec.id === 'connectivity';
+                        const count = isConn
+                          ? unsuppliedSubnetworkCount > 0
+                            ? unsuppliedSubnetworkCount
+                            : connectivitySubnetworks.length > 1
+                              ? connectivitySubnetworks.length
+                              : sec.issues.length
+                          : sec.issues.length;
+                        return (
+                          <div key={sec.id} className="rounded-md border border-slate-100 dark:border-slate-800 overflow-hidden">
+                            <button
+                              type="button"
+                              data-testid={`review-section-${sec.id}`}
+                              onClick={() => {
+                                if (isConn) {
+                                  if (!reviewReport) setReviewReport(runNetworkReview(network, proximityTolM, lang));
+                                  setConnectivityDrilldown(true);
+                                  return;
+                                }
+                                if (!reviewReport) handleRunReview(sec.id);
+                                else setExpandedCategory(expanded ? null : sec.id);
+                              }}
+                              className="w-full px-2.5 py-2 flex items-center justify-between text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <Icon className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                <span className="font-medium text-slate-800 dark:text-slate-200 truncate">
+                                  {sec.label}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                {(reviewReport || isConn) && (
+                                  <span
+                                    className={`text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded ${
+                                      (isConn ? unsuppliedSubnetworkCount > 0 : count > 0)
+                                        ? 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50'
+                                        : 'text-emerald-700 dark:text-emerald-400'
+                                    }`}
+                                  >
+                                    {isConn ? connectivitySubnetworks.length : count}
+                                  </span>
+                                )}
+                                {isConn && <ChevronRight className="w-3.5 h-3.5 text-slate-400" />}
+                              </div>
+                            </button>
+
+                            {!isConn && expanded && reviewReport && (
+                              <div className="px-2.5 pb-2 pt-1 bg-slate-50/70 dark:bg-slate-950/40 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                                {sec.issues.length === 0 ? (
+                                  <div className="flex items-center gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400 py-1">
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    <span>{lang === 'id' ? 'Tidak ada masalah ditemukan.' : 'All clear.'}</span>
                                   </div>
-                                  <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                                    {issue.detail}
-                                  </div>
-                                </button>
-                              ))
+                                ) : (
+                                  sec.issues.map((issue) => (
+                                    <button
+                                      key={issue.id}
+                                      type="button"
+                                      onClick={() => onFocusIssue(issue)}
+                                      className="w-full text-left p-2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-sky-400 transition-colors"
+                                    >
+                                      <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
+                                        {issue.title}
+                                      </div>
+                                      <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                        {issue.detail}
+                                      </div>
+                                    </button>
+                                  ))
+                                )}
+                              </div>
                             )}
                           </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
 
           {activeTab === 'collections' && (
             <div className="flex flex-col h-full overflow-y-auto">
-              <div className="px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800">
+              <div className="px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
                 <h2 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                   {lang === 'id' ? 'Koleksi' : 'Collections'}
                 </h2>
+                <button
+                  type="button"
+                  onClick={() => onToggleOpen(false)}
+                  aria-label={lang === 'id' ? 'Tutup panel kiri' : 'Close left panel'}
+                  className="lg:hidden p-1 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
 
               <div className="p-3.5 space-y-4">
@@ -570,7 +792,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = ({
                           </span>
                         </div>
                         <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-                          {z.nodeCount} Node · {z.linkCount} Link · {z.customerCount}{' '}
+                          {z.nodeCount} Node · {z.linkCount} {lang === 'id' ? 'Tautan' : 'Link'} · {z.customerCount}{' '}
                           {lang === 'id' ? 'Pelanggan' : 'Customers'}
                         </div>
                       </button>
@@ -664,18 +886,41 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = ({
 
           {activeTab === 'scripts' && (
             <div className="flex flex-col h-full overflow-hidden">
-              <div className="px-3.5 py-2.5 border-b border-sky-200/80 dark:border-slate-800 flex items-center justify-between shrink-0 bg-sky-50/70 dark:bg-slate-950/60">
+              <div className="px-3.5 py-2.5 border-b border-sky-200/80 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0 bg-sky-50/70 dark:bg-slate-950/60">
                 <h2 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                   {lang === 'id' ? 'Skrip Otomasi' : 'Scripts'}
                 </h2>
-                <button
-                  type="button"
-                  onClick={() => onRunScript()}
-                  className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded"
-                >
-                  <Play className="w-3 h-3 fill-current" />
-                  <span>{lang === 'id' ? 'Jalankan' : 'Run'}</span>
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  {hasScriptOutput && onOpenScriptModal && (
+                    <button
+                      type="button"
+                      data-testid="open-script-modal-btn"
+                      onClick={onOpenScriptModal}
+                      title={lang === 'id' ? 'Buka Modal Eksekusi Skrip' : 'Open Script Execution Modal'}
+                      className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-sky-700 dark:text-cyan-300 bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800 hover:bg-sky-50 dark:hover:bg-sky-950/60 rounded"
+                    >
+                      <Maximize2 className="w-3 h-3" />
+                      <span>{lang === 'id' ? 'Modal' : 'Modal'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="run-script-btn"
+                    onClick={() => onRunScript()}
+                    className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded"
+                  >
+                    <Play className="w-3 h-3 fill-current" />
+                    <span>{lang === 'id' ? 'Jalankan' : 'Run'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onToggleOpen(false)}
+                    aria-label={lang === 'id' ? 'Tutup panel kiri' : 'Close left panel'}
+                    className="lg:hidden p-1 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
 
               {/* Natural-Language Scripting Assistant */}
@@ -683,10 +928,10 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = ({
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!nlPrompt.trim()) return;
-                  const gen = generateScriptFromPrompt(nlPrompt, network);
+                  const gen = generateScriptFromPrompt(nlPrompt, network, lang);
                   onChangeScriptCode(gen.code);
                   setAssistantNote(gen.summary);
-                  onRunScript(gen.code);
+                  onRunScript(gen.code, gen.summary);
                 }}
                 className="p-3 border-b border-sky-100 dark:border-slate-800 bg-sky-50/40 dark:bg-sky-950/20 space-y-1.5 shrink-0"
               >
@@ -727,10 +972,13 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = ({
 
               <div className="p-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
                 <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-                  JavaScript Editor (nodes, pipes, trace, review, commit, table, log)
+                  {lang === 'id'
+                    ? 'Editor JS (network.trace, selection.set, ui.attachFile, commit, table, log)'
+                    : 'JS Editor (network.trace, selection.set, ui.attachFile, commit, table, log)'}
                 </label>
                 <textarea
                   aria-label={lang === 'id' ? 'Editor Skrip JavaScript' : 'JavaScript Script Editor'}
+                  data-testid="script-code-editor"
                   value={scriptCode}
                   onChange={(e) => onChangeScriptCode(e.target.value)}
                   spellCheck={false}
@@ -757,19 +1005,25 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = ({
 
                 {examplesExpanded && (
                   <div className="space-y-1">
-                    {EPANETJS_EXAMPLE_SCRIPTS.map((ex) => (
-                      <button
-                        key={ex.id}
-                        type="button"
-                        onClick={() => {
-                          onChangeScriptCode(ex.code);
-                          onRunScript(ex.code);
-                        }}
-                        className="w-full text-left px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 hover:text-sky-700 dark:hover:text-cyan-300 rounded transition-colors"
-                      >
-                        {ex.title}
-                      </button>
-                    ))}
+                    {EPANETJS_EXAMPLE_SCRIPTS.map((ex) => {
+                      const localizedTitle = lang === 'id' ? (ex.titleId || ex.title) : ex.title;
+                      const localizedDesc = lang === 'id' ? ex.description : (ex.descriptionEn || ex.description);
+                      return (
+                        <button
+                          key={ex.id}
+                          type="button"
+                          data-testid={`example-script-${ex.id}`}
+                          title={localizedDesc}
+                          onClick={() => {
+                            onChangeScriptCode(ex.code);
+                            onRunScript(ex.code, localizedTitle);
+                          }}
+                          className="w-full text-left px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 hover:text-sky-700 dark:hover:text-cyan-300 rounded transition-colors"
+                        >
+                          <div className="font-medium truncate">{localizedTitle}</div>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -779,4 +1033,4 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = ({
       )}
     </div>
   );
-};
+});

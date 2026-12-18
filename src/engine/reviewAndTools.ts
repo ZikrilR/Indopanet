@@ -16,7 +16,7 @@ import {
 } from './types';
 import { calculatePolylineLengthMeters, getUnitConversion } from './units';
 
-function getLinkPolyline(network: HydraulicNetwork, link: NetworkLink) {
+export function getLinkPolyline(network: HydraulicNetwork, link: NetworkLink) {
   const from = network.nodes[link.fromNode];
   const to = network.nodes[link.toNode];
   if (!from || !to) return [];
@@ -27,7 +27,7 @@ function getLinkPolyline(network: HydraulicNetwork, link: NetworkLink) {
   ];
 }
 
-function pointToSegmentMeters(
+export function pointToSegmentMeters(
   pLat: number,
   pLng: number,
   aLat: number,
@@ -99,8 +99,10 @@ function segmentsIntersect2D(
  */
 export function runNetworkReview(
   network: HydraulicNetwork,
-  proximityToleranceMeters = 12
+  proximityToleranceMeters = 12,
+  lang: 'id' | 'en' = 'id'
 ): NetworkReviewReport {
+  const isEn = lang === 'en';
   const orphans: ReviewIssue[] = [];
   const proximity: ReviewIssue[] = [];
   const crossingPipes: ReviewIssue[] = [];
@@ -125,8 +127,10 @@ export function runNetworkReview(
         id: `orphan-node-${n.id}`,
         category: 'orphan',
         severity: 'error',
-        title: `Node terisolasi: ${n.id}`,
-        detail: `${n.type} ini tidak terhubung ke pipa, pompa, atau katup mana pun.`,
+        title: isEn ? `Orphan node: ${n.id}` : `Node terisolasi: ${n.id}`,
+        detail: isEn
+          ? `This ${n.type} is not connected to any pipe, pump, or valve.`
+          : `${n.type} ini tidak terhubung ke pipa, pompa, atau katup mana pun.`,
         assetKind: 'node',
         assetId: n.id,
         lat: n.lat,
@@ -141,8 +145,12 @@ export function runNetworkReview(
         id: `orphan-cp-${cp.id}`,
         category: 'orphan',
         severity: 'warning',
-        title: `Customer point belum dialokasikan: ${cp.label || cp.id}`,
-        detail: `Titik pelanggan (${cp.baseDemand} ${network.options.flowUnits}) belum tersambung ke junction.`,
+        title: isEn
+          ? `Unallocated customer point: ${cp.label || cp.id}`
+          : `Customer point belum dialokasikan: ${cp.label || cp.id}`,
+        detail: isEn
+          ? `Customer point (${cp.baseDemand} ${network.options.flowUnits}) is not connected to a junction.`
+          : `Titik pelanggan (${cp.baseDemand} ${network.options.flowUnits}) belum tersambung ke junction.`,
         assetKind: 'customer',
         assetId: cp.id,
         lat: cp.lat,
@@ -169,8 +177,12 @@ export function runNetworkReview(
           id: `prox-${a.id}-${b.id}`,
           category: 'proximity',
           severity: 'warning',
-          title: `Node terlalu berdekatan: ${a.id} & ${b.id}`,
-          detail: `Jarak hanya ${dist.toFixed(1)} m tanpa sambungan langsung.`,
+          title: isEn
+            ? `Nodes too close: ${a.id} & ${b.id}`
+            : `Node terlalu berdekatan: ${a.id} & ${b.id}`,
+          detail: isEn
+            ? `Only ${dist.toFixed(1)} m apart with no direct connection.`
+            : `Jarak hanya ${dist.toFixed(1)} m tanpa sambungan langsung.`,
           assetKind: 'node',
           assetId: a.id,
           secondaryAssetId: b.id,
@@ -221,8 +233,12 @@ export function runNetworkReview(
           id: `cross-${la.id}-${lb.id}`,
           category: 'crossing',
           severity: 'warning',
-          title: `Persilangan link: ${la.id} × ${lb.id}`,
-          detail: 'Kedua jalur bersilangan tanpa node simpul (intersection).',
+          title: isEn
+            ? `Crossing links: ${la.id} × ${lb.id}`
+            : `Persilangan link: ${la.id} × ${lb.id}`,
+          detail: isEn
+            ? 'Both links cross without a shared intersection node.'
+            : 'Kedua jalur bersilangan tanpa node simpul (intersection).',
           assetKind: 'link',
           assetId: la.id,
           secondaryAssetId: lb.id,
@@ -270,8 +286,12 @@ export function runNetworkReview(
       id: 'conn-no-source',
       category: 'connectivity',
       severity: 'error',
-      title: 'Tidak ada sumber air (Reservoir / Tangki)',
-      detail: 'Jaringan membutuhkan minimal 1 Reservoir atau Tangki agar simulasi dapat diselesaikan.',
+      title: isEn
+        ? 'No supply source (Reservoir / Tank)'
+        : 'Tidak ada sumber air (Reservoir / Tangki)',
+      detail: isEn
+        ? 'The network requires at least 1 Reservoir or Tank so the simulation can converge.'
+        : 'Jaringan membutuhkan minimal 1 Reservoir atau Tangki agar simulasi dapat diselesaikan.',
     });
   } else {
     nodesArr.forEach((n) => {
@@ -280,8 +300,12 @@ export function runNetworkReview(
           id: `conn-unsupplied-${n.id}`,
           category: 'connectivity',
           severity: 'error',
-          title: `Sub-jaringan tidak terhubung sumber: ${n.id}`,
-          detail: 'Node terputus dari Reservoir/Tangki (periksa pipa/katup tertutup).',
+          title: isEn
+            ? `Disconnected sub-network: ${n.id}`
+            : `Sub-jaringan tidak terhubung sumber: ${n.id}`,
+          detail: isEn
+            ? 'Node is disconnected from any Reservoir/Tank (check closed pipes or valves).'
+            : 'Node terputus dari Reservoir/Tangki (periksa pipa/katup tertutup).',
           assetKind: 'node',
           assetId: n.id,
           lat: n.lat,
@@ -300,8 +324,12 @@ export function runNetworkReview(
           id: `attr-diam-${l.id}`,
           category: 'attribute',
           severity: 'error',
-          title: `Diameter tidak valid pada pipa ${l.id}`,
-          detail: `Diameter saat ini ${l.diameter}; harus lebih dari 0.`,
+          title: isEn
+            ? `Invalid pipe diameter on ${l.id}`
+            : `Diameter tidak valid pada pipa ${l.id}`,
+          detail: isEn
+            ? `Current diameter is ${l.diameter}; must be greater than 0.`
+            : `Diameter saat ini ${l.diameter}; harus lebih dari 0.`,
           assetKind: 'link',
           assetId: l.id,
         });
@@ -311,8 +339,12 @@ export function runNetworkReview(
           id: `attr-len-${l.id}`,
           category: 'attribute',
           severity: 'error',
-          title: `Panjang tidak valid pada pipa ${l.id}`,
-          detail: `Panjang pipa harus lebih besar dari 0.`,
+          title: isEn
+            ? `Invalid pipe length on ${l.id}`
+            : `Panjang tidak valid pada pipa ${l.id}`,
+          detail: isEn
+            ? 'Pipe length must be greater than 0.'
+            : 'Panjang pipa harus lebih besar dari 0.',
           assetKind: 'link',
           assetId: l.id,
         });
@@ -322,8 +354,12 @@ export function runNetworkReview(
           id: `attr-rough-neg-${l.id}`,
           category: 'attribute',
           severity: 'error',
-          title: `Kekasaran tidak valid pada pipa ${l.id}`,
-          detail: `Nilai kekasaran (${l.roughness}) harus bernilai positif.`,
+          title: isEn
+            ? `Invalid roughness on pipe ${l.id}`
+            : `Kekasaran tidak valid pada pipa ${l.id}`,
+          detail: isEn
+            ? `Roughness value (${l.roughness}) must be positive.`
+            : `Nilai kekasaran (${l.roughness}) harus bernilai positif.`,
           assetKind: 'link',
           assetId: l.id,
         });
@@ -332,8 +368,12 @@ export function runNetworkReview(
           id: `attr-rough-hw-${l.id}`,
           category: 'attribute',
           severity: 'warning',
-          title: `Kekasaran Hazen-Williams tidak lazim: ${l.id}`,
-          detail: `Nilai C = ${l.roughness} berada di luar rentang umum pipa distribusi air (40–160).`,
+          title: isEn
+            ? `Unusual Hazen-Williams C-factor: ${l.id}`
+            : `Kekasaran Hazen-Williams tidak lazim: ${l.id}`,
+          detail: isEn
+            ? `C = ${l.roughness} is outside the typical distribution pipe range (40–160).`
+            : `Nilai C = ${l.roughness} berada di luar rentang umum pipa distribusi air (40–160).`,
           assetKind: 'link',
           assetId: l.id,
         });
@@ -342,8 +382,12 @@ export function runNetworkReview(
           id: `attr-rough-dw-${l.id}`,
           category: 'attribute',
           severity: 'warning',
-          title: `Kekasaran Darcy-Weisbach terlalu tinggi: ${l.id}`,
-          detail: `Nilai ε = ${l.roughness} mm kemungkinan keliru (tertinggal skala Hazen-Williams?).`,
+          title: isEn
+            ? `Darcy-Weisbach roughness too high: ${l.id}`
+            : `Kekasaran Darcy-Weisbach terlalu tinggi: ${l.id}`,
+          detail: isEn
+            ? `ε = ${l.roughness} mm looks unusually high (leftover Hazen-Williams scale?).`
+            : `Nilai ε = ${l.roughness} mm kemungkinan keliru (tertinggal skala Hazen-Williams?).`,
           assetKind: 'link',
           assetId: l.id,
         });
@@ -352,8 +396,12 @@ export function runNetworkReview(
           id: `attr-rough-cm-${l.id}`,
           category: 'attribute',
           severity: 'warning',
-          title: `Kekasaran Chezy-Manning tidak lazim: ${l.id}`,
-          detail: `Nilai n = ${l.roughness} melebihi rentang umum pipa tertutup (0.008–0.05).`,
+          title: isEn
+            ? `Unusual Chezy-Manning roughness: ${l.id}`
+            : `Kekasaran Chezy-Manning tidak lazim: ${l.id}`,
+          detail: isEn
+            ? `n = ${l.roughness} exceeds typical closed-conduit range (0.008–0.05).`
+            : `Nilai n = ${l.roughness} melebihi rentang umum pipa tertutup (0.008–0.05).`,
           assetKind: 'link',
           assetId: l.id,
         });
@@ -364,8 +412,12 @@ export function runNetworkReview(
           id: `attr-pump-${l.id}`,
           category: 'attribute',
           severity: 'error',
-          title: `Kurva/Daya pompa belum diatur: ${l.id}`,
-          detail: 'Pilih Pump Curve atau isi nilai Power (kW/HP).',
+          title: isEn
+            ? `Pump curve or power not configured: ${l.id}`
+            : `Kurva/Daya pompa belum diatur: ${l.id}`,
+          detail: isEn
+            ? 'Assign a Pump Curve or enter a Power value (kW/HP).'
+            : 'Pilih Pump Curve atau isi nilai Power (kW/HP).',
           assetKind: 'link',
           assetId: l.id,
         });
@@ -375,8 +427,12 @@ export function runNetworkReview(
         id: `attr-valve-diam-${l.id}`,
         category: 'attribute',
         severity: 'error',
-        title: `Diameter katup tidak valid: ${l.id}`,
-        detail: `Diameter katup (${l.diameter}) harus lebih dari 0.`,
+        title: isEn
+          ? `Invalid valve diameter: ${l.id}`
+          : `Diameter katup tidak valid: ${l.id}`,
+        detail: isEn
+          ? `Valve diameter (${l.diameter}) must be greater than 0.`
+          : `Diameter katup (${l.diameter}) harus lebih dari 0.`,
         assetKind: 'link',
         assetId: l.id,
       });
@@ -390,8 +446,12 @@ export function runNetworkReview(
           id: `attr-tank-${n.id}`,
           category: 'attribute',
           severity: 'error',
-          title: `Level min/max tangki salah: ${n.id}`,
-          detail: `Min Level (${n.minLevel}) harus lebih kecil dari Max Level (${n.maxLevel}).`,
+          title: isEn
+            ? `Invalid tank min/max levels: ${n.id}`
+            : `Level min/max tangki salah: ${n.id}`,
+          detail: isEn
+            ? `Min Level (${n.minLevel}) must be lower than Max Level (${n.maxLevel}).`
+            : `Min Level (${n.minLevel}) harus lebih kecil dari Max Level (${n.maxLevel}).`,
           assetKind: 'node',
           assetId: n.id,
           lat: n.lat,
@@ -403,8 +463,12 @@ export function runNetworkReview(
           id: `attr-tank-init-${n.id}`,
           category: 'attribute',
           severity: 'warning',
-          title: `Level awal tangki di luar rentang: ${n.id}`,
-          detail: `Init Level (${n.initLevel}) harus berada di antara Min (${n.minLevel}) dan Max (${n.maxLevel}).`,
+          title: isEn
+            ? `Tank initial level out of range: ${n.id}`
+            : `Level awal tangki di luar rentang: ${n.id}`,
+          detail: isEn
+            ? `Init Level (${n.initLevel}) must be between Min (${n.minLevel}) and Max (${n.maxLevel}).`
+            : `Init Level (${n.initLevel}) harus berada di antara Min (${n.minLevel}) dan Max (${n.maxLevel}).`,
           assetKind: 'node',
           assetId: n.id,
           lat: n.lat,
@@ -416,8 +480,12 @@ export function runNetworkReview(
           id: `attr-tank-diam-${n.id}`,
           category: 'attribute',
           severity: 'error',
-          title: `Diameter tangki tidak valid: ${n.id}`,
-          detail: `Diameter tangki (${n.diameter}) harus lebih dari 0.`,
+          title: isEn
+            ? `Invalid tank diameter: ${n.id}`
+            : `Diameter tangki tidak valid: ${n.id}`,
+          detail: isEn
+            ? `Tank diameter (${n.diameter}) must be greater than 0.`
+            : `Diameter tangki (${n.diameter}) harus lebih dari 0.`,
           assetKind: 'node',
           assetId: n.id,
           lat: n.lat,
@@ -450,7 +518,8 @@ export function traceNetwork(
   startKind: 'node' | 'link',
   startId: string,
   mode: 'connected' | TraceMode = 'boundary',
-  timestep?: TimestepResult
+  timestep?: TimestepResult,
+  excludedLinkIds?: Set<string>
 ): { nodeIds: string[]; linkIds: string[] } {
   const visitedNodes = new Set<string>();
   const visitedLinks = new Set<string>();
@@ -506,6 +575,7 @@ export function traceNetwork(
   while (idx < queue.length) {
     const curr = queue[idx++];
     for (const link of incident[curr] || []) {
+      if (excludedLinkIds?.has(link.id)) continue;
       const linkResult = timestep?.links[link.id];
       const isClosed =
         link.status === 'Closed' ||
@@ -782,7 +852,11 @@ export function redrawLinkGeometry(
 export function splitPipeAtPoint(
   network: HydraulicNetwork,
   pipeId: string,
-  splitPoint?: { lat: number; lng: number }
+  splitPoint?: { lat: number; lng: number },
+  options?: {
+    elevationOverride?: number;
+    nodeType?: 'junction' | 'reservoir' | 'tank';
+  }
 ): { network: HydraulicNetwork; newJunctionId: string; newPipeIds: [string, string] } | null {
   const link = network.links[pipeId];
   if (!link || link.type !== 'pipe') return null;
@@ -816,9 +890,11 @@ export function splitPipeAtPoint(
     }
   }
 
+  const nodeType = options?.nodeType ?? 'junction';
+  const idPrefix = nodeType === 'reservoir' ? 'R-' : nodeType === 'tank' ? 'T-' : 'J-';
   let jIdx = Object.keys(network.nodes).length + 1;
-  while (network.nodes[`J-${jIdx}`]) jIdx++;
-  const newJunctionId = `J-${jIdx}`;
+  while (network.nodes[`${idPrefix}${jIdx}`]) jIdx++;
+  const newJunctionId = `${idPrefix}${jIdx}`;
 
   let pIdx = Object.keys(network.links).length + 1;
   while (network.links[`P-${pIdx}`]) pIdx++;
@@ -837,16 +913,48 @@ export function splitPipeAtPoint(
   const totalGeoMeters = Math.max(1e-6, lenAMeters + lenBMeters);
   const ratioA = lenAMeters / totalGeoMeters;
 
-  const newJunction: NetworkNode = {
-    id: newJunctionId,
-    type: 'junction',
-    lat: targetLatLng.lat,
-    lng: targetLatLng.lng,
-    elevation: Number(((nFrom.elevation + nTo.elevation) / 2).toFixed(2)),
-    baseDemand: 0,
-    enabled: true,
-    tag: link.tag || nFrom.tag,
-  };
+  const computedElevation =
+    options?.elevationOverride !== undefined && Number.isFinite(options.elevationOverride)
+      ? Number(options.elevationOverride.toFixed(2))
+      : Number((nFrom.elevation + (nTo.elevation - nFrom.elevation) * ratioA).toFixed(2));
+
+  const newJunction: NetworkNode =
+    nodeType === 'reservoir'
+      ? {
+          id: newJunctionId,
+          type: 'reservoir',
+          lat: targetLatLng.lat,
+          lng: targetLatLng.lng,
+          elevation: computedElevation,
+          head: Number((computedElevation + (conv.isSI ? 5 : 16)).toFixed(2)),
+          enabled: true,
+          tag: link.tag || nFrom.tag,
+        }
+      : nodeType === 'tank'
+        ? {
+            id: newJunctionId,
+            type: 'tank',
+            lat: targetLatLng.lat,
+            lng: targetLatLng.lng,
+            elevation: computedElevation,
+            initLevel: conv.isSI ? 3 : 10,
+            minLevel: 0,
+            maxLevel: conv.isSI ? 6 : 20,
+            diameter: conv.isSI ? 10 : 32,
+            minVolume: 0,
+            enabled: true,
+            tag: link.tag || nFrom.tag,
+          }
+        : {
+            id: newJunctionId,
+            type: 'junction',
+            lat: targetLatLng.lat,
+            lng: targetLatLng.lng,
+            elevation: computedElevation,
+            baseDemand: 0,
+            enabled: true,
+            tag: link.tag || nFrom.tag,
+          };
 
   const pipeA: PipeLink = {
     ...link,
@@ -1166,21 +1274,52 @@ export function computeZoneSummaries(network: HydraulicNetwork): ZoneSummary[] {
     }
   });
 
-  return Array.from(zones.entries()).map(([name, info], idx) => ({
-    name,
-    nodeCount: info.nodes.length,
-    linkCount: info.links,
-    customerCount: info.customers,
-    totalDemand: info.demand,
-    hull: convexHullLatLng(info.nodes.map((n) => ({ lat: n.lat, lng: n.lng }))),
-    color: ZONE_PALETTE[idx % ZONE_PALETTE.length],
-  }));
+  const summaries: ZoneSummary[] = Array.from(zones.entries()).map(([name, info], idx) => {
+    const polyMatch = network.zones?.find(
+      (zp) => zp.name.trim().toLowerCase() === name.trim().toLowerCase()
+    );
+    return {
+      name,
+      nodeCount: info.nodes.length,
+      linkCount: info.links,
+      customerCount: info.customers,
+      totalDemand: info.demand,
+      hull:
+        polyMatch && polyMatch.coordinates.length >= 3
+          ? polyMatch.coordinates
+          : convexHullLatLng(info.nodes.map((n) => ({ lat: n.lat, lng: n.lng }))),
+      color: polyMatch?.color || ZONE_PALETTE[idx % ZONE_PALETTE.length],
+    };
+  });
+
+  if (network.zones && network.zones.length > 0) {
+    const seenNames = new Set(summaries.map((s) => s.name.trim().toLowerCase()));
+    network.zones.forEach((zp, idx) => {
+      const key = zp.name.trim().toLowerCase();
+      if (!seenNames.has(key)) {
+        seenNames.add(key);
+        summaries.push({
+          name: zp.name,
+          nodeCount: 0,
+          linkCount: 0,
+          customerCount: 0,
+          totalDemand: 0,
+          hull: zp.coordinates,
+          color: zp.color || ZONE_PALETTE[(summaries.length + idx) % ZONE_PALETTE.length],
+        });
+      }
+    });
+  }
+
+  return summaries;
 }
 
 export interface ExampleScriptItem {
   id: string;
   title: string;
+  titleId?: string;
   description: string;
+  descriptionEn?: string;
   code: string;
 }
 
@@ -1188,7 +1327,9 @@ export const EPANETJS_EXAMPLE_SCRIPTS: ExampleScriptItem[] = [
   {
     id: 'select-small-pipes',
     title: 'Select small pipes',
+    titleId: 'Pilih pipa berdiameter kecil',
     description: 'Pilih seluruh pipa dengan diameter <= 100 mm.',
+    descriptionEn: 'Select all pipes with diameter <= 100 mm.',
     code: `const small = pipes().filter(p => p.diameter <= 100);
 select(small.map(p => ({ kind: 'link', id: p.id })));
 log(\`Dipilih \${small.length} pipa dengan diameter <= 100.\`);
@@ -1197,7 +1338,9 @@ table(small.map(p => ({ ID: p.id, Diameter: p.diameter, Length: p.length, Status
   {
     id: 'length-by-diameter',
     title: 'Pipe length by diameter',
+    titleId: 'Rekap panjang pipa per diameter',
     description: 'Rekap total panjang pipa berdasarkan diameter.',
+    descriptionEn: 'Summarize total pipe length grouped by diameter.',
     code: `const byDiam = {};
 pipes().forEach(p => {
   byDiam[p.diameter] = (byDiam[p.diameter] || 0) + p.length;
@@ -1211,7 +1354,9 @@ log('Rekap panjang pipa selesai.');`,
   {
     id: 'scale-demands',
     title: 'Scale demands by a percentage',
+    titleId: 'Skalakan demand (+15%)',
     description: 'Skalakan base demand junction yang terpilih (atau semua) sebesar +15%.',
+    descriptionEn: 'Scale base demand on junctions by +15%.',
     code: `const factor = 1.15;
 let count = 0;
 junctions().forEach(j => {
@@ -1224,7 +1369,9 @@ log(\`Demand pada \${count} junction diskalakan ×\${factor}.\`);`,
   {
     id: 'export-pipes-csv',
     title: 'Export pipes to CSV',
+    titleId: 'Ekspor data pipa ke CSV',
     description: 'Buat output CSV dari seluruh pipa lengkap dengan hasil simulasi.',
+    descriptionEn: 'Generate a CSV output of all pipes including simulation results.',
     code: `const ts = latestTimestep();
 const header = 'id,fromNode,toNode,length,diameter,roughness,flow,velocity';
 const rows = pipes().map(p => {
@@ -1236,7 +1383,9 @@ log([header, ...rows].join('\\n'));`,
   {
     id: 'count-by-custom-attr',
     title: 'Count by custom attribute',
+    titleId: 'Hitung berdasarkan atribut kustom',
     description: 'Hitung jumlah aset berdasarkan atribut material atau zona.',
+    descriptionEn: 'Count pipes grouped by material, custom attribute, or zone.',
     code: `const counts = {};
 pipes().forEach(p => {
   const key = p.material || p.customAttributes?.Material || p.tag || 'Belum Diisi';
@@ -1247,7 +1396,9 @@ table(Object.entries(counts).map(([Atribut, Jumlah]) => ({ Atribut, Jumlah })));
   {
     id: 'expand-selection-hop',
     title: 'Expand selection by one hop',
+    titleId: 'Perluas seleksi satu langkah',
     description: 'Perluas pilihan saat ini satu langkah ke node/link tetangga.',
+    descriptionEn: 'Expand the current map selection by one topological hop.',
     code: `const curr = getSelection();
 if (curr.length === 0) {
   log('Pilih 1 node atau link terlebih dahulu di peta.');
@@ -1275,7 +1426,9 @@ if (curr.length === 0) {
   {
     id: 'trace-zone',
     title: 'Trace the zone around the selection',
+    titleId: 'Telusuri zona DMA dari pilihan',
     description: 'Telusuri sub-jaringan DMA (berhenti pada katup batas atau pipa tertutup).',
+    descriptionEn: 'Trace the DMA sub-network bounded by closed links or PRV/PSV valves.',
     code: `const start = getSelection()[0] || { kind: 'node', id: nodes()[0]?.id };
 if (!start?.id) {
   log('Tidak ada node di jaringan.');
@@ -1291,7 +1444,9 @@ if (!start?.id) {
   {
     id: 'summarise-zones',
     title: 'Summarise each zone',
+    titleId: 'Ringkasan tiap zona DMA',
     description: 'Ringkasan node, pipa, pelanggan, dan total demand tiap zona/DMA.',
+    descriptionEn: 'Summarize nodes, links, customer points, and total demand per zone.',
     code: `const zs = zones();
 table(zs.map(z => ({
   Zona: z.name,
@@ -1304,7 +1459,9 @@ table(zs.map(z => ({
   {
     id: 'tag-assets-zone',
     title: 'Tag assets with their zone',
+    titleId: 'Beri tag zona pada aset',
     description: 'Berikan label zona DMA otomatis ke node berdasarkan keterhubungan sumber.',
+    descriptionEn: 'Automatically assign DMA zone tags to untagged nodes.',
     code: `let updated = 0;
 nodes().forEach(n => {
   if (!n.tag) {
@@ -1318,7 +1475,9 @@ log(\`Ditambahkan tag zona pada \${updated} node.\`);`,
   {
     id: 'network-review-report',
     title: 'Network review report',
+    titleId: 'Laporan tinjauan jaringan',
     description: 'Jalankan audit topologi lengkap (orphan, persilangan, konektivitas, atribut).',
+    descriptionEn: 'Run a full topology & attribute audit (orphans, crossings, connectivity, attributes).',
     code: `const r = review();
 table([
   { Pemeriksaan: 'Orphan Assets', Temuan: r.orphans.length },
@@ -1331,7 +1490,9 @@ table([
   {
     id: 'upsize-fastest-pipes',
     title: 'Upsize the fastest pipes',
+    titleId: 'Perbesar pipa berkecepatan tinggi',
     description: 'Naikkan diameter 1 ukuran ke atas bagi pipa berkecepatan > 1.5 m/s.',
+    descriptionEn: 'Increase diameter by +50 mm for pipes with velocity > 1.5 m/s.',
     code: `const ts = latestTimestep();
 if (!ts) {
   log('Jalankan Simulasi terlebih dahulu.');
@@ -1351,7 +1512,9 @@ if (!ts) {
   {
     id: 'impact-closing-pipes',
     title: 'Impact of closing the selected pipes',
+    titleId: 'Dampak penutupan pipa terpilih',
     description: 'Cek jumlah node yang berisiko terputus jika pipa terpilih ditutup.',
+    descriptionEn: 'Check how many sub-networks become isolated if selected pipes are closed.',
     code: `const selLinks = getSelection().filter(s => s.kind === 'link');
 if (selLinks.length === 0) {
   log('Pilih minimal 1 pipa di peta.');
@@ -1363,7 +1526,9 @@ if (selLinks.length === 0) {
   {
     id: 'where-water-from',
     title: 'Where does this node get its water?',
+    titleId: 'Telusuri sumber air ke node',
     description: 'Temukan jalur suplai hidrolik terdekat dari reservoir menuju node terpilih.',
+    descriptionEn: 'Find the shortest active hydraulic supply path from a source to the selected node.',
     code: `const selNode = getSelection().find(s => s.kind === 'node')?.id || junctions()[0]?.id;
 const res = nodes().find(n => n.type === 'reservoir' || n.type === 'tank')?.id;
 if (selNode && res) {
@@ -1379,7 +1544,9 @@ if (selNode && res) {
   {
     id: 'renew-oldest-pipes',
     title: 'Renew the oldest pipes',
+    titleId: 'Perbarui kekasaran pipa lama',
     description: 'Identifikasi dan perbarui kekasaran pipa lama (installYear < 1995).',
+    descriptionEn: 'Identify older pipes (installYear < 1995) and restore Hazen-Williams C=135.',
     code: `let renewed = 0;
 pipes().forEach(p => {
   if ((p.installYear || 2015) < 1995) {
@@ -1393,7 +1560,9 @@ log(\`\${renewed} pipa tua diperbarui kekasarannya menjadi C=135.\`);`,
   {
     id: 'infer-missing-attributes',
     title: 'Infer missing pipe attributes',
+    titleId: 'Lengkapi atribut pipa yang kosong',
     description: 'Isi material default dan tahun pasang untuk pipa yang belum lengkap.',
+    descriptionEn: 'Fill missing default material and install year values for pipes.',
     code: `let filled = 0;
 pipes().forEach(p => {
   if (!p.material) {
@@ -1410,7 +1579,9 @@ log(\`Atribut default diisi untuk \${filled} pipa.\`);`,
   {
     id: 'pattern-curve-usage',
     title: 'Pattern and curve usage',
+    titleId: 'Audit pemakaian pola & kurva',
     description: 'Audit pemakaian Pattern dan Curve di seluruh node & pompa.',
+    descriptionEn: 'Audit demand pattern usage across all junctions.',
     code: `const patUse = {};
 junctions().forEach(j => {
   const k = j.patternId || '(Tanpa Pola)';
@@ -1418,14 +1589,135 @@ junctions().forEach(j => {
 });
 table(Object.entries(patUse).map(([Pattern, Junction_Count]) => ({ Pattern, Junction_Count })));`,
   },
+  {
+    id: 'find-critical-pipes',
+    title: 'Find critical pipes in network',
+    titleId: 'Temukan pipa kritis di jaringan',
+    description: 'Analisis pipa kritis (single-point-of-failure) via network.trace, pilih di peta, dan lampirkan CSV.',
+    descriptionEn: 'Find critical single-point-of-failure pipes via network.trace, select them on map, and attach CSV.',
+    code: `const sources = [...network.reservoirs(), ...network.tanks()];
+const allJunctions = network.junctions();
+if (sources.length === 0 || allJunctions.length === 0) {
+  log('Perlu minimal 1 reservoir/tank dan 1 junction untuk analisis pipa kritis.');
+} else {
+  const baseline = new Set();
+  sources.forEach(s => {
+    network.trace('node', s.id, 'connected').nodeIds.forEach(id => baseline.add(id));
+  });
+  const ts = latestTimestep();
+  const critical = [];
+  network.pipes().forEach(p => {
+    if (p.status === 'Closed') return;
+    const reachable = new Set();
+    sources.forEach(s => {
+      network.trace({ startId: s.id, kind: 'node', mode: 'connected', excludedLinkIds: [p.id] })
+        .nodeIds.forEach(id => reachable.add(id));
+    });
+    const lost = allJunctions.filter(j => baseline.has(j.id) && !reachable.has(j.id));
+    if (lost.length > 0) {
+      const lostDemand = lost.reduce((acc, j) => acc + Math.max(0, j.baseDemand || 0), 0);
+      critical.push({
+        Pipe_ID: p.id,
+        From_To: \`\${p.fromNode} -> \${p.toNode}\`,
+        Diameter_mm: p.diameter,
+        Lost_Junctions: lost.length,
+        Lost_Demand: Number(lostDemand.toFixed(2)),
+        Flow: ts?.links[p.id] ? Number(Math.abs(ts.links[p.id].flow).toFixed(2)) : '-',
+        Affected_Nodes: lost.slice(0, 6).map(j => j.id).join(', ') + (lost.length > 6 ? '…' : ''),
+      });
+    }
+  });
+  critical.sort((a, b) => b.Lost_Demand - a.Lost_Demand || b.Lost_Junctions - a.Lost_Junctions);
+  selection.set(critical.map(c => ({ kind: 'link', id: c.Pipe_ID })));
+  table(critical);
+  const csvHeader = 'Pipe_ID,From_To,Diameter_mm,Lost_Junctions,Lost_Demand,Flow,Affected_Nodes';
+  const csvLines = critical.map(c =>
+    [c.Pipe_ID, \`"\${c.From_To}"\`, c.Diameter_mm, c.Lost_Junctions, c.Lost_Demand, c.Flow, \`"\${c.Affected_Nodes}"\`].join(',')
+  );
+  ui.attachFile('critical_pipes.csv', [csvHeader, ...csvLines].join('\\n'), 'text/csv;charset=utf-8');
+  log(\`Ditemukan \${critical.length} pipa kritis (single point of failure) dari \${network.pipes().length} pipa.\`);
+}`,
+  },
 ];
+
+export interface ScriptAttachedFile {
+  id: string;
+  filename: string;
+  content: string;
+  mimeType: string;
+  sizeBytes: number;
+}
 
 export interface ScriptExecutionResult {
   logs: string[];
   tableRows: Array<Record<string, string | number>> | null;
+  attachedFiles: ScriptAttachedFile[];
+  durationMs: number;
+  executedAt: string;
+  code?: string;
+  toastMessage?: string;
   error?: string;
   modifiedNetwork?: HydraulicNetwork;
   newSelection?: Array<{ kind: 'node' | 'link'; id: string }>;
+}
+
+function inferScriptMimeType(filename: string): string {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith('.csv')) return 'text/csv;charset=utf-8';
+  if (lower.endsWith('.geojson')) return 'application/geo+json;charset=utf-8';
+  if (lower.endsWith('.json')) return 'application/json;charset=utf-8';
+  if (lower.endsWith('.inp') || lower.endsWith('.rpt') || lower.endsWith('.txt')) {
+    return 'text/plain;charset=utf-8';
+  }
+  return 'text/plain;charset=utf-8';
+}
+
+function normalizeScriptSelectionItems(
+  input: unknown,
+  draft: HydraulicNetwork
+): Array<{ kind: 'node' | 'link'; id: string }> {
+  const rawList = Array.isArray(input) ? input : input ? [input] : [];
+  const seen = new Set<string>();
+  const resolved: Array<{ kind: 'node' | 'link'; id: string }> = [];
+
+  for (const item of rawList) {
+    if (typeof item === 'string') {
+      const id = item.trim();
+      if (!id) continue;
+      const kind: 'node' | 'link' | null = draft.nodes[id]
+        ? 'node'
+        : draft.links[id]
+          ? 'link'
+          : null;
+      if (!kind) continue;
+      const key = `${kind}:${id}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        resolved.push({ kind, id });
+      }
+      continue;
+    }
+    if (item && typeof item === 'object') {
+      const rec = item as { kind?: unknown; id?: unknown };
+      const id = typeof rec.id === 'string' ? rec.id.trim() : '';
+      if (!id) continue;
+      const kind: 'node' | 'link' | null =
+        rec.kind === 'node' || rec.kind === 'link'
+          ? rec.kind
+          : draft.nodes[id]
+            ? 'node'
+            : draft.links[id]
+              ? 'link'
+              : null;
+      if (!kind) continue;
+      const key = `${kind}:${id}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        resolved.push({ kind, id });
+      }
+    }
+  }
+  return resolved;
 }
 
 export function runEpanetScript(
@@ -1436,12 +1728,75 @@ export function runEpanetScript(
   currentSelection: Array<{ kind: 'node' | 'link'; id: string }>,
   findPathFn: (fromId: string, toId: string) => { nodeIds: string[]; linkIds: string[] } | null
 ): ScriptExecutionResult {
+  const startTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const executedAt = new Date().toISOString();
   // Deep clone network so scripts can safely mutate copies and call commit()
   const draft: HydraulicNetwork = JSON.parse(JSON.stringify(network));
   const logs: string[] = [];
+  const attachedFiles: ScriptAttachedFile[] = [];
   let tableRows: Array<Record<string, string | number>> | null = null;
   let committed = false;
   let newSelection: Array<{ kind: 'node' | 'link'; id: string }> | undefined;
+  let toastMessage: string | undefined;
+
+  const activeTs = simResult?.timesteps[timestepIndex] ?? simResult?.timesteps[0];
+
+  const appendLog = (prefix: string, args: unknown[]) => {
+    const line = args
+      .map((a) => {
+        if (a instanceof Error) return a.message;
+        if (typeof a === 'object' && a !== null) {
+          try {
+            return JSON.stringify(a);
+          } catch {
+            return String(a);
+          }
+        }
+        return String(a);
+      })
+      .join(' ');
+    logs.push(prefix ? `${prefix} ${line}` : line);
+  };
+
+  const runTrace = (
+    arg1:
+      | 'node'
+      | 'link'
+      | string
+      | {
+          startId: string;
+          kind?: 'node' | 'link';
+          mode?: 'connected' | TraceMode;
+          excludedLinkIds?: string[];
+        },
+    arg2?: string | 'connected' | TraceMode,
+    arg3?: 'connected' | TraceMode
+  ) => {
+    if (arg1 && typeof arg1 === 'object') {
+      const id = String(arg1.startId || '');
+      const kind: 'node' | 'link' =
+        arg1.kind === 'node' || arg1.kind === 'link'
+          ? arg1.kind
+          : draft.links[id] && !draft.nodes[id]
+            ? 'link'
+            : 'node';
+      const mode = arg1.mode ?? 'boundary';
+      const excluded =
+        Array.isArray(arg1.excludedLinkIds) && arg1.excludedLinkIds.length > 0
+          ? new Set(arg1.excludedLinkIds.map(String))
+          : undefined;
+      return traceNetwork(draft, kind, id, mode, activeTs, excluded);
+    }
+
+    if ((arg1 === 'node' || arg1 === 'link') && typeof arg2 === 'string' && !draft.nodes[arg1] && !draft.links[arg1]) {
+      return traceNetwork(draft, arg1, arg2, (arg3 as 'connected' | TraceMode) || 'boundary', activeTs);
+    }
+
+    const startId = String(arg1 || '');
+    const inferredKind: 'node' | 'link' = draft.links[startId] && !draft.nodes[startId] ? 'link' : 'node';
+    const mode = (typeof arg2 === 'string' ? arg2 : 'boundary') as 'connected' | TraceMode;
+    return traceNetwork(draft, inferredKind, startId, mode, activeTs);
+  };
 
   const api = {
     nodes: () => Object.values(draft.nodes),
@@ -1451,29 +1806,94 @@ export function runEpanetScript(
     pumps: () => Object.values(draft.links).filter((l) => l.type === 'pump'),
     valves: () => Object.values(draft.links).filter((l) => l.type === 'valve'),
     customerPoints: () => Object.values(draft.customerPoints ?? {}),
-    latestTimestep: () => simResult?.timesteps[timestepIndex] ?? simResult?.timesteps[0] ?? null,
+    latestTimestep: () => activeTs ?? null,
     results: simResult,
     review: () => runNetworkReview(draft),
     zones: () => computeZoneSummaries(draft),
     trace: (kind: 'node' | 'link', id: string, mode: 'connected' | TraceMode = 'boundary') =>
-      traceNetwork(draft, kind, id, mode, simResult?.timesteps[timestepIndex] ?? simResult?.timesteps[0]),
+      traceNetwork(draft, kind, id, mode, activeTs),
     findPath: findPathFn,
     getSelection: () => currentSelection,
     select: (items: Array<{ kind: 'node' | 'link'; id: string }>) => {
-      newSelection = items;
+      newSelection = normalizeScriptSelectionItems(items, draft);
     },
     commit: () => {
       committed = true;
     },
-    log: (...args: unknown[]) => {
-      logs.push(
-        args
-          .map((a) => (typeof a === 'object' ? JSON.stringify(a) : String(a)))
-          .join(' ')
-      );
-    },
+    log: (...args: unknown[]) => appendLog('', args),
     table: (rows: Array<Record<string, string | number>>) => {
       if (Array.isArray(rows)) tableRows = rows;
+    },
+    network: {
+      name: draft.name,
+      options: draft.options,
+      raw: draft,
+      nodes: () => Object.values(draft.nodes),
+      junctions: () => Object.values(draft.nodes).filter((n) => n.type === 'junction'),
+      reservoirs: () => Object.values(draft.nodes).filter((n) => n.type === 'reservoir'),
+      tanks: () => Object.values(draft.nodes).filter((n) => n.type === 'tank'),
+      links: () => Object.values(draft.links),
+      pipes: () => Object.values(draft.links).filter((l) => l.type === 'pipe'),
+      pumps: () => Object.values(draft.links).filter((l) => l.type === 'pump'),
+      valves: () => Object.values(draft.links).filter((l) => l.type === 'valve'),
+      customerPoints: () => Object.values(draft.customerPoints ?? {}),
+      getNode: (id: string) => draft.nodes[id] ?? null,
+      getLink: (id: string) => draft.links[id] ?? null,
+      zones: () => computeZoneSummaries(draft),
+      review: () => runNetworkReview(draft),
+      findPath: findPathFn,
+      trace: runTrace,
+      commit: () => {
+        committed = true;
+      },
+    },
+    selection: {
+      get: () => currentSelection,
+      set: (items: unknown) => {
+        newSelection = normalizeScriptSelectionItems(items, draft);
+        return newSelection;
+      },
+      clear: () => {
+        newSelection = [];
+        return [];
+      },
+    },
+    ui: {
+      log: (...args: unknown[]) => appendLog('', args),
+      table: (rows: Array<Record<string, string | number>>) => {
+        if (Array.isArray(rows)) tableRows = rows;
+      },
+      toast: (msg: string) => {
+        toastMessage = String(msg ?? '');
+        if (toastMessage) logs.push(toastMessage);
+      },
+      attachFile: (filename: string, content: unknown, mimeType?: string) => {
+        const cleanName =
+          String(filename || 'script_output.txt')
+            .trim()
+            .replace(/^.*[\\/]/, '') || 'script_output.txt';
+        const strContent =
+          typeof content === 'string'
+            ? content
+            : JSON.stringify(content ?? '', null, 2);
+        const resolvedMime = mimeType || inferScriptMimeType(cleanName);
+        const sizeBytes = new TextEncoder().encode(strContent).length;
+        const file: ScriptAttachedFile = {
+          id: `file_${attachedFiles.length + 1}_${cleanName}`,
+          filename: cleanName,
+          content: strContent,
+          mimeType: resolvedMime,
+          sizeBytes,
+        };
+        attachedFiles.push(file);
+        return file;
+      },
+    },
+    console: {
+      log: (...args: unknown[]) => appendLog('', args),
+      info: (...args: unknown[]) => appendLog('', args),
+      warn: (...args: unknown[]) => appendLog('[WARN]', args),
+      error: (...args: unknown[]) => appendLog('[ERROR]', args),
     },
   };
 
@@ -1497,6 +1917,10 @@ export function runEpanetScript(
       'commit',
       'log',
       'table',
+      'network',
+      'selection',
+      'ui',
+      'console',
       code
     );
     fn(
@@ -1517,19 +1941,35 @@ export function runEpanetScript(
       api.select,
       api.commit,
       api.log,
-      api.table
+      api.table,
+      api.network,
+      api.selection,
+      api.ui,
+      api.console
     );
 
+    const endTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
     return {
       logs,
       tableRows,
+      attachedFiles,
+      durationMs: Math.max(0, Math.round(endTime - startTime)),
+      executedAt,
+      code,
+      toastMessage,
       modifiedNetwork: committed ? draft : undefined,
       newSelection,
     };
   } catch (err) {
+    const endTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
     return {
       logs,
       tableRows,
+      attachedFiles,
+      durationMs: Math.max(0, Math.round(endTime - startTime)),
+      executedAt,
+      code,
+      toastMessage,
       error: err instanceof Error ? err.message : String(err),
     };
   }
@@ -1541,8 +1981,10 @@ export function runEpanetScript(
  */
 export function generateScriptFromPrompt(
   prompt: string,
-  network: HydraulicNetwork
+  network: HydraulicNetwork,
+  lang: 'id' | 'en' = 'id'
 ): { code: string; summary: string } {
+  const isEn = lang === 'en';
   const q = prompt.trim().toLowerCase();
 
   // 1. Velocity / fast pipes / upsize
@@ -1557,10 +1999,12 @@ export function generateScriptFromPrompt(
     const threshold = thresholdMatch ? Number(thresholdMatch[1].replace(',', '.')) : 1.5;
     if (q.includes('naik') || q.includes('perbesar') || q.includes('upsize') || q.includes('ubah')) {
       return {
-        summary: `Naikkan diameter +50 mm untuk pipa dengan kecepatan > ${threshold} m/s`,
+        summary: isEn
+          ? `Upsize diameter by +50 mm for pipes with velocity > ${threshold} m/s`
+          : `Naikkan diameter +50 mm untuk pipa dengan kecepatan > ${threshold} m/s`,
         code: `const ts = latestTimestep();
 if (!ts) {
-  log('Jalankan Simulasi terlebih dahulu agar kecepatan pipa tersedia.');
+  log('${isEn ? 'Run Simulation first so pipe velocities are available.' : 'Jalankan Simulasi terlebih dahulu agar kecepatan pipa tersedia.'}');
 } else {
   let updated = 0;
   const rows = [];
@@ -1570,64 +2014,70 @@ if (!ts) {
       const oldD = p.diameter;
       p.diameter += 50;
       updated++;
-      rows.push({ Pipa: p.id, V_ms: Number(v.toFixed(2)), Diameter_Lama: oldD, Diameter_Baru: p.diameter });
+      rows.push({ Pipe: p.id, V_ms: Number(v.toFixed(2)), Old_Diam: oldD, New_Diam: p.diameter });
     }
   });
   commit();
   if (rows.length > 0) table(rows);
-  log(\`\${updated} pipa diperbesar +50 mm (batas v > ${threshold} m/s).\`);
+  log(\`${isEn ? '${updated} pipe(s) upsized by +50 mm' : '${updated} pipa diperbesar +50 mm'} (v > ${threshold} m/s).\`);
 }`,
       };
     }
     return {
-      summary: `Cari pipa dengan kecepatan di atas ${threshold} m/s`,
+      summary: isEn
+        ? `Find pipes with velocity above ${threshold} m/s`
+        : `Cari pipa dengan kecepatan di atas ${threshold} m/s`,
       code: `const ts = latestTimestep();
 if (!ts) {
-  log('Jalankan Simulasi terlebih dahulu.');
+  log('${isEn ? 'Run Simulation first.' : 'Jalankan Simulasi terlebih dahulu.'}');
 } else {
   const fast = pipes().filter(p => (ts.links[p.id]?.velocity || 0) > ${threshold});
   select(fast.map(p => ({ kind: 'link', id: p.id })));
   table(fast.map(p => ({
-    Pipa: p.id,
+    Pipe: p.id,
     Diameter_mm: p.diameter,
-    Debit: Number((ts.links[p.id]?.flow || 0).toFixed(2)),
-    Kecepatan_ms: Number((ts.links[p.id]?.velocity || 0).toFixed(2)),
+    Flow: Number((ts.links[p.id]?.flow || 0).toFixed(2)),
+    Velocity_ms: Number((ts.links[p.id]?.velocity || 0).toFixed(2)),
   })));
-  log(\`Ditemukan \${fast.length} pipa dengan kecepatan > ${threshold} m/s.\`);
+  log(\`${isEn ? 'Found ${fast.length} pipe(s) with velocity' : 'Ditemukan ${fast.length} pipa dengan kecepatan'} > ${threshold} m/s.\`);
 }`,
     };
   }
 
   // 2. Low / critical pressure junctions
-  if (q.includes('tekanan') || q.includes('pressure') || q.includes('kritis') || q.includes('rendah')) {
+  if (q.includes('tekanan') || q.includes('pressure') || q.includes('kritis') || q.includes('rendah') || q.includes('low')) {
     const pMatch = q.match(/(\d+(?:[.,]\d+)?)\s*(?:m|bar|psi)?/);
     const limit = pMatch ? Number(pMatch[1].replace(',', '.')) : 15;
     return {
-      summary: `Identifikasi junction bertekanan di bawah ${limit}`,
+      summary: isEn
+        ? `Identify junctions with pressure below ${limit}`
+        : `Identifikasi junction bertekanan di bawah ${limit}`,
       code: `const ts = latestTimestep();
 if (!ts) {
-  log('Jalankan Simulasi terlebih dahulu.');
+  log('${isEn ? 'Run Simulation first.' : 'Jalankan Simulasi terlebih dahulu.'}');
 } else {
   const low = junctions().filter(j => (ts.nodes[j.id]?.pressure ?? 999) < ${limit});
   select(low.map(j => ({ kind: 'node', id: j.id })));
   table(low.map(j => ({
     Junction: j.id,
-    Zona: j.tag || '-',
-    Elevasi: j.elevation,
-    Tekanan: Number((ts.nodes[j.id]?.pressure ?? 0).toFixed(2)),
+    Zone: j.tag || '-',
+    Elevation: j.elevation,
+    Pressure: Number((ts.nodes[j.id]?.pressure ?? 0).toFixed(2)),
   })));
-  log(\`Ditemukan \${low.length} junction dengan tekanan < ${limit}.\`);
+  log(\`${isEn ? 'Found ${low.length} junction(s) with pressure' : 'Ditemukan ${low.length} junction dengan tekanan'} < ${limit}.\`);
 }`,
     };
   }
 
   // 3. Scale demand
-  if (q.includes('demand') || q.includes('kebutuhan') || q.includes('beban') || q.includes('naikkan') || q.includes('skala')) {
+  if (q.includes('demand') || q.includes('kebutuhan') || q.includes('beban') || q.includes('naikkan') || q.includes('skala') || q.includes('scale')) {
     const pctMatch = q.match(/(\d+(?:[.,]\d+)?)\s*%/);
     const pct = pctMatch ? Number(pctMatch[1].replace(',', '.')) : 15;
-    const factor = q.includes('turun') || q.includes('kurang') ? 1 - pct / 100 : 1 + pct / 100;
+    const factor = q.includes('turun') || q.includes('kurang') || q.includes('reduce') ? 1 - pct / 100 : 1 + pct / 100;
     return {
-      summary: `Skalakan demand seluruh junction dengan faktor ×${factor.toFixed(2)}`,
+      summary: isEn
+        ? `Scale demand across all junctions by factor ×${factor.toFixed(2)}`
+        : `Skalakan demand seluruh junction dengan faktor ×${factor.toFixed(2)}`,
       code: `const factor = ${factor.toFixed(3)};
 let count = 0;
 junctions().forEach(j => {
@@ -1635,17 +2085,19 @@ junctions().forEach(j => {
   count++;
 });
 commit();
-log(\`Base demand pada \${count} junction disesuaikan ×\${factor}.\`);`,
+log(\`${isEn ? 'Scaled base demand on ${count} junction(s) by ×${factor}.' : 'Base demand pada ${count} junction disesuaikan ×${factor}.'}\`);`,
     };
   }
 
   // 4. Diameter replacement / small pipes
-  if (q.includes('diameter') || q.includes('pipa kecil') || q.includes('100')) {
+  if (q.includes('diameter') || q.includes('pipa kecil') || q.includes('small pipe') || q.includes('100')) {
     const nums = q.match(/\d+/g)?.map(Number) ?? [100, 150];
     const fromD = nums[0] ?? 100;
     const toD = nums[1] ?? fromD + 50;
     return {
-      summary: `Upgrade pipa berdiameter <= ${fromD} mm menjadi ${toD} mm`,
+      summary: isEn
+        ? `Upgrade pipes with diameter <= ${fromD} mm to ${toD} mm`
+        : `Upgrade pipa berdiameter <= ${fromD} mm menjadi ${toD} mm`,
       code: `let changed = 0;
 const rows = [];
 pipes().forEach(p => {
@@ -1653,20 +2105,22 @@ pipes().forEach(p => {
     const prev = p.diameter;
     p.diameter = ${toD};
     changed++;
-    rows.push({ Pipa: p.id, Sebelum_mm: prev, Sesudah_mm: p.diameter, Panjang_m: p.length });
+    rows.push({ Pipe: p.id, Before_mm: prev, After_mm: p.diameter, Length_m: p.length });
   }
 });
 commit();
 table(rows);
-log(\`\${changed} pipa <= ${fromD} mm diperbarui menjadi ${toD} mm.\`);`,
+log(\`${isEn ? '${changed} pipe(s) <= ${fromD} mm updated to ${toD} mm.' : '${changed} pipa <= ${fromD} mm diperbarui menjadi ${toD} mm.'}\`);`,
     };
   }
 
   // 5. Roughness / pipe aging / C value
-  if (q.includes('kekasaran') || q.includes('roughness') || q.includes('tua') || q.includes('hdpe') || q.includes('pvc')) {
+  if (q.includes('kekasaran') || q.includes('roughness') || q.includes('tua') || q.includes('old') || q.includes('hdpe') || q.includes('pvc')) {
     const cVal = q.includes('hdpe') ? 145 : q.includes('pvc') ? 140 : 130;
     return {
-      summary: `Standarisasi kekasaran pipa (C=${cVal}) & lengkapi material`,
+      summary: isEn
+        ? `Standardize pipe roughness (C=${cVal}) & fill material`
+        : `Standarisasi kekasaran pipa (C=${cVal}) & lengkapi material`,
       code: `let count = 0;
 pipes().forEach(p => {
   p.roughness = ${cVal};
@@ -1674,40 +2128,62 @@ pipes().forEach(p => {
   count++;
 });
 commit();
-log(\`Kekasaran \${count} pipa disetel ke C=${cVal}.\`);`,
+log(\`${isEn ? 'Roughness on ${count} pipe(s) set to C=' : 'Kekasaran ${count} pipa disetel ke C='}${cVal}.\`);`,
     };
   }
 
-  // 6. Zone summary / review / topology fallback
+  // 6. Critical pipes / single point of failure / trace
+  if (
+    q.includes('pipa kritis') ||
+    q.includes('critical pipe') ||
+    q.includes('single point') ||
+    q.includes('kritis')
+  ) {
+    const preset = EPANETJS_EXAMPLE_SCRIPTS.find((s) => s.id === 'find-critical-pipes');
+    if (preset) {
+      return {
+        summary: isEn
+          ? 'Identify critical single-point-of-failure pipes via network.trace & export CSV'
+          : 'Identifikasi pipa kritis (single point of failure) via network.trace & ekspor CSV',
+        code: preset.code,
+      };
+    }
+  }
+
+  // 7. Zone summary / review / topology fallback
   if (q.includes('review') || q.includes('cek') || q.includes('audit') || q.includes('error')) {
     return {
-      summary: 'Audit topologi jaringan lengkap (Orphan, Crossing, Connectivity)',
+      summary: isEn
+        ? 'Full network topology audit (Orphans, Crossings, Connectivity)'
+        : 'Audit topologi jaringan lengkap (Orphan, Crossing, Connectivity)',
       code: `const r = review();
 table([
-  { Pemeriksaan: 'Orphan Assets', Temuan: r.orphans.length },
-  { Pemeriksaan: 'Proximity Check', Temuan: r.proximity.length },
-  { Pemeriksaan: 'Crossing Pipes', Temuan: r.crossingPipes.length },
-  { Pemeriksaan: 'Connectivity Trace', Temuan: r.disconnectedSubnets.length },
-  { Pemeriksaan: 'Model Attributes', Temuan: r.attributeIssues.length },
+  { Check: 'Orphan Assets', Issues: r.orphans.length },
+  { Check: 'Proximity Check', Issues: r.proximity.length },
+  { Check: 'Crossing Pipes', Issues: r.crossingPipes.length },
+  { Check: 'Connectivity Trace', Issues: r.disconnectedSubnets.length },
+  { Check: 'Model Attributes', Issues: r.attributeIssues.length },
 ]);
-log('Audit topologi jaringan selesai.');`,
+log('${isEn ? 'Network topology audit completed.' : 'Audit topologi jaringan selesai.'}');`,
     };
   }
 
   // Default: comprehensive DMA summary matching active network
   const zoneCount = computeZoneSummaries(network).length;
   return {
-    summary: `Ringkasan jaringan (${Object.keys(network.links).length} link, ${zoneCount} zona DMA)`,
+    summary: isEn
+      ? `Network summary (${Object.keys(network.links).length} links, ${zoneCount} DMA zones)`
+      : `Ringkasan jaringan (${Object.keys(network.links).length} link, ${zoneCount} zona DMA)`,
     code: `const ts = latestTimestep();
 const zs = zones();
 table(zs.map(z => ({
-  Zona: z.name,
-  Node: z.nodeCount,
-  Link: z.linkCount,
-  Pelanggan: z.customerCount,
+  Zone: z.name,
+  Nodes: z.nodeCount,
+  Links: z.linkCount,
+  Customers: z.customerCount,
   Total_Demand: Number(z.totalDemand.toFixed(2)),
 })));
-log(\`Ringkasan \${zs.length} zona selesai. \${ts ? 'Tekanan min: ' + ts.minPressure.toFixed(2) : 'Belum disimulasikan.'}\`);`,
+log(\`${isEn ? 'Summarized ${zs.length} zone(s).' : 'Ringkasan ${zs.length} zona selesai.'} \${ts ? '${isEn ? 'Min pressure: ' : 'Tekanan min: '}' + ts.minPressure.toFixed(2) : '${isEn ? 'Not simulated yet.' : 'Belum disimulasikan.'}'}\`);`,
   };
 }
 

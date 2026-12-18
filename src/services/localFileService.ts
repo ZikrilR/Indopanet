@@ -26,6 +26,7 @@ interface ElectronDesktopBridge {
     existingPath?: string;
   }) => Promise<{ canceled?: boolean; filePath?: string; name?: string }>;
   consumePendingFile?: () => Promise<{ filePath: string; name: string; content: string } | null>;
+  readBundledAsset?: (relPath: string) => Promise<string | null>;
   onOpenExternalFile?: (cb: (payload: { filePath: string; name: string; content: string }) => void) => () => void;
 }
 
@@ -201,9 +202,9 @@ export async function pickLocalProjectFile(): Promise<
       multiple: false,
       types: [
         {
-          description: 'Proyek Indopanet & EPANET (.indopanet.json, .json, .inp)',
+          description: 'Proyek Indopanet & EPANET (.idpnet.json, .json, .inp)',
           accept: {
-            'application/json': ['.json', '.indopanet.json', '.ejsdb'],
+            'application/json': ['.json', '.idpnet.json', '.indopanet.json', '.ejsdb'],
             'text/plain': ['.inp'],
           },
         },
@@ -277,7 +278,7 @@ export async function saveToLocalDisk(opts: {
         types: [
           isInp
             ? { description: 'EPANET Input File (.inp)', accept: { 'text/plain': ['.inp'] } }
-            : { description: 'Proyek Indopanet (.indopanet.json)', accept: { 'application/json': ['.json'] } },
+            : { description: 'Proyek Indopanet (.idpnet.json)', accept: { 'application/json': ['.json'] } },
         ],
       });
       const writable = await handle.createWritable();

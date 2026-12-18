@@ -1,4 +1,51 @@
-import { FlowUnits, LatLngPoint } from './types';
+import { ElevationUnit, FlowUnits, LatLngPoint } from './types';
+
+export const FEET_PER_METER = 3.28084;
+export const METERS_PER_FOOT = 1 / FEET_PER_METER;
+
+export function metersToFeet(meters: number): number {
+  return meters * FEET_PER_METER;
+}
+
+export function feetToMeters(feet: number): number {
+  return feet / FEET_PER_METER;
+}
+
+export function convertLengthValue(
+  value: number,
+  fromUnit: ElevationUnit,
+  toUnit: ElevationUnit
+): number {
+  if (!Number.isFinite(value)) return 0;
+  if (fromUnit === toUnit) return value;
+  return fromUnit === 'm' ? metersToFeet(value) : feetToMeters(value);
+}
+
+export function formatLengthWithConversion(
+  value: number,
+  sourceUnit: ElevationUnit,
+  displayUnit: ElevationUnit,
+  decimals = 2
+): {
+  primaryVal: number;
+  primaryText: string;
+  secondaryVal: number;
+  secondaryText: string;
+  combinedText: string;
+} {
+  const primaryVal = convertLengthValue(value, sourceUnit, displayUnit);
+  const secondaryUnit: ElevationUnit = displayUnit === 'm' ? 'ft' : 'm';
+  const secondaryVal = convertLengthValue(value, sourceUnit, secondaryUnit);
+  const primaryText = `${primaryVal.toFixed(decimals)} ${displayUnit}`;
+  const secondaryText = `${secondaryVal.toFixed(decimals)} ${secondaryUnit}`;
+  return {
+    primaryVal,
+    primaryText,
+    secondaryVal,
+    secondaryText,
+    combinedText: `${primaryText} (${secondaryText})`,
+  };
+}
 
 export interface UnitConversion {
   isSI: boolean;
@@ -23,18 +70,24 @@ const FLOW_TO_M3S: Record<FlowUnits, number> = {
   LPM: 0.001 / 60,
   MLD: 1000 / 86400,
   CMH: 1 / 3600,
+  CMD: 1 / 86400,
   CFS: 0.028316846592,
   GPM: 0.0000630901964,
   MGD: 0.0438126364,
+  IMGD: 4546.09 / 86400,
+  AFD: 1233.48183754752 / 86400,
 };
 
 export function isSIUnits(units: FlowUnits): boolean {
-  return units === 'LPS' || units === 'LPM' || units === 'MLD' || units === 'CMH';
+  return units === 'LPS' || units === 'LPM' || units === 'MLD' || units === 'CMH' || units === 'CMD';
 }
 
 export function getUnitConversion(units: FlowUnits, specificGravity = 1.0): UnitConversion {
-  const si = isSIUnits(units);
-  const flowToM3s = FLOW_TO_M3S[units] ?? 0.001;
+  const safeUnits: FlowUnits =
+    typeof units === 'string' && units in FLOW_TO_M3S ? units : 'LPS';
+  const si = isSIUnits(safeUnits);
+  const flowToM3s = FLOW_TO_M3S[safeUnits] ?? 0.001;
+  const sg = Number.isFinite(specificGravity) && specificGravity > 0 ? specificGravity : 1.0;
   return {
     isSI: si,
     flowToM3s,
@@ -43,9 +96,9 @@ export function getUnitConversion(units: FlowUnits, specificGravity = 1.0): Unit
     mToLength: si ? 1 : 1 / 0.3048,
     diamToM: si ? 0.001 : 0.0254,
     mToDiam: si ? 1000 : 1 / 0.0254,
-    pressurePerM: si ? specificGravity : 1.42233433 * specificGravity,
+    pressurePerM: si ? sg : 1.42233433 * sg,
     unitHeadlossFactor: 1000,
-    flowLabel: units,
+    flowLabel: safeUnits,
     lengthLabel: si ? 'm' : 'ft',
     diamLabel: si ? 'mm' : 'in',
     pressureLabel: si ? 'm' : 'psi',

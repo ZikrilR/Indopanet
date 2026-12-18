@@ -1,26 +1,37 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   Check,
   Columns3,
   Copy,
+  Download,
   Eye,
+  FileText,
   Flame,
   GitBranch,
   LineChart,
+  Maximize2,
   Plus,
+  Redo2,
   ShieldAlert,
   SlidersHorizontal,
   Table2,
   Terminal,
   TrendingUp,
+  Undo2,
   X,
 } from 'lucide-react';
+import { HydraulicAssetIcon, type HydraulicSymbolType } from './HydraulicSymbols';
 import {
   AssetSelectionItem,
   CalibrationSuggestion,
+  CustomerPoint,
   ElevationSourceId,
+  ElevationUnit,
   FireFlowNodeResult,
   HydraulicNetwork,
+  NetworkLink,
+  NetworkNode,
+  PipeStatus,
   ScenarioRecord,
   SensorObservation,
   SimulationResult,
@@ -28,6 +39,7 @@ import {
   SrColumnKey,
   UserDemLayerConfig,
   ValveCriticalityResult,
+  ValveType,
 } from '../engine/types';
 import { computeZoneSummaries, ScriptExecutionResult } from '../engine/reviewAndTools';
 import {
@@ -36,9 +48,17 @@ import {
   runFireFlowAnalysisAsync,
   runValveCriticalityAnalysis,
 } from '../engine/solver';
-import { getUnitConversion } from '../engine/units';
-import { sampleActiveDemElevationMeters } from '../services/elevationService';
+import { PIPE_MATERIAL_PRESETS, suggestPipeRoughness } from '../engine/pipeLibraryPresets';
+import { convertLengthValue, getUnitConversion } from '../engine/units';
+import {
+  getDemCacheVersion,
+  prefetchCopernicusElevations,
+  sampleActiveDemElevationMeters,
+  subscribeDemCache,
+} from '../services/elevationService';
 import { DetailModalTarget } from './AssetDetailModal';
+import { InlineNumberCell, InlineTextCell } from './InlineTableCells';
+import { downloadTextFile } from '../services/localFileService';
 
 export type BottomPanelTab =
   | 'tables'
@@ -93,6 +113,15 @@ export interface BottomWorkspacePanelProps {
   elevationSource?: ElevationSourceId;
   datumOffsetM?: number;
   userDem?: UserDemLayerConfig | null;
+  displayLengthUnit?: ElevationUnit;
+  onUpdateNode?: (nodeId: string, patch: Partial<NetworkNode>) => void;
+  onUpdateLink?: (linkId: string, patch: Partial<NetworkLink>) => void;
+  onUpdateCustomer?: (cpId: string, patch: Partial<CustomerPoint>) => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  onOpenScriptModal?: () => void;
 }
 
 const SR_COLUMN_LABELS_ID: Record<SrColumnKey, string> = {
@@ -121,7 +150,7 @@ const SR_COLUMN_LABELS_EN: Record<SrColumnKey, string> = {
   coords: 'Coordinates',
 };
 
-export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
+export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.memo(({
   lang,
   isOpen,
   activeTab,
@@ -154,13 +183,22 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
   elevationSource = 'srtm-regional',
   datumOffsetM = 0,
   userDem = null,
+  displayLengthUnit,
+  onUpdateNode,
+  onUpdateLink,
+  onUpdateCustomer,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
+  onOpenScriptModal,
 }) => {
   const [tableCat, setTableCat] = useState<DataTableCategory>('junctions');
   const [tableFilter, setTableFilter] = useState('');
   const [selectedOnly, setSelectedOnly] = useState(false);
 
-  const nodeIds = useMemo(() => Object.keys(network.nodes), [network.nodes]);
-  const linkIds = useMemo(() => Object.keys(network.links), [network.links]);
+  const nodeIds = useMemo(() => (isOpen ? Object.keys(network.nodes) : []), [isOpen, network.nodes]);
+  const linkIds = useMemo(() => (isOpen ? Object.keys(network.links) : []), [isOpen, network.links]);
   const [chartMetric, setChartMetric] = useState<
     'pressure' | 'head' | 'demand' | 'waterAge' | 'quality' | 'flow' | 'velocity'
   >('pressure');
@@ -187,19 +225,30 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
 
   const ts = simResult?.timesteps[timestepIndex] ?? simResult?.timesteps[0];
   const conv = getUnitConversion(network.options.flowUnits, network.options.specificGravity);
-  const zones = useMemo(() => computeZoneSummaries(network), [network]);
+  const modelLenUnit: ElevationUnit = conv.isSI ? 'm' : 'ft';
+  const activeLenUnit: ElevationUnit = displayLengthUnit ?? modelLenUnit;
+  const zones = useMemo(
+    () => (isOpen ? computeZoneSummaries(network) : []),
+    [isOpen, network]
+  );
+  const demCacheVersion = useSyncExternalStore(
+    subscribeDemCache,
+    getDemCacheVersion,
+    getDemCacheVersion
+  );
 
   const effectiveTarget = useMemo(() => {
+    if (!isOpen) return null;
     const nonCust = selectedAssets.find(
       (s): s is { kind: 'node' | 'link'; id: string } => s.kind !== 'customer'
     );
     if (nonCust) return nonCust;
     if (nodeIds[0]) return { kind: 'node' as const, id: nodeIds[0] };
     return null;
-  }, [selectedAssets, nodeIds]);
+  }, [isOpen, selectedAssets, nodeIds]);
 
   const seriesData = useMemo(() => {
-    if (!simResult || !effectiveTarget) return [];
+    if (!isOpen || activeTab !== 'timeseries' || !simResult || !effectiveTarget) return [];
     return simResult.timesteps.map((step) => {
       let val = 0;
       if (effectiveTarget.kind === 'node') {
@@ -217,7 +266,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
       }
       return { label: step.timeLabel, val };
     });
-  }, [simResult, effectiveTarget, chartMetric]);
+  }, [isOpen, activeTab, simResult, effectiveTarget, chartMetric]);
 
   const resolvedProfileStart = network.nodes[profileStart] ? profileStart : (nodeIds[0] || '');
   const resolvedProfileEnd = network.nodes[profileEnd]
@@ -225,15 +274,20 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
     : (nodeIds[nodeIds.length - 1] || '');
 
   const hglProfile = useMemo(() => {
-    if (!simResult || !ts) return null;
+    void demCacheVersion;
+    if (!isOpen || activeTab !== 'hgl' || !simResult || !ts) return null;
     if (!resolvedProfileStart || !resolvedProfileEnd) return null;
     const path = findHydraulicPath(network, resolvedProfileStart, resolvedProfileEnd);
     if (!path) return null;
     const nodesData = path.nodeIds.map((nid, idx) => ({
       nodeId: nid,
-      dist: path.cumulativeDistances[idx],
-      elevation: network.nodes[nid]?.elevation ?? 0,
-      head: ts.nodes[nid]?.head ?? 0,
+      dist: convertLengthValue(path.cumulativeDistances[idx], modelLenUnit, activeLenUnit),
+      elevation: convertLengthValue(
+        network.nodes[nid]?.elevation ?? 0,
+        modelLenUnit,
+        activeLenUnit
+      ),
+      head: convertLengthValue(ts.nodes[nid]?.head ?? 0, modelLenUnit, activeLenUnit),
       pressure: ts.nodes[nid]?.pressure ?? 0,
     }));
 
@@ -241,8 +295,8 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
     for (let i = 0; i < path.nodeIds.length - 1; i++) {
       const a = network.nodes[path.nodeIds[i]];
       const b = network.nodes[path.nodeIds[i + 1]];
-      const d0 = path.cumulativeDistances[i];
-      const d1 = path.cumulativeDistances[i + 1];
+      const d0 = convertLengthValue(path.cumulativeDistances[i], modelLenUnit, activeLenUnit);
+      const d1 = convertLengthValue(path.cumulativeDistances[i + 1], modelLenUnit, activeLenUnit);
       if (!a || !b) continue;
       const subSteps = 4;
       for (let k = 0; k < subSteps; k++) {
@@ -255,10 +309,17 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
           datumOffsetM,
           userDem
         );
-        const fallbackElev = a.elevation + (b.elevation - a.elevation) * f;
+        const fallbackElev = convertLengthValue(
+          a.elevation + (b.elevation - a.elevation) * f,
+          modelLenUnit,
+          activeLenUnit
+        );
         terrainSamples.push({
           dist: d0 + (d1 - d0) * f,
-          elevation: demRes.elevationM !== null ? demRes.elevationM / conv.lengthToM : fallbackElev,
+          elevation:
+            demRes.elevationM !== null
+              ? convertLengthValue(demRes.elevationM, 'm', activeLenUnit)
+              : fallbackElev,
         });
       }
     }
@@ -271,16 +332,22 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
         userDem
       );
       terrainSamples.push({
-        dist: path.cumulativeDistances[path.cumulativeDistances.length - 1],
+        dist: convertLengthValue(
+          path.cumulativeDistances[path.cumulativeDistances.length - 1],
+          modelLenUnit,
+          activeLenUnit
+        ),
         elevation:
           lastDemRes.elevationM !== null
-            ? lastDemRes.elevationM / conv.lengthToM
-            : lastNode.elevation,
+            ? convertLengthValue(lastDemRes.elevationM, 'm', activeLenUnit)
+            : convertLengthValue(lastNode.elevation, modelLenUnit, activeLenUnit),
       });
     }
 
     return { nodesData, terrainSamples };
   }, [
+    isOpen,
+    activeTab,
     network,
     simResult,
     ts,
@@ -289,15 +356,52 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
     elevationSource,
     datumOffsetM,
     userDem,
-    conv.lengthToM,
+    modelLenUnit,
+    activeLenUnit,
+    demCacheVersion,
   ]);
 
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'hgl' || elevationSource !== 'copernicus-open-meteo') return;
+    if (!resolvedProfileStart || !resolvedProfileEnd) return;
+    const path = findHydraulicPath(network, resolvedProfileStart, resolvedProfileEnd);
+    if (!path || path.nodeIds.length === 0) return;
+    const pts: Array<{ lat: number; lng: number }> = [];
+    for (let i = 0; i < path.nodeIds.length - 1; i++) {
+      const a = network.nodes[path.nodeIds[i]];
+      const b = network.nodes[path.nodeIds[i + 1]];
+      if (!a || !b) continue;
+      for (let k = 0; k < 4; k++) {
+        const f = k / 4;
+        pts.push({ lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f });
+      }
+    }
+    const lastNode = network.nodes[path.nodeIds[path.nodeIds.length - 1]];
+    if (lastNode) pts.push({ lat: lastNode.lat, lng: lastNode.lng });
+    if (pts.length > 0) void prefetchCopernicusElevations(pts);
+  }, [isOpen, activeTab, elevationSource, network, resolvedProfileStart, resolvedProfileEnd]);
+
   const calibrationAnalysis = useMemo(
-    () => computeCalibrationProposals(network, simResult, timestepIndex, sensorObservations),
-    [network, simResult, timestepIndex, sensorObservations]
+    () =>
+      isOpen && activeTab === 'calibration'
+        ? computeCalibrationProposals(network, simResult, timestepIndex, sensorObservations)
+        : { comparisons: [], mae: 0, rmse: 0, correlationR2: 1, suggestions: [] },
+    [isOpen, activeTab, network, simResult, timestepIndex, sensorObservations]
   );
 
   const counts = useMemo(() => {
+    if (!isOpen) {
+      return {
+        junctions: 0,
+        reservoirs: 0,
+        tanks: 0,
+        pipes: 0,
+        pumps: 0,
+        valves: 0,
+        customers: 0,
+        zones: 0,
+      };
+    }
     const nodes = Object.values(network.nodes);
     const links = Object.values(network.links);
     return {
@@ -310,7 +414,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
       customers: Object.keys(network.customerPoints ?? {}).length,
       zones: zones.length,
     };
-  }, [network, zones]);
+  }, [isOpen, network, zones]);
 
   if (!isOpen) return null;
 
@@ -336,7 +440,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
   return (
     <section
       aria-label={isEn ? 'Bottom Data & Analytics Panel' : 'Panel Bawah Data dan Analitik'}
-      className="h-72 sm:h-80 shrink-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-sky-200/80 dark:border-sky-900/60 flex flex-col z-[520]"
+      className="h-[min(44dvh,20rem)] sm:h-80 shrink-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-sky-200/80 dark:border-sky-900/60 flex flex-col z-[520]"
     >
       {/* Header Tabs */}
       <div className="h-9 px-2 border-b border-sky-100 dark:border-sky-900/60 flex items-center justify-between gap-1 shrink-0 bg-sky-50/75 dark:bg-slate-950/70 overflow-x-auto">
@@ -346,8 +450,8 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
               { id: 'tables', label: isEn ? 'Data tables' : 'Tabel Data', icon: Table2 },
               { id: 'hgl', label: isEn ? 'HGL profile' : 'Profil HGL', icon: LineChart },
               { id: 'timeseries', label: isEn ? 'Time series' : 'Grafik Waktu', icon: TrendingUp },
-              { id: 'fireflow', label: 'Fire Flow', icon: Flame },
-              { id: 'criticality', label: 'Valve Criticality', icon: ShieldAlert },
+              { id: 'fireflow', label: isEn ? 'Fire Flow' : 'Aliran Pemadam', icon: Flame },
+              { id: 'criticality', label: isEn ? 'Valve Criticality' : 'Kekritisan Katup', icon: ShieldAlert },
               { id: 'calibration', label: isEn ? 'Calibration' : 'Kalibrasi', icon: SlidersHorizontal },
               { id: 'scripts', label: isEn ? 'Script output' : 'Output Skrip', icon: Terminal },
               { id: 'scenarios', label: `${isEn ? 'Scenarios' : 'Skenario'} (${scenarios.length})`, icon: GitBranch },
@@ -391,32 +495,59 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
               <div className="flex flex-wrap items-center gap-1">
                 {(
                   [
-                    { id: 'junctions', label: `Junctions (${counts.junctions})` },
-                    { id: 'pipes', label: `${isEn ? 'Pipes' : 'Pipa'} (${counts.pipes})` },
-                    { id: 'pumps', label: `${isEn ? 'Pumps' : 'Pompa'} (${counts.pumps})` },
-                    { id: 'valves', label: `${isEn ? 'Valves' : 'Katup'} (${counts.valves})` },
-                    { id: 'reservoirs', label: `Reservoirs (${counts.reservoirs})` },
-                    { id: 'tanks', label: `Tanks (${counts.tanks})` },
-                    { id: 'customers', label: `${isEn ? 'Customer points' : 'Pelanggan'} (${counts.customers})` },
-                    { id: 'zones', label: `${isEn ? 'Zones' : 'Zona'} (${counts.zones})` },
+                    { id: 'junctions', symbol: 'junction' as HydraulicSymbolType, label: `${isEn ? 'Junctions' : 'Sambungan'} (${counts.junctions})` },
+                    { id: 'pipes', symbol: 'pipe' as HydraulicSymbolType, label: `${isEn ? 'Pipes' : 'Pipa'} (${counts.pipes})` },
+                    { id: 'pumps', symbol: 'pump' as HydraulicSymbolType, label: `${isEn ? 'Pumps' : 'Pompa'} (${counts.pumps})` },
+                    { id: 'valves', symbol: 'valve' as HydraulicSymbolType, label: `${isEn ? 'Valves' : 'Katup'} (${counts.valves})` },
+                    { id: 'reservoirs', symbol: 'reservoir' as HydraulicSymbolType, label: `Reservoir (${counts.reservoirs})` },
+                    { id: 'tanks', symbol: 'tank' as HydraulicSymbolType, label: `${isEn ? 'Tanks' : 'Tangki'} (${counts.tanks})` },
+                    { id: 'customers', symbol: null, label: `${isEn ? 'Customer points' : 'Pelanggan'} (${counts.customers})` },
+                    { id: 'zones', symbol: null, label: `${isEn ? 'Zones' : 'Zona'} (${counts.zones})` },
                   ] as const
                 ).map((c) => (
                   <button
                     key={c.id}
                     type="button"
                     onClick={() => setTableCat(c.id)}
-                    className={`px-2 py-1 text-[11px] font-medium rounded border transition-colors ${
+                    className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded border transition-colors ${
                       tableCat === c.id
                         ? 'bg-sky-50 dark:bg-sky-950/60 border-sky-300 dark:border-sky-700 text-sky-700 dark:text-cyan-300'
                         : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
                     }`}
                   >
-                    {c.label}
+                    {c.symbol && <HydraulicAssetIcon assetType={c.symbol} className="w-3.5 h-3.5 shrink-0" />}
+                    <span>{c.label}</span>
                   </button>
                 ))}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+                {(onUndo || onRedo) && (
+                  <div className="flex items-center gap-0.5 border border-slate-200 dark:border-slate-700 rounded bg-slate-50 dark:bg-slate-800/80 p-0.5">
+                    <button
+                      type="button"
+                      data-testid="table-undo-btn"
+                      onClick={onUndo}
+                      disabled={!canUndo}
+                      title={isEn ? 'Undo (Ctrl+Z)' : 'Urungkan (Ctrl+Z)'}
+                      aria-label={isEn ? 'Undo' : 'Urungkan'}
+                      className="p-1 text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 rounded disabled:opacity-35"
+                    >
+                      <Undo2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="table-redo-btn"
+                      onClick={onRedo}
+                      disabled={!canRedo}
+                      title={isEn ? 'Redo (Ctrl+Y)' : 'Ulangi (Ctrl+Y)'}
+                      aria-label={isEn ? 'Redo' : 'Ulangi'}
+                      className="p-1 text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 rounded disabled:opacity-35"
+                    >
+                      <Redo2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
                 {tableCat === 'customers' && (
                   <button
                     type="button"
@@ -451,29 +582,30 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
                   value={tableFilter}
                   onChange={(e) => setTableFilter(e.target.value)}
                   placeholder={isEn ? 'Search ID / tag...' : 'Cari ID / tag...'}
-                  className="px-2.5 py-1 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                  className="px-2.5 py-1 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded flex-1 sm:flex-none sm:w-44 min-w-[140px]"
                 />
               </div>
             </div>
 
-            <div className="border border-slate-200 dark:border-slate-800 rounded-md overflow-auto max-h-48">
-              {(tableCat === 'junctions' || tableCat === 'reservoirs' || tableCat === 'tanks') && (
-                <table className="w-full text-left border-collapse">
-                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0">
+            <div className="border border-slate-200 dark:border-slate-800 rounded-md overflow-auto max-h-52">
+              {tableCat === 'junctions' && (
+                <table data-testid="data-table-junctions" className="w-full text-left border-collapse">
+                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
                     <tr>
-                      <th className="py-1.5 px-2.5">ID</th>
-                      <th className="py-1.5 px-2.5">
-                        {isEn ? 'Elevation' : 'Elevasi'} ({conv.lengthLabel})
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">ID</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        {isEn ? 'Elevation' : 'Elevasi'} ({activeLenUnit})
                       </th>
-                      {tableCat === 'junctions' && (
-                        <th className="py-1.5 px-2.5">Demand ({conv.flowLabel})</th>
-                      )}
-                      <th className="py-1.5 px-2.5">Head ({conv.lengthLabel})</th>
-                      <th className="py-1.5 px-2.5">
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        {isEn ? 'Base Demand' : 'Kebutuhan Dasar'} ({conv.flowLabel})
+                      </th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">{isEn ? 'Pattern' : 'Pola'}</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">Head ({activeLenUnit})</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
                         {isEn ? 'Pressure' : 'Tekanan'} ({conv.pressureLabel})
                       </th>
-                      <th className="py-1.5 px-2.5">Water Age</th>
-                      <th className="py-1.5 px-2.5">
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">{isEn ? 'Water Age' : 'Umur Air'}</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
                         {network.options.qualityType === 'TRACE'
                           ? 'Trace (%)'
                           : network.options.qualityType === 'CHEMICAL'
@@ -482,19 +614,136 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
                               ? 'Quality'
                               : 'Kualitas'}
                       </th>
-                      <th className="py-1.5 px-2.5">{isEn ? 'Zone / Tag' : 'Zona / Tag'}</th>
-                      <th className="py-1.5 px-2.5 text-right">{isEn ? 'Action' : 'Aksi'}</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">{isEn ? 'Zone / Tag' : 'Zona / Tag'}</th>
+                      <th className="py-1.5 px-2.5 text-right whitespace-nowrap">{isEn ? 'Action' : 'Aksi'}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px] tabular-nums">
                     {Object.values(network.nodes)
-                      .filter((n) =>
-                        tableCat === 'junctions'
-                          ? n.type === 'junction'
-                          : tableCat === 'reservoirs'
-                            ? n.type === 'reservoir'
-                            : n.type === 'tank'
+                      .filter((n): n is Extract<NetworkNode, { type: 'junction' }> => n.type === 'junction')
+                      .filter((n) => !selectedOnly || selectedSet.has(`node:${n.id}`))
+                      .filter(
+                        (n) =>
+                          !tableFilter.trim() ||
+                          n.id.toLowerCase().includes(tableFilter.toLowerCase()) ||
+                          (n.tag || '').toLowerCase().includes(tableFilter.toLowerCase())
                       )
+                      .map((n) => {
+                        const nr = ts?.nodes[n.id];
+                        const elevDisp = convertLengthValue(n.elevation, modelLenUnit, activeLenUnit);
+                        return (
+                          <tr
+                            key={n.id}
+                            onClick={() => onSelectAsset('node', n.id)}
+                            className={`hover:bg-sky-50/60 dark:hover:bg-sky-950/30 cursor-pointer ${
+                              selectedSet.has(`node:${n.id}`) ? 'bg-sky-100/70 dark:bg-sky-900/40' : ''
+                            }`}
+                          >
+                            <td className="py-1 px-2.5 font-semibold whitespace-nowrap">{n.id}</td>
+                            <td className="py-1 px-2">
+                              <InlineNumberCell
+                                value={elevDisp}
+                                decimals={2}
+                                min={-1000}
+                                max={10000}
+                                ariaLabel={`${n.id} ${isEn ? 'Elevation' : 'Elevasi'}`}
+                                testId={`cell-node-elev-${n.id}`}
+                                onCommit={(v) => {
+                                  if (v === null || !onUpdateNode) return;
+                                  onUpdateNode(n.id, {
+                                    elevation: Number(convertLengthValue(v, activeLenUnit, modelLenUnit).toFixed(3)),
+                                  });
+                                }}
+                              />
+                            </td>
+                            <td className="py-1 px-2">
+                              <InlineNumberCell
+                                value={n.baseDemand}
+                                decimals={2}
+                                min={0}
+                                ariaLabel={`${n.id} ${isEn ? 'Base Demand' : 'Kebutuhan Dasar'}`}
+                                testId={`cell-node-demand-${n.id}`}
+                                onCommit={(v) => {
+                                  if (v === null || !onUpdateNode) return;
+                                  onUpdateNode(n.id, { baseDemand: v });
+                                }}
+                              />
+                            </td>
+                            <td className="py-1 px-2">
+                              <select
+                                aria-label={`${n.id} ${isEn ? 'Pattern' : 'Pola'}`}
+                                data-testid={`cell-node-pattern-${n.id}`}
+                                value={n.patternId || ''}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={(e) =>
+                                  onUpdateNode?.(n.id, { patternId: e.target.value || undefined })
+                                }
+                                className="min-w-[88px] max-w-[130px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                              >
+                                <option value="">{isEn ? 'Constant' : 'Konstan'}</option>
+                                {Object.values(network.patterns).map((p) => (
+                                  <option key={p.id} value={p.id}>
+                                    {p.id}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-1 px-2.5 whitespace-nowrap">
+                              {nr
+                                ? convertLengthValue(nr.head, modelLenUnit, activeLenUnit).toFixed(2)
+                                : '—'}
+                            </td>
+                            <td className="py-1 px-2.5 whitespace-nowrap">{nr ? nr.pressure.toFixed(2) : '—'}</td>
+                            <td className="py-1 px-2.5 whitespace-nowrap">
+                              {nr ? `${nr.waterAge.toFixed(1)} ${isEn ? 'h' : 'j'}` : '—'}
+                            </td>
+                            <td className="py-1 px-2.5 whitespace-nowrap">
+                              {nr
+                                ? network.options.qualityType === 'TRACE'
+                                  ? `${nr.quality.toFixed(1)}%`
+                                  : nr.quality.toFixed(2)
+                                : '—'}
+                            </td>
+                            <td className="py-1 px-2">
+                              <InlineTextCell
+                                value={n.tag}
+                                ariaLabel={`${n.id} ${isEn ? 'Zone / Tag' : 'Zona / Tag'}`}
+                                testId={`cell-node-tag-${n.id}`}
+                                onCommit={(next) => onUpdateNode?.(n.id, { tag: next })}
+                              />
+                            </td>
+                            <td className="py-1 px-2.5 text-right">
+                              <DetailButton onClick={() => onOpenAssetDetail({ kind: 'node', id: n.id })} />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              )}
+
+              {tableCat === 'reservoirs' && (
+                <table data-testid="data-table-reservoirs" className="w-full text-left border-collapse">
+                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
+                    <tr>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">ID</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        {isEn ? 'Elevation' : 'Elevasi'} ({activeLenUnit})
+                      </th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        {isEn ? 'Total Head' : 'Total Head'} ({activeLenUnit})
+                      </th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">{isEn ? 'Head Pattern' : 'Pola Head'}</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        {isEn ? 'Sim Pressure' : 'Tekanan Sim'} ({conv.pressureLabel})
+                      </th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">{isEn ? 'Zone / Tag' : 'Zona / Tag'}</th>
+                      <th className="py-1.5 px-2.5 text-right whitespace-nowrap">{isEn ? 'Action' : 'Aksi'}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px] tabular-nums">
+                    {Object.values(network.nodes)
+                      .filter((n): n is Extract<NetworkNode, { type: 'reservoir' }> => n.type === 'reservoir')
                       .filter((n) => !selectedOnly || selectedSet.has(`node:${n.id}`))
                       .filter(
                         (n) =>
@@ -508,29 +757,69 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
                           <tr
                             key={n.id}
                             onClick={() => onSelectAsset('node', n.id)}
-                            className="hover:bg-sky-50/60 dark:hover:bg-sky-950/30 cursor-pointer"
+                            className={`hover:bg-sky-50/60 dark:hover:bg-sky-950/30 cursor-pointer ${
+                              selectedSet.has(`node:${n.id}`) ? 'bg-sky-100/70 dark:bg-sky-900/40' : ''
+                            }`}
                           >
-                            <td className="py-1.5 px-2.5 font-semibold">{n.id}</td>
-                            <td className="py-1.5 px-2.5">{n.elevation.toFixed(1)}</td>
-                            {tableCat === 'junctions' && (
-                              <td className="py-1.5 px-2.5">
-                                {nr ? nr.demand.toFixed(2) : n.type === 'junction' ? n.baseDemand.toFixed(2) : '0'}
-                              </td>
-                            )}
-                            <td className="py-1.5 px-2.5">{nr ? nr.head.toFixed(2) : '—'}</td>
-                            <td className="py-1.5 px-2.5">{nr ? nr.pressure.toFixed(2) : '—'}</td>
-                            <td className="py-1.5 px-2.5">
-                              {nr ? `${nr.waterAge.toFixed(1)} ${isEn ? 'h' : 'j'}` : '—'}
+                            <td className="py-1 px-2.5 font-semibold whitespace-nowrap">{n.id}</td>
+                            <td className="py-1 px-2">
+                              <InlineNumberCell
+                                value={convertLengthValue(n.elevation, modelLenUnit, activeLenUnit)}
+                                decimals={2}
+                                min={-1000}
+                                max={10000}
+                                ariaLabel={`${n.id} ${isEn ? 'Elevation' : 'Elevasi'}`}
+                                onCommit={(v) => {
+                                  if (v === null || !onUpdateNode) return;
+                                  onUpdateNode(n.id, {
+                                    elevation: Number(convertLengthValue(v, activeLenUnit, modelLenUnit).toFixed(3)),
+                                  });
+                                }}
+                              />
                             </td>
-                            <td className="py-1.5 px-2.5">
-                              {nr
-                                ? network.options.qualityType === 'TRACE'
-                                  ? `${nr.quality.toFixed(1)}%`
-                                  : nr.quality.toFixed(2)
-                                : '—'}
+                            <td className="py-1 px-2">
+                              <InlineNumberCell
+                                value={convertLengthValue(n.head, modelLenUnit, activeLenUnit)}
+                                decimals={2}
+                                min={-1000}
+                                max={10000}
+                                ariaLabel={`${n.id} ${isEn ? 'Total Head' : 'Total Head'}`}
+                                testId={`cell-res-head-${n.id}`}
+                                onCommit={(v) => {
+                                  if (v === null || !onUpdateNode) return;
+                                  onUpdateNode(n.id, {
+                                    head: Number(convertLengthValue(v, activeLenUnit, modelLenUnit).toFixed(3)),
+                                  });
+                                }}
+                              />
                             </td>
-                            <td className="py-1.5 px-2.5 font-sans text-slate-500">{n.tag || '—'}</td>
-                            <td className="py-1.5 px-2.5 text-right">
+                            <td className="py-1 px-2">
+                              <select
+                                aria-label={`${n.id} ${isEn ? 'Head Pattern' : 'Pola Head'}`}
+                                value={n.patternId || ''}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={(e) =>
+                                  onUpdateNode?.(n.id, { patternId: e.target.value || undefined })
+                                }
+                                className="min-w-[88px] max-w-[130px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                              >
+                                <option value="">{isEn ? 'Constant' : 'Konstan'}</option>
+                                {Object.values(network.patterns).map((p) => (
+                                  <option key={p.id} value={p.id}>
+                                    {p.id}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-1 px-2.5 whitespace-nowrap">{nr ? nr.pressure.toFixed(2) : '—'}</td>
+                            <td className="py-1 px-2">
+                              <InlineTextCell
+                                value={n.tag}
+                                ariaLabel={`${n.id} ${isEn ? 'Zone / Tag' : 'Zona / Tag'}`}
+                                onCommit={(next) => onUpdateNode?.(n.id, { tag: next })}
+                              />
+                            </td>
+                            <td className="py-1 px-2.5 text-right">
                               <DetailButton onClick={() => onOpenAssetDetail({ kind: 'node', id: n.id })} />
                             </td>
                           </tr>
@@ -540,32 +829,171 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
                 </table>
               )}
 
-              {(tableCat === 'pipes' || tableCat === 'pumps' || tableCat === 'valves') && (
-                <table className="w-full text-left border-collapse">
-                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0">
+              {tableCat === 'tanks' && (
+                <table data-testid="data-table-tanks" className="w-full text-left border-collapse">
+                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
                     <tr>
-                      <th className="py-1.5 px-2.5">ID</th>
-                      <th className="py-1.5 px-2.5">{isEn ? 'From → To' : 'Dari → Ke'}</th>
-                      <th className="py-1.5 px-2.5">
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">ID</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        {isEn ? 'Elevation' : 'Elevasi'} ({activeLenUnit})
+                      </th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        {isEn ? 'Init Level' : 'Level Awal'} ({activeLenUnit})
+                      </th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        {isEn ? 'Min Level' : 'Level Min'} ({activeLenUnit})
+                      </th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        {isEn ? 'Max Level' : 'Level Maks'} ({activeLenUnit})
+                      </th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        Diameter ({activeLenUnit})
+                      </th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        {isEn ? 'Pressure' : 'Tekanan'} ({conv.pressureLabel})
+                      </th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">{isEn ? 'Zone / Tag' : 'Zona / Tag'}</th>
+                      <th className="py-1.5 px-2.5 text-right whitespace-nowrap">{isEn ? 'Action' : 'Aksi'}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px] tabular-nums">
+                    {Object.values(network.nodes)
+                      .filter((n): n is Extract<NetworkNode, { type: 'tank' }> => n.type === 'tank')
+                      .filter((n) => !selectedOnly || selectedSet.has(`node:${n.id}`))
+                      .filter(
+                        (n) =>
+                          !tableFilter.trim() ||
+                          n.id.toLowerCase().includes(tableFilter.toLowerCase()) ||
+                          (n.tag || '').toLowerCase().includes(tableFilter.toLowerCase())
+                      )
+                      .map((n) => {
+                        const nr = ts?.nodes[n.id];
+                        return (
+                          <tr
+                            key={n.id}
+                            onClick={() => onSelectAsset('node', n.id)}
+                            className={`hover:bg-sky-50/60 dark:hover:bg-sky-950/30 cursor-pointer ${
+                              selectedSet.has(`node:${n.id}`) ? 'bg-sky-100/70 dark:bg-sky-900/40' : ''
+                            }`}
+                          >
+                            <td className="py-1 px-2.5 font-semibold whitespace-nowrap">{n.id}</td>
+                            <td className="py-1 px-2">
+                              <InlineNumberCell
+                                value={convertLengthValue(n.elevation, modelLenUnit, activeLenUnit)}
+                                decimals={2}
+                                ariaLabel={`${n.id} ${isEn ? 'Elevation' : 'Elevasi'}`}
+                                onCommit={(v) => {
+                                  if (v === null || !onUpdateNode) return;
+                                  onUpdateNode(n.id, {
+                                    elevation: Number(convertLengthValue(v, activeLenUnit, modelLenUnit).toFixed(3)),
+                                  });
+                                }}
+                              />
+                            </td>
+                            <td className="py-1 px-2">
+                              <InlineNumberCell
+                                value={convertLengthValue(n.initLevel, modelLenUnit, activeLenUnit)}
+                                decimals={2}
+                                min={0}
+                                ariaLabel={`${n.id} ${isEn ? 'Init Level' : 'Level Awal'}`}
+                                onCommit={(v) => {
+                                  if (v === null || !onUpdateNode) return;
+                                  onUpdateNode(n.id, {
+                                    initLevel: Number(convertLengthValue(v, activeLenUnit, modelLenUnit).toFixed(3)),
+                                  });
+                                }}
+                              />
+                            </td>
+                            <td className="py-1 px-2">
+                              <InlineNumberCell
+                                value={convertLengthValue(n.minLevel, modelLenUnit, activeLenUnit)}
+                                decimals={2}
+                                min={0}
+                                ariaLabel={`${n.id} ${isEn ? 'Min Level' : 'Level Min'}`}
+                                onCommit={(v) => {
+                                  if (v === null || !onUpdateNode) return;
+                                  onUpdateNode(n.id, {
+                                    minLevel: Number(convertLengthValue(v, activeLenUnit, modelLenUnit).toFixed(3)),
+                                  });
+                                }}
+                              />
+                            </td>
+                            <td className="py-1 px-2">
+                              <InlineNumberCell
+                                value={convertLengthValue(n.maxLevel, modelLenUnit, activeLenUnit)}
+                                decimals={2}
+                                min={0}
+                                ariaLabel={`${n.id} ${isEn ? 'Max Level' : 'Level Maks'}`}
+                                onCommit={(v) => {
+                                  if (v === null || !onUpdateNode) return;
+                                  onUpdateNode(n.id, {
+                                    maxLevel: Number(convertLengthValue(v, activeLenUnit, modelLenUnit).toFixed(3)),
+                                  });
+                                }}
+                              />
+                            </td>
+                            <td className="py-1 px-2">
+                              <InlineNumberCell
+                                value={convertLengthValue(n.diameter, modelLenUnit, activeLenUnit)}
+                                decimals={2}
+                                strictPositive
+                                ariaLabel={`${n.id} Diameter`}
+                                onCommit={(v) => {
+                                  if (v === null || !onUpdateNode) return;
+                                  onUpdateNode(n.id, {
+                                    diameter: Number(convertLengthValue(v, activeLenUnit, modelLenUnit).toFixed(3)),
+                                  });
+                                }}
+                              />
+                            </td>
+                            <td className="py-1 px-2.5 whitespace-nowrap">{nr ? nr.pressure.toFixed(2) : '—'}</td>
+                            <td className="py-1 px-2">
+                              <InlineTextCell
+                                value={n.tag}
+                                ariaLabel={`${n.id} ${isEn ? 'Zone / Tag' : 'Zona / Tag'}`}
+                                onCommit={(next) => onUpdateNode?.(n.id, { tag: next })}
+                              />
+                            </td>
+                            <td className="py-1 px-2.5 text-right">
+                              <DetailButton onClick={() => onOpenAssetDetail({ kind: 'node', id: n.id })} />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              )}
+
+              {tableCat === 'pipes' && (
+                <table data-testid="data-table-pipes" className="w-full text-left border-collapse">
+                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
+                    <tr>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">ID</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">{isEn ? 'From → To' : 'Dari → Ke'}</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        {isEn ? 'Length' : 'Panjang'} ({activeLenUnit})
+                      </th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        Diameter ({conv.diamLabel})
+                      </th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">Material</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        {isEn ? 'Roughness' : 'Kekasaran'}
+                      </th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
                         {isEn ? 'Flow' : 'Debit'} ({conv.flowLabel})
                       </th>
-                      <th className="py-1.5 px-2.5">
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
                         {isEn ? 'Velocity' : 'Kecepatan'} ({conv.velocityLabel})
                       </th>
-                      <th className="py-1.5 px-2.5">Headloss</th>
-                      <th className="py-1.5 px-2.5">Status</th>
-                      <th className="py-1.5 px-2.5 text-right">{isEn ? 'Action' : 'Aksi'}</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">{isEn ? 'Headloss' : 'Kehilangan Tekan'}</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">Status</th>
+                      <th className="py-1.5 px-2.5 text-right whitespace-nowrap">{isEn ? 'Action' : 'Aksi'}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px] tabular-nums">
                     {Object.values(network.links)
-                      .filter((l) =>
-                        tableCat === 'pipes'
-                          ? l.type === 'pipe'
-                          : tableCat === 'pumps'
-                            ? l.type === 'pump'
-                            : l.type === 'valve'
-                      )
+                      .filter((l): l is Extract<NetworkLink, { type: 'pipe' }> => l.type === 'pipe')
                       .filter((l) => !selectedOnly || selectedSet.has(`link:${l.id}`))
                       .filter(
                         (l) =>
@@ -580,17 +1008,371 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
                           <tr
                             key={l.id}
                             onClick={() => onSelectAsset('link', l.id)}
-                            className="hover:bg-sky-50/60 dark:hover:bg-sky-950/30 cursor-pointer"
+                            className={`hover:bg-sky-50/60 dark:hover:bg-sky-950/30 cursor-pointer ${
+                              selectedSet.has(`link:${l.id}`) ? 'bg-sky-100/70 dark:bg-sky-900/40' : ''
+                            }`}
                           >
-                            <td className="py-1.5 px-2.5 font-semibold">{l.id}</td>
-                            <td className="py-1.5 px-2.5">
+                            <td className="py-1 px-2.5 font-semibold whitespace-nowrap">{l.id}</td>
+                            <td className="py-1 px-2.5 whitespace-nowrap">
                               {l.fromNode} → {l.toNode}
                             </td>
-                            <td className="py-1.5 px-2.5">{lr ? lr.flow.toFixed(2) : '—'}</td>
-                            <td className="py-1.5 px-2.5">{lr ? lr.velocity.toFixed(2) : '—'}</td>
-                            <td className="py-1.5 px-2.5">{lr ? lr.unitHeadloss.toFixed(2) : '—'}</td>
-                            <td className="py-1.5 px-2.5">{lr ? lr.status : l.status}</td>
-                            <td className="py-1.5 px-2.5 text-right">
+                            <td className="py-1 px-2">
+                              <InlineNumberCell
+                                value={convertLengthValue(l.length, modelLenUnit, activeLenUnit)}
+                                decimals={2}
+                                strictPositive
+                                ariaLabel={`${l.id} ${isEn ? 'Length' : 'Panjang'}`}
+                                testId={`cell-pipe-length-${l.id}`}
+                                onCommit={(v) => {
+                                  if (v === null || !onUpdateLink) return;
+                                  onUpdateLink(l.id, {
+                                    length: Number(convertLengthValue(v, activeLenUnit, modelLenUnit).toFixed(3)),
+                                  });
+                                }}
+                              />
+                            </td>
+                            <td className="py-1 px-2">
+                              <InlineNumberCell
+                                value={l.diameter}
+                                decimals={1}
+                                strictPositive
+                                widthClass="w-16"
+                                ariaLabel={`${l.id} Diameter`}
+                                testId={`cell-pipe-diam-${l.id}`}
+                                onCommit={(v) => {
+                                  if (v === null || !onUpdateLink) return;
+                                  onUpdateLink(l.id, { diameter: v });
+                                }}
+                              />
+                            </td>
+                            <td className="py-1 px-2">
+                              <select
+                                aria-label={`${l.id} Material`}
+                                data-testid={`cell-pipe-material-${l.id}`}
+                                value={l.material || ''}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={(e) => {
+                                  if (!onUpdateLink) return;
+                                  const mat = e.target.value;
+                                  if (mat) {
+                                    const sug = suggestPipeRoughness(
+                                      mat,
+                                      l.installYear,
+                                      network.options.headlossFormula,
+                                      new Date().getFullYear(),
+                                      lang,
+                                      network.pipeLibrary
+                                    );
+                                    onUpdateLink(l.id, { material: mat, roughness: sug.value });
+                                  } else {
+                                    onUpdateLink(l.id, { material: undefined });
+                                  }
+                                }}
+                                className="min-w-[100px] max-w-[135px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                              >
+                                <option value="">{isEn ? 'None' : 'Tidak ada'}</option>
+                                {PIPE_MATERIAL_PRESETS.map((p) => (
+                                  <option key={p.material} value={p.material}>
+                                    {p.material}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-1 px-2">
+                              <InlineNumberCell
+                                value={l.roughness}
+                                decimals={2}
+                                strictPositive
+                                widthClass="w-16"
+                                ariaLabel={`${l.id} ${isEn ? 'Roughness' : 'Kekasaran'}`}
+                                testId={`cell-pipe-rough-${l.id}`}
+                                onCommit={(v) => {
+                                  if (v === null || !onUpdateLink) return;
+                                  onUpdateLink(l.id, { roughness: v });
+                                }}
+                              />
+                            </td>
+                            <td className="py-1 px-2.5 whitespace-nowrap">{lr ? lr.flow.toFixed(2) : '—'}</td>
+                            <td className="py-1 px-2.5 whitespace-nowrap">{lr ? lr.velocity.toFixed(2) : '—'}</td>
+                            <td className="py-1 px-2.5 whitespace-nowrap">{lr ? lr.unitHeadloss.toFixed(2) : '—'}</td>
+                            <td className="py-1 px-2">
+                              <select
+                                aria-label={`${l.id} Status`}
+                                data-testid={`cell-pipe-status-${l.id}`}
+                                value={l.status}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={(e) =>
+                                  onUpdateLink?.(l.id, { status: e.target.value as PipeStatus })
+                                }
+                                className="min-w-[82px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                              >
+                                <option value="Open">{isEn ? 'Open' : 'Terbuka'}</option>
+                                <option value="Closed">{isEn ? 'Closed' : 'Tertutup'}</option>
+                                <option value="CV">{isEn ? 'Check Valve' : 'Searah (CV)'}</option>
+                              </select>
+                            </td>
+                            <td className="py-1 px-2.5 text-right">
+                              <DetailButton onClick={() => onOpenAssetDetail({ kind: 'link', id: l.id })} />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              )}
+
+              {tableCat === 'pumps' && (
+                <table data-testid="data-table-pumps" className="w-full text-left border-collapse">
+                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
+                    <tr>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">ID</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">{isEn ? 'From → To' : 'Dari → Ke'}</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">{isEn ? 'Head Curve' : 'Kurva Pompa'}</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        {isEn ? 'Power' : 'Daya'} ({conv.isSI ? 'kW' : 'HP'})
+                      </th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">{isEn ? 'Speed' : 'Kecepatan'}</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">{isEn ? 'Pattern' : 'Pola'}</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        {isEn ? 'Flow' : 'Debit'} ({conv.flowLabel})
+                      </th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">Status</th>
+                      <th className="py-1.5 px-2.5 text-right whitespace-nowrap">{isEn ? 'Action' : 'Aksi'}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px] tabular-nums">
+                    {Object.values(network.links)
+                      .filter((l): l is Extract<NetworkLink, { type: 'pump' }> => l.type === 'pump')
+                      .filter((l) => !selectedOnly || selectedSet.has(`link:${l.id}`))
+                      .filter(
+                        (l) =>
+                          !tableFilter.trim() ||
+                          l.id.toLowerCase().includes(tableFilter.toLowerCase()) ||
+                          l.fromNode.toLowerCase().includes(tableFilter.toLowerCase()) ||
+                          l.toNode.toLowerCase().includes(tableFilter.toLowerCase())
+                      )
+                      .map((l) => {
+                        const lr = ts?.links[l.id];
+                        return (
+                          <tr
+                            key={l.id}
+                            onClick={() => onSelectAsset('link', l.id)}
+                            className={`hover:bg-sky-50/60 dark:hover:bg-sky-950/30 cursor-pointer ${
+                              selectedSet.has(`link:${l.id}`) ? 'bg-sky-100/70 dark:bg-sky-900/40' : ''
+                            }`}
+                          >
+                            <td className="py-1 px-2.5 font-semibold whitespace-nowrap">{l.id}</td>
+                            <td className="py-1 px-2.5 whitespace-nowrap">
+                              {l.fromNode} → {l.toNode}
+                            </td>
+                            <td className="py-1 px-2">
+                              <select
+                                aria-label={`${l.id} ${isEn ? 'Head Curve' : 'Kurva Pompa'}`}
+                                data-testid={`cell-pump-curve-${l.id}`}
+                                value={l.curveId || ''}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={(e) =>
+                                  onUpdateLink?.(l.id, {
+                                    curveId: e.target.value || undefined,
+                                    pumpType: e.target.value ? 'custom-curve' : 'constant-power',
+                                  })
+                                }
+                                className="min-w-[96px] max-w-[135px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                              >
+                                <option value="">{isEn ? 'Constant Power / Point' : 'Daya / Titik'}</option>
+                                {Object.values(network.curves).map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.id}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-1 px-2">
+                              <InlineNumberCell
+                                value={l.power ?? null}
+                                decimals={2}
+                                min={0}
+                                allowEmptyNull
+                                widthClass="w-16"
+                                ariaLabel={`${l.id} ${isEn ? 'Power' : 'Daya'}`}
+                                onCommit={(v) => {
+                                  if (!onUpdateLink) return;
+                                  if (v !== null) {
+                                    onUpdateLink(l.id, {
+                                      power: v,
+                                      curveId: undefined,
+                                      pumpType: 'constant-power',
+                                    });
+                                  } else {
+                                    onUpdateLink(l.id, { power: null });
+                                  }
+                                }}
+                              />
+                            </td>
+                            <td className="py-1 px-2">
+                              <InlineNumberCell
+                                value={l.speed}
+                                decimals={2}
+                                min={0}
+                                widthClass="w-16"
+                                ariaLabel={`${l.id} ${isEn ? 'Speed' : 'Kecepatan'}`}
+                                onCommit={(v) => {
+                                  if (v === null || !onUpdateLink) return;
+                                  onUpdateLink(l.id, { speed: v });
+                                }}
+                              />
+                            </td>
+                            <td className="py-1 px-2">
+                              <select
+                                aria-label={`${l.id} ${isEn ? 'Pattern' : 'Pola'}`}
+                                value={l.patternId || ''}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={(e) =>
+                                  onUpdateLink?.(l.id, { patternId: e.target.value || undefined })
+                                }
+                                className="min-w-[84px] max-w-[125px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                              >
+                                <option value="">{isEn ? 'Constant' : 'Konstan'}</option>
+                                {Object.values(network.patterns).map((p) => (
+                                  <option key={p.id} value={p.id}>
+                                    {p.id}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-1 px-2.5 whitespace-nowrap">{lr ? lr.flow.toFixed(2) : '—'}</td>
+                            <td className="py-1 px-2">
+                              <select
+                                aria-label={`${l.id} Status`}
+                                data-testid={`cell-pump-status-${l.id}`}
+                                value={l.status}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={(e) =>
+                                  onUpdateLink?.(l.id, { status: e.target.value as 'Open' | 'Closed' })
+                                }
+                                className="min-w-[82px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                              >
+                                <option value="Open">{isEn ? 'Open' : 'Terbuka'}</option>
+                                <option value="Closed">{isEn ? 'Closed' : 'Tertutup'}</option>
+                              </select>
+                            </td>
+                            <td className="py-1 px-2.5 text-right">
+                              <DetailButton onClick={() => onOpenAssetDetail({ kind: 'link', id: l.id })} />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              )}
+
+              {tableCat === 'valves' && (
+                <table data-testid="data-table-valves" className="w-full text-left border-collapse">
+                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
+                    <tr>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">ID</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">{isEn ? 'From → To' : 'Dari → Ke'}</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">{isEn ? 'Type' : 'Tipe'}</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        Diameter ({conv.diamLabel})
+                      </th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">Setting</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        {isEn ? 'Flow' : 'Debit'} ({conv.flowLabel})
+                      </th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">Status</th>
+                      <th className="py-1.5 px-2.5 text-right whitespace-nowrap">{isEn ? 'Action' : 'Aksi'}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px] tabular-nums">
+                    {Object.values(network.links)
+                      .filter((l): l is Extract<NetworkLink, { type: 'valve' }> => l.type === 'valve')
+                      .filter((l) => !selectedOnly || selectedSet.has(`link:${l.id}`))
+                      .filter(
+                        (l) =>
+                          !tableFilter.trim() ||
+                          l.id.toLowerCase().includes(tableFilter.toLowerCase()) ||
+                          l.fromNode.toLowerCase().includes(tableFilter.toLowerCase()) ||
+                          l.toNode.toLowerCase().includes(tableFilter.toLowerCase())
+                      )
+                      .map((l) => {
+                        const lr = ts?.links[l.id];
+                        return (
+                          <tr
+                            key={l.id}
+                            onClick={() => onSelectAsset('link', l.id)}
+                            className={`hover:bg-sky-50/60 dark:hover:bg-sky-950/30 cursor-pointer ${
+                              selectedSet.has(`link:${l.id}`) ? 'bg-sky-100/70 dark:bg-sky-900/40' : ''
+                            }`}
+                          >
+                            <td className="py-1 px-2.5 font-semibold whitespace-nowrap">{l.id}</td>
+                            <td className="py-1 px-2.5 whitespace-nowrap">
+                              {l.fromNode} → {l.toNode}
+                            </td>
+                            <td className="py-1 px-2">
+                              <select
+                                aria-label={`${l.id} ${isEn ? 'Valve Type' : 'Tipe Katup'}`}
+                                data-testid={`cell-valve-type-${l.id}`}
+                                value={l.valveType}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={(e) =>
+                                  onUpdateLink?.(l.id, { valveType: e.target.value as ValveType })
+                                }
+                                className="min-w-[74px] px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                              >
+                                {(['PRV', 'PSV', 'PBV', 'FCV', 'TCV', 'GPV'] as ValveType[]).map((vt) => (
+                                  <option key={vt} value={vt}>
+                                    {vt}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-1 px-2">
+                              <InlineNumberCell
+                                value={l.diameter}
+                                decimals={1}
+                                strictPositive
+                                widthClass="w-16"
+                                ariaLabel={`${l.id} Diameter`}
+                                onCommit={(v) => {
+                                  if (v === null || !onUpdateLink) return;
+                                  onUpdateLink(l.id, { diameter: v });
+                                }}
+                              />
+                            </td>
+                            <td className="py-1 px-2">
+                              <InlineNumberCell
+                                value={l.setting}
+                                decimals={2}
+                                min={0}
+                                widthClass="w-20"
+                                ariaLabel={`${l.id} Setting`}
+                                onCommit={(v) => {
+                                  if (v === null || !onUpdateLink) return;
+                                  onUpdateLink(l.id, { setting: v });
+                                }}
+                              />
+                            </td>
+                            <td className="py-1 px-2.5 whitespace-nowrap">{lr ? lr.flow.toFixed(2) : '—'}</td>
+                            <td className="py-1 px-2">
+                              <select
+                                aria-label={`${l.id} Status`}
+                                data-testid={`cell-valve-status-${l.id}`}
+                                value={l.status}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={(e) =>
+                                  onUpdateLink?.(l.id, {
+                                    status: e.target.value as 'Active' | 'Open' | 'Closed',
+                                  })
+                                }
+                                className="min-w-[82px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                              >
+                                <option value="Active">{isEn ? 'Active' : 'Aktif'}</option>
+                                <option value="Open">{isEn ? 'Open' : 'Terbuka'}</option>
+                                <option value="Closed">{isEn ? 'Closed' : 'Tertutup'}</option>
+                              </select>
+                            </td>
+                            <td className="py-1 px-2.5 text-right">
                               <DetailButton onClick={() => onOpenAssetDetail({ kind: 'link', id: l.id })} />
                             </td>
                           </tr>
@@ -601,8 +1383,8 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
               )}
 
               {tableCat === 'customers' && (
-                <table className="w-full text-left border-collapse">
-                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0">
+                <table data-testid="data-table-customers" className="w-full text-left border-collapse">
+                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
                     <tr>
                       {srVisibleColumns.map((colKey) => (
                         <th key={colKey} className="py-1.5 px-2.5 whitespace-nowrap">
@@ -610,7 +1392,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
                           {colKey === 'baseDemand' ? ` (${conv.flowLabel})` : ''}
                         </th>
                       ))}
-                      <th className="py-1.5 px-2.5 text-right">{isEn ? 'Action' : 'Aksi'}</th>
+                      <th className="py-1.5 px-2.5 text-right whitespace-nowrap">{isEn ? 'Action' : 'Aksi'}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px] tabular-nums">
@@ -632,22 +1414,101 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
                           }`}
                         >
                           {srVisibleColumns.map((colKey) => {
-                            if (colKey === 'id') return <td key={colKey} className="py-1.5 px-2.5 font-semibold">{cp.id}</td>;
-                            if (colKey === 'label') return <td key={colKey} className="py-1.5 px-2.5 font-sans">{cp.label}</td>;
-                            if (colKey === 'customerNumber') return <td key={colKey} className="py-1.5 px-2.5">{cp.customerNumber || '—'}</td>;
-                            if (colKey === 'tariffClass') return <td key={colKey} className="py-1.5 px-2.5 font-sans">{cp.tariffClass || '—'}</td>;
-                            if (colKey === 'monthlyUsageM3') return <td key={colKey} className="py-1.5 px-2.5">{cp.monthlyUsageM3 ?? '—'}</td>;
-                            if (colKey === 'baseDemand') return <td key={colKey} className="py-1.5 px-2.5">{cp.baseDemand.toFixed(2)}</td>;
-                            if (colKey === 'allocatedNodeId') return <td key={colKey} className="py-1.5 px-2.5">{cp.allocatedNodeId || '—'}</td>;
-                            if (colKey === 'allocatedPipeId') return <td key={colKey} className="py-1.5 px-2.5">{cp.allocatedPipeId || '—'}</td>;
-                            if (colKey === 'zone') return <td key={colKey} className="py-1.5 px-2.5 font-sans">{cp.zone || '—'}</td>;
+                            if (colKey === 'id') return <td key={colKey} className="py-1 px-2.5 font-semibold whitespace-nowrap">{cp.id}</td>;
+                            if (colKey === 'label') {
+                              return (
+                                <td key={colKey} className="py-1 px-2">
+                                  <InlineTextCell
+                                    value={cp.label}
+                                    allowEmpty={false}
+                                    widthClass="w-32"
+                                    ariaLabel={`${cp.id} ${srColLabels.label}`}
+                                    onCommit={(next) => {
+                                      if (next) onUpdateCustomer?.(cp.id, { label: next });
+                                    }}
+                                  />
+                                </td>
+                              );
+                            }
+                            if (colKey === 'customerNumber') {
+                              return (
+                                <td key={colKey} className="py-1 px-2">
+                                  <InlineTextCell
+                                    value={cp.customerNumber}
+                                    widthClass="w-24"
+                                    ariaLabel={`${cp.id} ${srColLabels.customerNumber}`}
+                                    onCommit={(next) => onUpdateCustomer?.(cp.id, { customerNumber: next })}
+                                  />
+                                </td>
+                              );
+                            }
+                            if (colKey === 'tariffClass') {
+                              return (
+                                <td key={colKey} className="py-1 px-2">
+                                  <InlineTextCell
+                                    value={cp.tariffClass}
+                                    widthClass="w-24"
+                                    ariaLabel={`${cp.id} ${srColLabels.tariffClass}`}
+                                    onCommit={(next) => onUpdateCustomer?.(cp.id, { tariffClass: next })}
+                                  />
+                                </td>
+                              );
+                            }
+                            if (colKey === 'monthlyUsageM3') {
+                              return (
+                                <td key={colKey} className="py-1 px-2">
+                                  <InlineNumberCell
+                                    value={cp.monthlyUsageM3 ?? null}
+                                    decimals={2}
+                                    min={0}
+                                    allowEmptyNull
+                                    widthClass="w-20"
+                                    ariaLabel={`${cp.id} ${srColLabels.monthlyUsageM3}`}
+                                    onCommit={(v) =>
+                                      onUpdateCustomer?.(cp.id, { monthlyUsageM3: v ?? undefined })
+                                    }
+                                  />
+                                </td>
+                              );
+                            }
+                            if (colKey === 'baseDemand') {
+                              return (
+                                <td key={colKey} className="py-1 px-2">
+                                  <InlineNumberCell
+                                    value={cp.baseDemand}
+                                    decimals={3}
+                                    min={0}
+                                    widthClass="w-20"
+                                    ariaLabel={`${cp.id} ${srColLabels.baseDemand}`}
+                                    onCommit={(v) => {
+                                      if (v === null) return;
+                                      onUpdateCustomer?.(cp.id, { baseDemand: v });
+                                    }}
+                                  />
+                                </td>
+                              );
+                            }
+                            if (colKey === 'allocatedNodeId') return <td key={colKey} className="py-1 px-2.5 whitespace-nowrap">{cp.allocatedNodeId || '—'}</td>;
+                            if (colKey === 'allocatedPipeId') return <td key={colKey} className="py-1 px-2.5 whitespace-nowrap">{cp.allocatedPipeId || '—'}</td>;
+                            if (colKey === 'zone') {
+                              return (
+                                <td key={colKey} className="py-1 px-2">
+                                  <InlineTextCell
+                                    value={cp.zone}
+                                    widthClass="w-24"
+                                    ariaLabel={`${cp.id} ${srColLabels.zone}`}
+                                    onCommit={(next) => onUpdateCustomer?.(cp.id, { zone: next })}
+                                  />
+                                </td>
+                              );
+                            }
                             return (
-                              <td key={colKey} className="py-1.5 px-2.5">
+                              <td key={colKey} className="py-1 px-2.5 whitespace-nowrap">
                                 {cp.lat.toFixed(4)}, {cp.lng.toFixed(4)}
                               </td>
                             );
                           })}
-                          <td className="py-1.5 px-2.5 text-right">
+                          <td className="py-1 px-2.5 text-right">
                             <DetailButton onClick={() => onOpenAssetDetail({ kind: 'customer', id: cp.id })} />
                           </td>
                         </tr>
@@ -658,13 +1519,13 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
 
               {tableCat === 'zones' && (
                 <table className="w-full text-left border-collapse">
-                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0">
+                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
                     <tr>
                       <th className="py-1.5 px-2.5">{isEn ? 'Zone' : 'Zona'}</th>
                       <th className="py-1.5 px-2.5">{isEn ? 'Nodes' : 'Jumlah Node'}</th>
-                      <th className="py-1.5 px-2.5">{isEn ? 'Links' : 'Jumlah Link'}</th>
-                      <th className="py-1.5 px-2.5">Customer Points</th>
-                      <th className="py-1.5 px-2.5">Total Demand ({conv.flowLabel})</th>
+                      <th className="py-1.5 px-2.5">{isEn ? 'Links' : 'Jumlah Tautan'}</th>
+                      <th className="py-1.5 px-2.5">{isEn ? 'Customer Points' : 'Titik Pelanggan'}</th>
+                      <th className="py-1.5 px-2.5">{isEn ? 'Total Demand' : 'Total Kebutuhan'} ({conv.flowLabel})</th>
                       <th className="py-1.5 px-2.5 text-right">{isEn ? 'Action' : 'Aksi'}</th>
                     </tr>
                   </thead>
@@ -734,7 +1595,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
               <HglProfileSvg
                 data={hglProfile.nodesData}
                 terrain={hglProfile.terrainSamples}
-                unit={conv.lengthLabel}
+                unit={activeLenUnit}
               />
             ) : (
               <p className="text-slate-500">
@@ -765,9 +1626,9 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
                     <option value="pressure">
                       {isEn ? 'Pressure' : 'Tekanan'} ({conv.pressureLabel})
                     </option>
-                    <option value="head">Hydraulic Head ({conv.lengthLabel})</option>
-                    <option value="demand">Demand ({conv.flowLabel})</option>
-                    <option value="waterAge">Water Age ({isEn ? 'Hours' : 'Jam'})</option>
+                    <option value="head">{isEn ? 'Hydraulic Head' : 'Tinggi Tekan (Head)'} ({conv.lengthLabel})</option>
+                    <option value="demand">{isEn ? 'Demand' : 'Kebutuhan'} ({conv.flowLabel})</option>
+                    <option value="waterAge">{isEn ? 'Water Age' : 'Umur Air'} ({isEn ? 'Hours' : 'Jam'})</option>
                     <option value="quality">
                       {isEn ? 'Quality' : 'Kualitas'} (
                       {network.options.qualityType === 'TRACE' ? '% Trace' : network.options.chemicalName})
@@ -864,7 +1725,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
                     <tr>
                       <th className="py-1.5 px-2.5">Junction</th>
                       <th className="py-1.5 px-2.5">{isEn ? 'Static P' : 'P Statis'}</th>
-                      <th className="py-1.5 px-2.5">Max Fire Flow ({conv.flowLabel})</th>
+                      <th className="py-1.5 px-2.5">{isEn ? 'Max Fire Flow' : 'Debit Pemadam Maks'} ({conv.flowLabel})</th>
                       <th className="py-1.5 px-2.5">{isEn ? 'Limiting Node' : 'Node Pembatas'}</th>
                       <th className="py-1.5 px-2.5">Status</th>
                     </tr>
@@ -1220,15 +2081,63 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
               <p className="text-slate-500">
                 {isEn
                   ? 'Open the Scripts tab in the left panel and click Run to execute a custom analysis script.'
-                  : 'Buka tab Scripts pada panel kiri dan klik Run untuk menjalankan skrip analisis kustom.'}
+                  : 'Buka tab Skrip pada panel kiri dan klik Jalankan untuk mengeksekusi skrip analisis kustom.'}
               </p>
             ) : (
               <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+                    <span className="font-mono">
+                      {scriptOutput.error
+                        ? isEn
+                          ? 'Execution failed'
+                          : 'Eksekusi gagal'
+                        : isEn
+                          ? `Completed in ${scriptOutput.durationMs} ms`
+                          : `Selesai dalam ${scriptOutput.durationMs} ms`}
+                    </span>
+                    {scriptOutput.newSelection && scriptOutput.newSelection.length > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-cyan-300 text-[10px]">
+                        {scriptOutput.newSelection.length} {isEn ? 'selected' : 'dipilih'}
+                      </span>
+                    )}
+                  </div>
+                  {onOpenScriptModal && (
+                    <button
+                      type="button"
+                      data-testid="bottom-open-script-modal"
+                      onClick={onOpenScriptModal}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-cyan-300 hover:bg-sky-100 dark:hover:bg-sky-900/60"
+                    >
+                      <Maximize2 className="w-3 h-3" />
+                      <span>{isEn ? 'Open Execution Modal' : 'Buka Modal Eksekusi'}</span>
+                    </button>
+                  )}
+                </div>
+
                 {scriptOutput.error && (
                   <div className="p-2.5 rounded bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 font-mono">
                     Error: {scriptOutput.error}
                   </div>
                 )}
+
+                {scriptOutput.attachedFiles && scriptOutput.attachedFiles.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {scriptOutput.attachedFiles.map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => downloadTextFile(f.filename, f.content, f.mimeType)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-sky-200 dark:border-sky-800 bg-sky-50/80 dark:bg-sky-950/50 text-sky-800 dark:text-cyan-300 hover:bg-sky-100 dark:hover:bg-sky-900/60 font-mono text-[11px]"
+                      >
+                        <FileText className="w-3 h-3" />
+                        <span>{f.filename}</span>
+                        <Download className="w-3 h-3" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 {scriptOutput.logs.length > 0 && (
                   <pre className="p-2.5 rounded bg-slate-950 text-cyan-300 font-mono text-[11px] overflow-x-auto whitespace-pre-wrap border border-sky-900/60">
                     {scriptOutput.logs.join('\n')}
@@ -1240,7 +2149,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
                       <thead className="bg-sky-50/70 dark:bg-slate-800 text-slate-500 sticky top-0">
                         <tr>
                           {Object.keys(scriptOutput.tableRows[0]).map((k) => (
-                            <th key={k} className="py-1.5 px-2.5">
+                            <th key={k} className="py-1.5 px-2.5 whitespace-nowrap">
                               {k}
                             </th>
                           ))}
@@ -1250,7 +2159,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
                         {scriptOutput.tableRows.map((row, idx) => (
                           <tr key={idx}>
                             {Object.values(row).map((val, cIdx) => (
-                              <td key={cIdx} className="py-1.5 px-2.5">
+                              <td key={cIdx} className="py-1.5 px-2.5 whitespace-nowrap">
                                 {String(val)}
                               </td>
                             ))}
@@ -1273,7 +2182,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
                 value={newScenarioName}
                 onChange={(e) => setNewScenarioName(e.target.value)}
                 placeholder={isEn ? 'Scenario name...' : 'Nama skenario...'}
-                className="px-2.5 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded w-56"
+                className="px-2.5 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded w-full sm:w-56"
               />
               <input
                 type="number"
@@ -1381,7 +2290,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {baseSummary && (
                       <tr className={!activeScenarioId ? 'bg-sky-50/50 dark:bg-sky-950/30 font-semibold' : ''}>
-                        <td className="py-1.5 px-2.5 font-sans">Main (Base)</td>
+                        <td className="py-1.5 px-2.5 font-sans">{isEn ? 'Main (Base)' : 'Utama (Dasar)'}</td>
                         <td className="py-1.5 px-2.5">×1.00</td>
                         <td className="py-1.5 px-2.5">{baseSummary.minPressure.toFixed(2)}</td>
                         <td className="py-1.5 px-2.5">{baseSummary.maxPressure.toFixed(2)}</td>
@@ -1434,7 +2343,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = ({
       </div>
     </section>
   );
-};
+});
 
 const TimeSeriesSvg: React.FC<{ data: Array<{ label: string; val: number }> }> = ({ data }) => {
   const w = 720;

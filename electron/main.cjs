@@ -52,6 +52,7 @@ function createMainWindow() {
     minWidth: 1024,
     minHeight: 680,
     title: 'Indopanet Desktop — Simulasi Hidrolika Jaringan Air Indonesia (© ZeecDev)',
+    icon: path.join(__dirname, '..', 'dist', 'assets', 'aistudio', 'Gemini_Generated_Image_spnpykspnpykspnp_cb552498.png'),
     backgroundColor: '#f0f9ff',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -87,7 +88,7 @@ ipcMain.handle('indopanet:open-file', async () => {
     filters: [
       { name: 'Indopanet & EPANET Files', extensions: ['inp', 'json', 'geojson', 'ejsdb'] },
       { name: 'EPANET Input (.inp)', extensions: ['inp'] },
-      { name: 'Indopanet Project (.indopanet.json)', extensions: ['json'] },
+      { name: 'Indopanet Project (.idpnet.json)', extensions: ['json'] },
     ],
   });
   if (res.canceled || !res.filePaths[0]) return { canceled: true };
@@ -102,9 +103,9 @@ ipcMain.handle('indopanet:save-file', async (_event, opts) => {
   if (!targetPath) {
     const res = await dialog.showSaveDialog(mainWindow, {
       title: 'Simpan Berkas Indopanet',
-      defaultPath: suggestedName || 'jaringan_indopanet.indopanet.json',
+      defaultPath: suggestedName || 'jaringan_indopanet.idpnet.json',
       filters: [
-        { name: 'Indopanet Project (.indopanet.json)', extensions: ['json'] },
+        { name: 'Indopanet Project (.idpnet.json)', extensions: ['json'] },
         { name: 'EPANET Input (.inp)', extensions: ['inp'] },
         { name: 'Excel Workbook (.xlsx)', extensions: ['xlsx'] },
         { name: 'GeoJSON (.geojson)', extensions: ['geojson'] },
@@ -132,6 +133,21 @@ ipcMain.handle('indopanet:consume-pending-file', async () => {
   const payload = readModelFilePayload(pendingOpenFilePath);
   pendingOpenFilePath = null;
   return payload;
+});
+
+ipcMain.handle('indopanet:read-bundled-asset', async (_event, relPath) => {
+  if (typeof relPath !== 'string' || !relPath.trim()) return null;
+  const distRoot = path.resolve(__dirname, '..', 'dist');
+  const normalized = relPath.replace(/^[/\\]+/, '');
+  const resolved = path.resolve(distRoot, normalized);
+  if (!resolved.startsWith(distRoot + path.sep) || !fs.existsSync(resolved)) {
+    return null;
+  }
+  try {
+    return fs.readFileSync(resolved, 'utf8');
+  } catch {
+    return null;
+  }
 });
 
 app.whenReady().then(() => {

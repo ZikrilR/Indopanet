@@ -11,19 +11,109 @@
     <meta property="og:title" content="Indopanet — Simulasi Hidrolika Jaringan Air Minum Indonesia" />
     <meta
       property="og:description"
-      content="Simulasi hidrolika & kualitas air EPANET 2.2 di browser dan desktop Windows (.exe) untuk jaringan air minum Indonesia. 100% lokal tanpa login dan tanpa cloud."
+      content="Simulasi hidrolika & kualitas air EPANET 2.2 di browser dan aplikasi PWA untuk jaringan air minum Indonesia. 100% lokal tanpa login dan tanpa cloud."
     />
     <meta property="og:type" content="website" />
+    <meta
+      property="og:image"
+      content="./assets/aistudio/Gemini_Generated_Image_spnpykspnpykspnp_cb552498.png"
+    />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0E7490" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Indopanet" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link
+      rel="icon"
+      type="image/png"
+      href="./icons/pwa-192x192.png"
+    />
+    <link
+      rel="apple-touch-icon"
+      sizes="180x180"
+      href="./icons/apple-touch-icon.png"
+    />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
   </head>
-  <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-sky-500/20 selection:text-sky-700 dark:selection:text-sky-300">
+  <body class="bg-[#F4F7FA] text-slate-900 dark:bg-[#070B12] dark:text-slate-100 antialiased selection:bg-cyan-600/20 selection:text-cyan-800 dark:selection:text-cyan-300">
     <div id="root"></div>
+    <script>
+      (function () {
+        var shown = false;
+        function showBootRecovery(reason) {
+          if (shown || window.__INDOPANET_MOUNTED__) return;
+          var root = document.getElementById('root');
+          if (!root || root.childElementCount > 0) return;
+          shown = true;
+          var wrap = document.createElement('div');
+          wrap.setAttribute('style', 'min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f8fafc;color:#0f172a;font-family:system-ui,-apple-system,sans-serif;padding:24px;box-sizing:border-box;');
+          var card = document.createElement('div');
+          card.setAttribute('style', 'max-width:440px;width:100%;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:24px;box-shadow:0 4px 20px rgba(15,23,42,0.06);');
+          var headerRow = document.createElement('div');
+          headerRow.setAttribute('style', 'display:flex;align-items:center;gap:10px;margin:0 0 10px;');
+          var logo = document.createElement('img');
+          logo.src = './assets/aistudio/Gemini_Generated_Image_spnpykspnpykspnp_cb552498.png';
+          logo.alt = 'Logo Indopanet';
+          logo.setAttribute('style', 'width:26px;height:34px;object-fit:contain;flex-shrink:0;');
+          var title = document.createElement('h1');
+          title.textContent = 'Indopanet gagal dimuat';
+          title.setAttribute('style', 'margin:0;font-size:17px;font-weight:600;');
+          headerRow.appendChild(logo);
+          headerRow.appendChild(title);
+          var desc = document.createElement('p');
+          desc.textContent = reason || 'Sesi preview belum tersambung atau modul cache browser usang. Klik Muat Ulang untuk menyegarkan aplikasi.';
+          desc.setAttribute('style', 'margin:0 0 16px;font-size:13px;line-height:1.5;color:#475569;word-break:break-word;');
+          var actions = document.createElement('div');
+          actions.setAttribute('style', 'display:flex;flex-wrap:wrap;gap:8px;');
+          var btnReload = document.createElement('button');
+          btnReload.type = 'button';
+          btnReload.textContent = 'Muat Ulang';
+          btnReload.setAttribute('style', 'padding:8px 14px;border-radius:8px;border:none;background:#0284c7;color:#fff;font-size:13px;font-weight:500;cursor:pointer;');
+          btnReload.onclick = function () { window.location.reload(); };
+          var btnReset = document.createElement('button');
+          btnReset.type = 'button';
+          btnReset.textContent = 'Reset Autosave & Muat Ulang';
+          btnReset.setAttribute('style', 'padding:8px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#f1f5f9;color:#334155;font-size:13px;font-weight:500;cursor:pointer;');
+          btnReset.onclick = function () {
+            try {
+              localStorage.removeItem('indopanet_autosave_v1');
+              localStorage.removeItem('indopanet_symbology_themes_v1');
+            } catch (e) {}
+            window.location.reload();
+          };
+          actions.appendChild(btnReload);
+          actions.appendChild(btnReset);
+          card.appendChild(headerRow);
+          card.appendChild(desc);
+          card.appendChild(actions);
+          wrap.appendChild(card);
+          root.appendChild(wrap);
+        }
+        window.addEventListener('error', function (ev) {
+          if (!window.__INDOPANET_MOUNTED__) {
+            showBootRecovery(ev && ev.message ? 'Gagal memuat modul aplikasi: ' + ev.message : '');
+          }
+        });
+        window.addEventListener('unhandledrejection', function (ev) {
+          if (!window.__INDOPANET_MOUNTED__) {
+            var msg = ev && ev.reason ? (ev.reason.message || String(ev.reason)) : '';
+            showBootRecovery(msg ? 'Gagal memulai aplikasi: ' + msg : '');
+          }
+        });
+        setTimeout(function () {
+          if (!window.__INDOPANET_MOUNTED__) {
+            showBootRecovery();
+          }
+        }, 10000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

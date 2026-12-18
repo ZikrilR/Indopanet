@@ -451,3 +451,35 @@ export function utmToLatLng(
     lng: Number(((lambda * 180) / Math.PI).toFixed(7)),
   };
 }
+
+export function resolveProjectionSync(
+  points: Array<{ lat: number; lng: number }>,
+  fallbackViewport?: { lat: number; lng: number }
+): {
+  zone: UtmZoneInfo;
+  preferredUtmZone: string;
+  displayCrs: 'UTM';
+  center: { lat: number; lng: number };
+} {
+  const validPts = points.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+  const center =
+    validPts.length > 0
+      ? {
+          lat: validPts.reduce((sum, p) => sum + p.lat, 0) / validPts.length,
+          lng: validPts.reduce((sum, p) => sum + p.lng, 0) / validPts.length,
+        }
+      : fallbackViewport &&
+          Number.isFinite(fallbackViewport.lat) &&
+          Number.isFinite(fallbackViewport.lng)
+        ? { lat: fallbackViewport.lat, lng: fallbackViewport.lng }
+        : { lat: -6.2, lng: 106.8 };
+
+  const zone = detectNaturalUtmZone(center.lat, center.lng);
+  return {
+    zone,
+    preferredUtmZone: zone.id,
+    displayCrs: 'UTM',
+    center,
+  };
+}
+

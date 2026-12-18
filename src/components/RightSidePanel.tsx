@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   ChevronDown,
@@ -9,11 +9,14 @@ import {
   Layers,
   Mountain,
   Plus,
+  RefreshCw,
+  RotateCcw,
   Save,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import { HydraulicAssetIcon, type HydraulicSymbolType } from './HydraulicSymbols';
 import {
   AssetSelectionItem,
   BasemapStyle,
@@ -37,6 +40,9 @@ import {
   SymbologyTheme,
   TimestepResult,
   UserDemLayerConfig,
+  ZoneColorBy,
+  ZoneLabelBy,
+  ZonePaletteId,
 } from '../engine/types';
 import { ELEVATION_SOURCES, validateIndonesiaCoordinates } from '../services/elevationService';
 import {
@@ -44,12 +50,13 @@ import {
   detectNaturalUtmZone,
   getUtmZoneInfo,
 } from '../engine/utmProjection';
-import { getUnitConversion } from '../engine/units';
+import { convertLengthValue, getUnitConversion } from '../engine/units';
 import {
   COLOR_RAMPS,
   computeClassifiedScale,
   resampleRampColors,
 } from '../utils/colorScales';
+import { getZoneAttributeKeys, ZONE_PALETTES } from '../engine/zoneImporters';
 import { AssetInspectorPanel } from './AssetInspectorPanel';
 
 export interface RightSidePanelProps {
@@ -57,8 +64,10 @@ export interface RightSidePanelProps {
   isOpen: boolean;
   activeTab: 'asset' | 'map';
   onChangeTab: (tab: 'asset' | 'map') => void;
+  onClose?: () => void;
   network: HydraulicNetwork;
   timestep?: TimestepResult;
+  allTimesteps?: TimestepResult[];
   selectedAssets: AssetSelectionItem[];
   onSelectAssets: (items: AssetSelectionItem[]) => void;
   onUpdateNode: (nodeId: string, patch: Partial<NetworkNode>) => void;
@@ -81,6 +90,9 @@ export interface RightSidePanelProps {
   onMergeTwoJunctions: (aId: string, bId: string) => void;
   onConnectCustomerPoint: (cpId: string, pipeId: string) => void;
   onDisconnectCustomerPoint: (cpId: string) => void;
+  connectingCustomerId?: string | null;
+  onStartCustomerConnect?: (cpId: string) => void;
+  onCancelCustomerConnect?: () => void;
   onRedrawPipe?: (pipeId: string) => void;
   onReconnectLink?: (linkId: string) => void;
   // Map Tab props
@@ -139,6 +151,14 @@ export interface RightSidePanelProps {
   onClearTheme: () => void;
   showZones: boolean;
   onToggleShowZones: () => void;
+  zoneColorBy: ZoneColorBy;
+  onChangeZoneColorBy: (v: ZoneColorBy) => void;
+  zonePalette: ZonePaletteId;
+  onChangeZonePalette: (p: ZonePaletteId) => void;
+  zoneLabelBy: ZoneLabelBy;
+  onChangeZoneLabelBy: (v: ZoneLabelBy) => void;
+  defaultZoneColor: string;
+  onChangeDefaultZoneColor: (c: string) => void;
   showCustomerPoints: boolean;
   onToggleShowCustomerPoints: () => void;
   showFlowArrows: boolean;
@@ -147,7 +167,10 @@ export interface RightSidePanelProps {
   onFetchDemAll: () => void;
   isFetchingDem: boolean;
   elevationSource: ElevationSourceId;
+  visibleDemSourceIds?: ElevationSourceId[];
   onChangeElevationSource: (src: ElevationSourceId) => void;
+  onDeleteDemSource?: (src: ElevationSourceId) => void;
+  onRestoreDemSources?: () => void;
   autoSrtmElevation: boolean;
   onToggleAutoSrtmElevation: () => void;
   datumOffsetM: number;
@@ -169,15 +192,22 @@ export interface RightSidePanelProps {
     displayCrs?: 'WGS84' | 'UTM';
   }) => void;
   onConvertRawProjectedToUtm?: (utmZoneId: string) => void;
+  onSyncProjectionUtm?: () => void;
+  displayLengthUnit?: ElevationUnit;
+  onToggleDisplayLengthUnit?: () => void;
+  onFetchDemNodes?: (nodeIds: string[]) => void;
+  onShowElevationProfile?: (linkId: string) => void;
 }
 
-export const RightSidePanel: React.FC<RightSidePanelProps> = ({
+export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
   lang,
   isOpen,
   activeTab,
   onChangeTab,
+  onClose,
   network,
   timestep,
+  allTimesteps,
   selectedAssets,
   onSelectAssets,
   onUpdateNode,
@@ -192,6 +222,9 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
   onMergeTwoJunctions,
   onConnectCustomerPoint,
   onDisconnectCustomerPoint,
+  connectingCustomerId = null,
+  onStartCustomerConnect,
+  onCancelCustomerConnect,
   onRedrawPipe,
   onReconnectLink,
   basemap,
@@ -249,6 +282,14 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
   onClearTheme,
   showZones,
   onToggleShowZones,
+  zoneColorBy,
+  onChangeZoneColorBy,
+  zonePalette,
+  onChangeZonePalette,
+  zoneLabelBy,
+  onChangeZoneLabelBy,
+  defaultZoneColor,
+  onChangeDefaultZoneColor,
   showCustomerPoints,
   onToggleShowCustomerPoints,
   showFlowArrows,
@@ -257,7 +298,10 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
   onFetchDemAll,
   isFetchingDem,
   elevationSource,
+  visibleDemSourceIds,
   onChangeElevationSource,
+  onDeleteDemSource,
+  onRestoreDemSources,
   autoSrtmElevation,
   onToggleAutoSrtmElevation,
   datumOffsetM,
@@ -276,13 +320,20 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
   currentViewport,
   onChangeCoordinateSettings,
   onConvertRawProjectedToUtm,
+  onSyncProjectionUtm,
+  displayLengthUnit,
+  onToggleDisplayLengthUnit,
+  onFetchDemNodes,
+  onShowElevationProfile,
 }) => {
   const [symNodeOpen, setSymNodeOpen] = useState(true);
   const [symLinkOpen, setSymLinkOpen] = useState(true);
   const [symZoneOpen, setSymZoneOpen] = useState(true);
+  const [symCustomerOpen, setSymCustomerOpen] = useState(true);
   const [elevOpen, setElevOpen] = useState(true);
   const [layersOpen, setLayersOpen] = useState(true);
-  const [openRampPicker, setOpenRampPicker] = useState<'node' | 'link' | null>(null);
+  const [demDropdownOpen, setDemDropdownOpen] = useState(false);
+  const [openRampPicker, setOpenRampPicker] = useState<'node' | 'link' | 'zone' | null>(null);
   const [saveThemePrompt, setSaveThemePrompt] = useState(false);
   const [themeDraftName, setThemeDraftName] = useState(
     lang === 'id' ? 'Tekanan & Aliran' : 'Pressure & Flow'
@@ -294,43 +345,86 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
 
   const geoInputRef = useRef<HTMLInputElement | null>(null);
   const demInputRef = useRef<HTMLInputElement | null>(null);
+  const demDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!demDropdownOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (demDropdownRef.current && !demDropdownRef.current.contains(e.target as Node)) {
+        setDemDropdownOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDemDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [demDropdownOpen]);
+
+  const visibleDemSources = useMemo(() => {
+    if (!visibleDemSourceIds || visibleDemSourceIds.length === 0) return ELEVATION_SOURCES;
+    const filtered = ELEVATION_SOURCES.filter((s) => visibleDemSourceIds.includes(s.id));
+    return filtered.length > 0 ? filtered : ELEVATION_SOURCES;
+  }, [visibleDemSourceIds]);
+
+  const activeDemSource =
+    visibleDemSources.find((s) => s.id === elevationSource) ??
+    ELEVATION_SOURCES.find((s) => s.id === elevationSource) ??
+    visibleDemSources[0];
+
   const conv = getUnitConversion(network.options.flowUnits, network.options.specificGravity);
+  const modelLenUnit: 'm' | 'ft' = conv.isSI ? 'm' : 'ft';
+  const activeLenUnit: 'm' | 'ft' = displayLengthUnit ?? modelLenUnit;
+  const zoneAttrKeys = useMemo(() => getZoneAttributeKeys(network.zones), [network.zones]);
+  const activeZonePaletteColors =
+    (ZONE_PALETTES[zonePalette] ?? ZONE_PALETTES['spectrum-10']).colors;
 
   const nodePreviewColors = useMemo(
     () =>
-      nodeRangeMode === 'manual' && nodeManualColors.length > 0
-        ? Array.from({ length: nodeClasses }, (_, i) => nodeManualColors[i] || '#38bdf8')
-        : resampleRampColors(nodeRamp, nodeClasses, nodeReversed, nodePaletteMode),
-    [nodeRangeMode, nodeManualColors, nodeRamp, nodeClasses, nodeReversed, nodePaletteMode]
+      !isOpen || activeTab !== 'map'
+        ? []
+        : nodeRangeMode === 'manual' && nodeManualColors.length > 0
+          ? Array.from({ length: nodeClasses }, (_, i) => nodeManualColors[i] || '#38bdf8')
+          : resampleRampColors(nodeRamp, nodeClasses, nodeReversed, nodePaletteMode),
+    [isOpen, activeTab, nodeRangeMode, nodeManualColors, nodeRamp, nodeClasses, nodeReversed, nodePaletteMode]
   );
 
   const linkPreviewColors = useMemo(
     () =>
-      linkRangeMode === 'manual' && linkManualColors.length > 0
-        ? Array.from({ length: linkClasses }, (_, i) => linkManualColors[i] || '#0284c7')
-        : resampleRampColors(linkRamp, linkClasses, linkReversed, linkPaletteMode),
-    [linkRangeMode, linkManualColors, linkRamp, linkClasses, linkReversed, linkPaletteMode]
+      !isOpen || activeTab !== 'map'
+        ? []
+        : linkRangeMode === 'manual' && linkManualColors.length > 0
+          ? Array.from({ length: linkClasses }, (_, i) => linkManualColors[i] || '#0284c7')
+          : resampleRampColors(linkRamp, linkClasses, linkReversed, linkPaletteMode),
+    [isOpen, activeTab, linkRangeMode, linkManualColors, linkRamp, linkClasses, linkReversed, linkPaletteMode]
   );
 
   const activeNodeVals = useMemo(() => {
-    if (nodeColorBy === 'none') return [];
+    if (!isOpen || activeTab !== 'map' || nodeColorBy === 'none') return [];
     const vals: number[] = [];
     for (const node of Object.values(network.nodes)) {
-      if (nodeColorBy === 'elevation') vals.push(node.elevation);
-      else if (timestep?.nodes[node.id]) {
+      if (nodeColorBy === 'elevation') {
+        vals.push(convertLengthValue(node.elevation, modelLenUnit, activeLenUnit));
+      } else if (timestep?.nodes[node.id]) {
         const nr = timestep.nodes[node.id];
         if (nodeColorBy === 'pressure' && node.type === 'junction') vals.push(nr.pressure);
-        else if (nodeColorBy === 'head') vals.push(nr.head);
-        else if (nodeColorBy === 'demand' || nodeColorBy === 'actualDemand') vals.push(Math.abs(nr.demand));
-        else if (nodeColorBy === 'waterAge') vals.push(nr.waterAge);
+        else if (nodeColorBy === 'head') {
+          vals.push(convertLengthValue(nr.head, modelLenUnit, activeLenUnit));
+        } else if (nodeColorBy === 'demand' || nodeColorBy === 'actualDemand') {
+          vals.push(Math.abs(nr.demand));
+        } else if (nodeColorBy === 'waterAge') vals.push(nr.waterAge);
         else if (nodeColorBy === 'quality') vals.push(nr.quality);
       }
     }
     return vals;
-  }, [network.nodes, timestep, nodeColorBy]);
+  }, [isOpen, activeTab, network.nodes, timestep, nodeColorBy, modelLenUnit, activeLenUnit]);
 
   const activeLinkVals = useMemo(() => {
-    if (linkColorBy === 'none' || linkColorBy === 'status') return [];
+    if (!isOpen || activeTab !== 'map' || linkColorBy === 'none' || linkColorBy === 'status') return [];
     const vals: number[] = [];
     for (const link of Object.values(network.links)) {
       if (linkColorBy === 'diameter' && link.type !== 'pump') vals.push(link.diameter);
@@ -343,47 +437,59 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
       }
     }
     return vals;
-  }, [network.links, timestep, linkColorBy]);
+  }, [isOpen, activeTab, network.links, timestep, linkColorBy]);
 
   if (!isOpen) return null;
 
   return (
     <aside
       aria-label={lang === 'id' ? 'Panel Properti dan Peta' : 'Asset and Map Panel'}
-      className="fixed md:static top-20 bottom-7 md:top-auto md:bottom-auto right-0 w-80 shrink-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-l border-sky-200/80 dark:border-sky-900/60 flex flex-col h-[calc(100vh-6.75rem)] md:h-full z-[540] md:z-[500] overflow-hidden shadow-xl md:shadow-none"
+      className="absolute lg:static inset-y-0 right-0 w-[min(20rem,calc(100vw-2.75rem))] max-w-full shrink-0 bg-white dark:bg-[#0D131F] border-l border-slate-200/90 dark:border-slate-800/90 flex flex-col h-full z-[540] lg:z-[500] overflow-hidden shadow-xl lg:shadow-none"
     >
-      {/* Exact epanet-js 2-Tab Header: Asset | Map */}
+      {/* Clean Precision 2-Tab Header: Asset | Map */}
       <div
         role="tablist"
         aria-label={lang === 'id' ? 'Tab Panel Kanan' : 'Right Panel Tabs'}
-        className="flex border-b border-sky-200/80 dark:border-slate-800 px-3 shrink-0 bg-sky-50/50 dark:bg-slate-950/40"
+        className="flex items-center justify-between border-b border-slate-200/90 dark:border-slate-800/90 px-3 shrink-0 bg-[#F4F7FA] dark:bg-[#090E17]"
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'asset'}
-          onClick={() => onChangeTab('asset')}
-          className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
-            activeTab === 'asset'
-              ? 'border-sky-600 text-sky-700 dark:text-cyan-300'
-              : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-          }`}
-        >
-          {lang === 'id' ? 'Aset' : 'Asset'}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'map'}
-          onClick={() => onChangeTab('map')}
-          className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
-            activeTab === 'map'
-              ? 'border-sky-600 text-sky-700 dark:text-cyan-300'
-              : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-          }`}
-        >
-          {lang === 'id' ? 'Peta' : 'Map'}
-        </button>
+        <div className="flex items-center">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'asset'}
+            onClick={() => onChangeTab('asset')}
+            className={`px-3 py-2.5 font-display text-xs font-semibold border-b-2 transition-colors duration-150 ${
+              activeTab === 'asset'
+                ? 'border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
+                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            {lang === 'id' ? 'Aset' : 'Asset'}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'map'}
+            onClick={() => onChangeTab('map')}
+            className={`px-3 py-2.5 font-display text-xs font-semibold border-b-2 transition-colors duration-150 ${
+              activeTab === 'map'
+                ? 'border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
+                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            {lang === 'id' ? 'Peta' : 'Map'}
+          </button>
+        </div>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={lang === 'id' ? 'Tutup panel kanan' : 'Close right panel'}
+            className="lg:hidden p-1.5 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
       {/* Tab Body */}
@@ -392,6 +498,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
           <AssetInspectorPanel
             network={network}
             timestep={timestep}
+            allTimesteps={allTimesteps}
             selectedAssets={selectedAssets}
             onSelectAssets={onSelectAssets}
             onUpdateNode={onUpdateNode}
@@ -408,8 +515,18 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
             onMergeTwoJunctions={onMergeTwoJunctions}
             onConnectCustomerPoint={onConnectCustomerPoint}
             onDisconnectCustomerPoint={onDisconnectCustomerPoint}
+            connectingCustomerId={connectingCustomerId}
+            onStartCustomerConnect={onStartCustomerConnect}
+            onCancelCustomerConnect={onCancelCustomerConnect}
             onRedrawPipe={onRedrawPipe}
             onReconnectLink={onReconnectLink}
+            displayLengthUnit={displayLengthUnit}
+            onToggleDisplayLengthUnit={onToggleDisplayLengthUnit}
+            elevationSource={elevationSource}
+            datumOffsetM={datumOffsetM}
+            userDem={userDem}
+            onFetchDemNodes={onFetchDemNodes}
+            onShowElevationProfile={onShowElevationProfile}
           />
         )}
 
@@ -528,16 +645,16 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                         {lang === 'id' ? 'Warna berdasarkan' : 'Color by'}
                       </span>
                       <select
-                        aria-label="Node Color by"
+                        aria-label={lang === 'id' ? 'Warna node berdasarkan' : 'Node Color by'}
                         value={nodeColorBy}
                         onChange={(e) => onChangeNodeColorBy(e.target.value as NodeColorBy)}
                         className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
                       >
                         <option value="pressure">{lang === 'id' ? `Tekanan (${conv.pressureLabel})` : `Pressure (${conv.pressureLabel})`}</option>
-                        <option value="head">Hydraulic Head ({conv.lengthLabel})</option>
-                        <option value="elevation">{lang === 'id' ? `Elevasi (${conv.lengthLabel})` : `Elevation (${conv.lengthLabel})`}</option>
-                        <option value="demand">Demand ({conv.flowLabel})</option>
-                        <option value="actualDemand">{lang === 'id' ? `Demand Aktual (${conv.flowLabel})` : `Actual Demand (${conv.flowLabel})`}</option>
+                        <option value="head">{lang === 'id' ? `Tinggi Tekan / Head (${activeLenUnit})` : `Hydraulic Head (${activeLenUnit})`}</option>
+                        <option value="elevation">{lang === 'id' ? `Elevasi (${activeLenUnit})` : `Elevation (${activeLenUnit})`}</option>
+                        <option value="demand">{lang === 'id' ? `Kebutuhan / Demand (${conv.flowLabel})` : `Demand (${conv.flowLabel})`}</option>
+                        <option value="actualDemand">{lang === 'id' ? `Kebutuhan Aktual (${conv.flowLabel})` : `Actual Demand (${conv.flowLabel})`}</option>
                         <option value="waterAge">{lang === 'id' ? 'Umur Air (Jam)' : 'Water Age (hr)'}</option>
                         <option value="quality">
                           {lang === 'id' ? 'Kualitas' : 'Quality'} ({network.options.qualityType === 'TRACE' ? '% Trace' : network.options.chemicalName})
@@ -553,7 +670,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                             {lang === 'id' ? 'Rentang' : 'Range'}
                           </span>
                           <select
-                            aria-label="Node Range mode"
+                            aria-label={lang === 'id' ? 'Mode rentang node' : 'Node Range mode'}
                             value={nodeRangeMode}
                             onChange={(e) => {
                               const nextMode = e.target.value as SymbologyRangeMode;
@@ -585,7 +702,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                               {lang === 'id' ? 'Jumlah kelas' : 'Classes'}
                             </span>
                             <select
-                              aria-label="Node Classes"
+                              aria-label={lang === 'id' ? 'Jumlah kelas node' : 'Node Classes'}
                               value={nodeClasses}
                               onChange={(e) => {
                                 const c = Number(e.target.value);
@@ -616,7 +733,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                             {lang === 'id' ? 'Mode palet' : 'Palette'}
                           </span>
                           <select
-                            aria-label="Node Palette Mode"
+                            aria-label={lang === 'id' ? 'Mode palet node' : 'Node Palette Mode'}
                             value={nodePaletteMode}
                             onChange={(e) =>
                               onChangeNodePaletteMode(e.target.value as SymbologyPaletteMode)
@@ -668,7 +785,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                           </div>
 
                           {openRampPicker === 'node' && (
-                            <div className="absolute right-0 top-9 w-52 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl p-1.5 z-[600] space-y-1">
+                            <div className="absolute right-0 top-9 w-52 max-w-[calc(100vw-4rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl p-1.5 z-[600] space-y-1">
                               {(Object.keys(COLOR_RAMPS) as ColorRampId[])
                                 .filter((rId) => COLOR_RAMPS[rId].kind === nodePaletteMode)
                                 .map((rId) => {
@@ -708,7 +825,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                                 <input
                                   key={idx}
                                   type="color"
-                                  aria-label={`Node class ${idx + 1} color`}
+                                  aria-label={lang === 'id' ? `Warna kelas node ${idx + 1}` : `Node class ${idx + 1} color`}
                                   value={hex}
                                   onChange={(e) => {
                                     const nextCols = [...nodePreviewColors];
@@ -765,7 +882,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                         {lang === 'id' ? 'Ukuran' : 'Size'}
                       </span>
                       <select
-                        aria-label="Node Size scaling"
+                        aria-label={lang === 'id' ? 'Skala ukuran node' : 'Node Size scaling'}
                         value={nodeSizeMode}
                         onChange={(e) => onChangeNodeSizeMode(e.target.value as NodeSizeMode)}
                         className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
@@ -782,7 +899,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                         {lang === 'id' ? 'Label berdasarkan' : 'Label by'}
                       </span>
                       <select
-                        aria-label="Node Label by"
+                        aria-label={lang === 'id' ? 'Label node berdasarkan' : 'Node Label by'}
                         value={nodeLabelBy}
                         onChange={(e) => onChangeNodeLabelBy(e.target.value as NodeLabelBy)}
                         className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
@@ -790,9 +907,9 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                         <option value="none">{lang === 'id' ? 'Tidak ada' : 'None'}</option>
                         <option value="id">ID</option>
                         <option value="pressure">{lang === 'id' ? `Tekanan (${conv.pressureLabel})` : `Pressure (${conv.pressureLabel})`}</option>
-                        <option value="head">Head ({conv.lengthLabel})</option>
-                        <option value="elevation">{lang === 'id' ? `Elevasi (${conv.lengthLabel})` : `Elevation (${conv.lengthLabel})`}</option>
-                        <option value="demand">Demand ({conv.flowLabel})</option>
+                        <option value="head">Head ({activeLenUnit})</option>
+                        <option value="elevation">{lang === 'id' ? `Elevasi (${activeLenUnit})` : `Elevation (${activeLenUnit})`}</option>
+                        <option value="demand">{lang === 'id' ? `Kebutuhan (${conv.flowLabel})` : `Demand (${conv.flowLabel})`}</option>
                         <option value="waterAge">{lang === 'id' ? 'Umur Air (Jam)' : 'Water Age (hr)'}</option>
                         <option value="quality">
                           {lang === 'id' ? 'Kualitas' : 'Quality'} ({network.options.qualityType === 'TRACE' ? '% Trace' : network.options.chemicalName})
@@ -824,7 +941,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                         {lang === 'id' ? 'Warna berdasarkan' : 'Color by'}
                       </span>
                       <select
-                        aria-label="Link Color by"
+                        aria-label={lang === 'id' ? 'Warna tautan berdasarkan' : 'Link Color by'}
                         value={linkColorBy}
                         onChange={(e) => onChangeLinkColorBy(e.target.value as LinkColorBy)}
                         className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
@@ -833,7 +950,9 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                           {lang === 'id' ? 'Aliran (abs.)' : 'Flow (abs.)'} ({conv.flowLabel === 'LPS' ? 'l/s' : conv.flowLabel.toLowerCase()})
                         </option>
                         <option value="velocity">{lang === 'id' ? 'Kecepatan' : 'Velocity'} ({conv.velocityLabel})</option>
-                        <option value="unitHeadloss">Headloss Unit ({conv.headlossLabel})</option>
+                        <option value="unitHeadloss">
+                          {lang === 'id' ? 'Kehilangan Tekan Unit' : 'Unit Headloss'} ({conv.headlossLabel})
+                        </option>
                         <option value="diameter">Diameter ({conv.diamLabel})</option>
                         <option value="roughness">{lang === 'id' ? 'Kekasaran' : 'Roughness'}</option>
                         <option value="status">{lang === 'id' ? 'Status Operasi' : 'Status'}</option>
@@ -848,7 +967,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                             {lang === 'id' ? 'Rentang' : 'Range'}
                           </span>
                           <select
-                            aria-label="Link Range mode"
+                            aria-label={lang === 'id' ? 'Mode rentang tautan' : 'Link Range mode'}
                             value={linkRangeMode}
                             onChange={(e) => {
                               const nextMode = e.target.value as SymbologyRangeMode;
@@ -880,7 +999,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                               {lang === 'id' ? 'Jumlah kelas' : 'Classes'}
                             </span>
                             <select
-                              aria-label="Link Classes"
+                              aria-label={lang === 'id' ? 'Jumlah kelas tautan' : 'Link Classes'}
                               value={linkClasses}
                               onChange={(e) => {
                                 const c = Number(e.target.value);
@@ -911,7 +1030,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                             {lang === 'id' ? 'Mode palet' : 'Palette'}
                           </span>
                           <select
-                            aria-label="Link Palette Mode"
+                            aria-label={lang === 'id' ? 'Mode palet tautan' : 'Link Palette Mode'}
                             value={linkPaletteMode}
                             onChange={(e) =>
                               onChangeLinkPaletteMode(e.target.value as SymbologyPaletteMode)
@@ -963,7 +1082,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                           </div>
 
                           {openRampPicker === 'link' && (
-                            <div className="absolute right-0 top-9 w-52 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl p-1.5 z-[600] space-y-1">
+                            <div className="absolute right-0 top-9 w-52 max-w-[calc(100vw-4rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl p-1.5 z-[600] space-y-1">
                               {(Object.keys(COLOR_RAMPS) as ColorRampId[])
                                 .filter((rId) => COLOR_RAMPS[rId].kind === linkPaletteMode)
                                 .map((rId) => {
@@ -1003,7 +1122,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                                 <input
                                   key={idx}
                                   type="color"
-                                  aria-label={`Link class ${idx + 1} color`}
+                                  aria-label={lang === 'id' ? `Warna kelas tautan ${idx + 1}` : `Link class ${idx + 1} color`}
                                   value={hex}
                                   onChange={(e) => {
                                     const nextCols = [...linkPreviewColors];
@@ -1060,7 +1179,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                         {lang === 'id' ? 'Label berdasarkan' : 'Label by'}
                       </span>
                       <select
-                        aria-label="Link Label by"
+                        aria-label={lang === 'id' ? 'Label tautan berdasarkan' : 'Link Label by'}
                         value={linkLabelBy}
                         onChange={(e) => onChangeLinkLabelBy(e.target.value as LinkLabelBy)}
                         className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
@@ -1069,9 +1188,11 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                         <option value="id">ID</option>
                         <option value="flow">{lang === 'id' ? 'Aliran' : 'Flow'} ({conv.flowLabel === 'LPS' ? 'l/s' : conv.flowLabel.toLowerCase()})</option>
                         <option value="velocity">{lang === 'id' ? 'Kecepatan' : 'Velocity'} ({conv.velocityLabel})</option>
-                        <option value="unitHeadloss">Unit Headloss ({conv.headlossLabel})</option>
+                        <option value="unitHeadloss">
+                          {lang === 'id' ? 'Kehilangan Tekan Unit' : 'Unit Headloss'} ({conv.headlossLabel})
+                        </option>
                         <option value="diameter">Diameter ({conv.diamLabel})</option>
-                        <option value="length">{lang === 'id' ? 'Panjang' : 'Length'} ({conv.lengthLabel})</option>
+                        <option value="length">{lang === 'id' ? 'Panjang' : 'Length'} ({activeLenUnit})</option>
                         <option value="roughness">{lang === 'id' ? 'Kekasaran' : 'Roughness'}</option>
                         <option value="status">Status</option>
                       </select>
@@ -1109,29 +1230,196 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                 {symZoneOpen && (
                   <div className="space-y-2 pl-2">
                     <label className="flex items-center justify-between cursor-pointer">
-                      <span className="text-slate-500">
-                        {lang === 'id' ? 'Zona / DMA' : 'Zones'}
+                      <span className="w-24 text-slate-500">
+                        {lang === 'id' ? 'Terlihat' : 'Visible'}
                       </span>
-                      <input
-                        type="checkbox"
-                        checked={showZones}
-                        onChange={onToggleShowZones}
-                        className="accent-sky-600 rounded"
-                      />
+                      <div className="flex-1 flex items-center">
+                        <input
+                          type="checkbox"
+                          aria-label={lang === 'id' ? 'Zona terlihat' : 'Zones visible'}
+                          checked={showZones}
+                          onChange={onToggleShowZones}
+                          className="accent-sky-600 rounded"
+                        />
+                      </div>
                     </label>
-                    <label className="flex items-center justify-between cursor-pointer">
-                      <span className="text-slate-500">
-                        {lang === 'id' ? 'Titik pelanggan' : 'Customer points'}
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="w-24 text-slate-500 leading-tight">
+                        {lang === 'id' ? 'Warna berdasarkan' : 'Color by'}
                       </span>
-                      <input
-                        type="checkbox"
-                        checked={showCustomerPoints}
-                        onChange={onToggleShowCustomerPoints}
-                        className="accent-sky-600 rounded"
-                      />
+                      <select
+                        aria-label={lang === 'id' ? 'Warna zona berdasarkan' : 'Zone Color by'}
+                        value={zoneColorBy}
+                        onChange={(e) => onChangeZoneColorBy(e.target.value)}
+                        className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                      >
+                        <option value="label">Label</option>
+                        <option value="none">{lang === 'id' ? 'Tidak ada' : 'None'}</option>
+                        {zoneAttrKeys.map((attr) => (
+                          <option key={attr} value={attr}>
+                            {attr}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {zoneColorBy !== 'none' ? (
+                      <div className="flex items-center justify-between gap-2 relative">
+                        <span className="w-24 text-slate-500 leading-tight">
+                          {lang === 'id' ? 'Palet' : 'Palette'}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={lang === 'id' ? 'Palet warna zona' : 'Zone palette'}
+                          onClick={() =>
+                            setOpenRampPicker((cur) => (cur === 'zone' ? null : 'zone'))
+                          }
+                          className={`flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 rounded flex items-center justify-between gap-2 border ${
+                            openRampPicker === 'zone'
+                              ? 'border-sky-600 ring-1 ring-cyan-500'
+                              : 'border-slate-200 dark:border-slate-700 hover:border-sky-400'
+                          }`}
+                        >
+                          <div className="flex-1 h-4 flex rounded-xs overflow-hidden">
+                            {activeZonePaletteColors.map((hex, i) => (
+                              <span key={`${hex}-${i}`} className="flex-1" style={{ backgroundColor: hex }} />
+                            ))}
+                          </div>
+                          <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        </button>
+
+                        {openRampPicker === 'zone' && (
+                          <div className="absolute right-0 top-9 w-52 max-w-[calc(100vw-4rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl p-1.5 z-[600] space-y-1">
+                            {(Object.keys(ZONE_PALETTES) as ZonePaletteId[]).map((pId) => {
+                              const def = ZONE_PALETTES[pId];
+                              return (
+                                <button
+                                  key={pId}
+                                  type="button"
+                                  title={lang === 'id' ? def.nameId : def.nameEn}
+                                  onClick={() => {
+                                    onChangeZonePalette(pId);
+                                    setOpenRampPicker(null);
+                                  }}
+                                  className={`w-full p-1 rounded flex flex-col gap-0.5 hover:bg-sky-50 dark:hover:bg-sky-950/40 ${
+                                    zonePalette === pId ? 'ring-1 ring-cyan-500' : ''
+                                  }`}
+                                >
+                                  <div className="w-full h-4 flex rounded-xs overflow-hidden">
+                                    {def.colors.map((hex, i) => (
+                                      <span
+                                        key={`${hex}-${i}`}
+                                        className="flex-1"
+                                        style={{ backgroundColor: hex }}
+                                      />
+                                    ))}
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="w-24 text-slate-500">
+                          {lang === 'id' ? 'Warna standar' : 'Default color'}
+                        </span>
+                        <input
+                          type="color"
+                          aria-label={lang === 'id' ? 'Warna standar zona' : 'Default zone color'}
+                          value={defaultZoneColor}
+                          onChange={(e) => onChangeDefaultZoneColor(e.target.value)}
+                          className="w-16 h-6 rounded border border-slate-200 dark:border-slate-700 cursor-pointer"
+                        />
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="w-24 text-slate-500 leading-tight">
+                        {lang === 'id' ? 'Label berdasarkan' : 'Label by'}
+                      </span>
+                      <select
+                        aria-label={lang === 'id' ? 'Label zona berdasarkan' : 'Zone Label by'}
+                        value={zoneLabelBy}
+                        onChange={(e) => onChangeZoneLabelBy(e.target.value)}
+                        className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                      >
+                        <option value="none">{lang === 'id' ? 'Tidak ada' : 'None'}</option>
+                        <option value="label">Label</option>
+                        {zoneAttrKeys.map((attr) => (
+                          <option key={attr} value={attr}>
+                            {attr}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Titik pelanggan */}
+              <div className="border-t border-slate-100 dark:border-slate-800 pt-2.5">
+                <button
+                  type="button"
+                  onClick={() => setSymCustomerOpen((v) => !v)}
+                  className="w-full flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200 mb-2"
+                >
+                  {symCustomerOpen ? (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  )}
+                  <span>{lang === 'id' ? 'Titik pelanggan' : 'Customer points'}</span>
+                </button>
+                {symCustomerOpen && (
+                  <div className="space-y-2 pl-2">
+                    <label className="flex items-center justify-between cursor-pointer">
+                      <span className="w-24 text-slate-500">
+                        {lang === 'id' ? 'Terlihat' : 'Visible'}
+                      </span>
+                      <div className="flex-1 flex items-center">
+                        <input
+                          type="checkbox"
+                          aria-label={lang === 'id' ? 'Titik pelanggan terlihat' : 'Customer points visible'}
+                          checked={showCustomerPoints}
+                          onChange={onToggleShowCustomerPoints}
+                          className="accent-sky-600 rounded"
+                        />
+                      </div>
                     </label>
                   </div>
                 )}
+              </div>
+              {/* Compact Hydraulic Asset Symbol Legend */}
+              <div className="border-t border-slate-100 dark:border-slate-800 pt-2.5">
+                <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                  {lang === 'id' ? 'Legenda Simbol Aset' : 'Asset Symbol Legend'}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                  {(
+                    [
+                      { key: 'junction' as HydraulicSymbolType, label: 'Junction' },
+                      { key: 'reservoir' as HydraulicSymbolType, label: 'Reservoir' },
+                      { key: 'tank' as HydraulicSymbolType, label: lang === 'id' ? 'Tangki' : 'Tank' },
+                      { key: 'pipe' as HydraulicSymbolType, label: lang === 'id' ? 'Pipa' : 'Pipe' },
+                      { key: 'pump' as HydraulicSymbolType, label: lang === 'id' ? 'Pompa' : 'Pump' },
+                      { key: 'valve' as HydraulicSymbolType, label: lang === 'id' ? 'Katup' : 'Valve' },
+                    ] as const
+                  ).map((item) => (
+                    <div
+                      key={item.key}
+                      className="flex items-center gap-1.5 px-2 py-1 rounded border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 text-slate-700 dark:text-slate-300"
+                    >
+                      <HydraulicAssetIcon
+                        assetType={item.key}
+                        className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0"
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
             </section>
 
@@ -1143,38 +1431,171 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
 
               {/* Elevations (Global DTM + Sync) */}
               <div>
-                <button
-                  type="button"
-                  onClick={() => setElevOpen((v) => !v)}
-                  className="w-full flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200 mb-2"
-                >
-                  {elevOpen ? (
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  ) : (
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  )}
-                  <span>{lang === 'id' ? 'Elevasi (DEM)' : 'Elevations'}</span>
-                </button>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <button
+                    type="button"
+                    onClick={() => setElevOpen((v) => !v)}
+                    className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200 hover:text-sky-700 dark:hover:text-cyan-300"
+                  >
+                    {elevOpen ? (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    )}
+                    <span>{lang === 'id' ? 'Elevasi (DEM)' : 'Elevations'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isFetchingDem}
+                    onClick={onFetchDemAll}
+                    title={
+                      lang === 'id'
+                        ? 'Sinkronkan elevasi node dengan DEM terpilih'
+                        : 'Sync node elevations with selected DEM'
+                    }
+                    aria-label={lang === 'id' ? 'Sinkronkan Elevasi (DEM)' : 'Sync Elevations (DEM)'}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-300 dark:border-sky-700 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-[10px] font-semibold text-sky-700 dark:text-cyan-300 disabled:opacity-50 shrink-0 transition-colors"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${isFetchingDem ? 'animate-spin' : ''}`} />
+                    <span>
+                      {isFetchingDem
+                        ? lang === 'id'
+                          ? 'Menyinkron...'
+                          : 'Syncing...'
+                        : lang === 'id'
+                          ? 'Sinkron'
+                          : 'Sync'}
+                    </span>
+                  </button>
+                </div>
                 {elevOpen && (
                   <div className="pl-2 space-y-2">
-                    <div>
+                    <div ref={demDropdownRef} className="relative">
                       <label className="block text-[11px] text-slate-500 mb-0.5">
                         {lang === 'id' ? 'Sumber DEM Elevasi' : 'DEM Elevation Source'}
                       </label>
-                      <select
+                      <button
+                        type="button"
+                        aria-haspopup="listbox"
+                        aria-expanded={demDropdownOpen}
                         aria-label={lang === 'id' ? 'Sumber DEM Elevasi' : 'DEM Elevation Source'}
-                        value={elevationSource}
-                        onChange={(e) => onChangeElevationSource(e.target.value as ElevationSourceId)}
-                        className="w-full px-2 py-1.5 bg-sky-50/70 dark:bg-slate-800 border border-sky-200 dark:border-slate-700 rounded text-[11px]"
+                        onClick={() => setDemDropdownOpen((v) => !v)}
+                        className={`w-full px-2 py-1.5 bg-sky-50/70 dark:bg-slate-800 border rounded text-[11px] flex items-center justify-between gap-1.5 text-left transition-colors ${
+                          demDropdownOpen
+                            ? 'border-sky-500 ring-1 ring-sky-400/50'
+                            : 'border-sky-200 dark:border-slate-700 hover:border-sky-400'
+                        }`}
                       >
-                        {ELEVATION_SOURCES.map((src) => (
-                          <option key={src.id} value={src.id}>
-                            {src.label}
-                          </option>
-                        ))}
-                      </select>
+                        <span className="truncate font-medium text-slate-800 dark:text-slate-100">
+                          {activeDemSource?.label}
+                          {activeDemSource?.id === 'user-dem' && userDem?.fileName
+                            ? ` (${userDem.fileName})`
+                            : ''}
+                        </span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform ${
+                            demDropdownOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+
+                      {demDropdownOpen && (
+                        <div
+                          role="listbox"
+                          aria-label={
+                            lang === 'id' ? 'Daftar Sumber DEM Elevasi' : 'DEM Elevation Source List'
+                          }
+                          className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md shadow-xl z-[620] overflow-hidden"
+                        >
+                          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                            {visibleDemSources.map((src) => {
+                              const isSelected = src.id === elevationSource;
+                              const isLastRemaining = visibleDemSources.length <= 1;
+                              return (
+                                <div
+                                  key={src.id}
+                                  className={`flex items-center justify-between gap-1 pr-1 transition-colors ${
+                                    isSelected
+                                      ? 'bg-sky-600 text-white'
+                                      : 'hover:bg-sky-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100'
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    role="option"
+                                    aria-selected={isSelected}
+                                    onClick={() => {
+                                      onChangeElevationSource(src.id);
+                                      setDemDropdownOpen(false);
+                                    }}
+                                    className="flex-1 min-w-0 px-2.5 py-1.5 text-left text-[11px] leading-snug"
+                                  >
+                                    <div className="truncate font-medium">{src.label}</div>
+                                    {src.id === 'user-dem' && userDem?.fileName && (
+                                      <div
+                                        className={`text-[10px] truncate ${
+                                          isSelected ? 'text-sky-100' : 'text-sky-700 dark:text-cyan-300'
+                                        }`}
+                                      >
+                                        {userDem.fileName}
+                                      </div>
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isLastRemaining}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onDeleteDemSource?.(src.id);
+                                    }}
+                                    title={
+                                      isLastRemaining
+                                        ? lang === 'id'
+                                          ? 'Minimal 1 sumber DEM harus tersisa'
+                                          : 'At least 1 DEM source must remain'
+                                        : lang === 'id'
+                                          ? 'Hapus DEM dari daftar'
+                                          : 'Delete DEM from list'
+                                    }
+                                    aria-label={
+                                      lang === 'id'
+                                        ? `Hapus DEM ${src.label}`
+                                        : `Delete DEM ${src.label}`
+                                    }
+                                    className={`p-1 rounded shrink-0 transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
+                                      isSelected
+                                        ? 'text-white/90 hover:text-white hover:bg-red-500/80'
+                                        : 'text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/60'
+                                    }`}
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                          {visibleDemSources.length < ELEVATION_SOURCES.length &&
+                            onRestoreDemSources && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onRestoreDemSources();
+                                }}
+                                className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[10px] font-medium text-sky-700 dark:text-cyan-300 bg-sky-50/70 dark:bg-slate-800/80 hover:bg-sky-100 dark:hover:bg-slate-800 border-t border-slate-200 dark:border-slate-700"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                <span>
+                                  {lang === 'id'
+                                    ? 'Pulihkan semua sumber DEM'
+                                    : 'Restore all DEM sources'}
+                                </span>
+                              </button>
+                            )}
+                        </div>
+                      )}
+
                       <div className="text-[10px] text-slate-500 mt-0.5">
-                        {ELEVATION_SOURCES.find((s) => s.id === elevationSource)?.description}
+                        {activeDemSource?.description}
                       </div>
                     </div>
 
@@ -1252,6 +1673,33 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                     </div>
 
                     <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-slate-500">
+                        {lang === 'id' ? 'Satuan Elevasi / Panjang' : 'Elevation / Length Unit'}
+                      </span>
+                      <div className="inline-flex rounded border border-sky-200 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-800">
+                        {(['m', 'ft'] as const).map((u) => {
+                          const activeUnit = displayLengthUnit ?? (conv.isSI ? 'm' : 'ft');
+                          return (
+                            <button
+                              key={u}
+                              type="button"
+                              onClick={() => {
+                                if (activeUnit !== u) onToggleDisplayLengthUnit?.();
+                              }}
+                              className={`px-2 py-0.5 text-[10px] font-mono font-semibold transition-colors ${
+                                activeUnit === u
+                                  ? 'bg-sky-600 text-white'
+                                  : 'text-slate-600 dark:text-slate-300 hover:bg-sky-100 dark:hover:bg-slate-700'
+                              }`}
+                            >
+                              {u}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
                       <span className="text-slate-500">Offset Datum (m)</span>
                       <input
                         type="number"
@@ -1318,14 +1766,15 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
                         aria-label={lang === 'id' ? 'Lapisan peta dasar' : 'Basemap layer'}
                         value={basemap}
                         onChange={(e) => onChangeBasemap(e.target.value as BasemapStyle)}
-                        className="flex-1 px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                        className="flex-1 min-w-0 px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
                       >
-                        <option value="carto-light">Monochrome (Light)</option>
+                        <option value="carto-light">{lang === 'id' ? 'Monokrom (Terang)' : 'Monochrome (Light)'}</option>
                         <option value="osm">OpenStreetMap</option>
-                        <option value="carto-dark">Dark Canvas</option>
-                        <option value="satellite">Satellite Imagery</option>
-                        <option value="topo">Topography</option>
-                        <option value="cad-grid">CAD Blank Grid</option>
+                        <option value="carto-dark">{lang === 'id' ? 'Kanvas Gelap' : 'Dark Canvas'}</option>
+                        <option value="satellite">{lang === 'id' ? 'Citra Satelit' : 'Satellite Imagery'}</option>
+                        <option value="satellite-hybrid">{lang === 'id' ? 'Satelit Hibrida' : 'Satellite Hybrid'}</option>
+                        <option value="topo">{lang === 'id' ? 'Topografi' : 'Topography'}</option>
+                        <option value="cad-grid">{lang === 'id' ? 'Grid CAD Kosong' : 'CAD Blank Grid'}</option>
                       </select>
                       <button
                         type="button"
@@ -1471,17 +1920,37 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
 
                   return (
                     <>
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center justify-between gap-1.5 flex-wrap">
                         <span className="font-semibold text-slate-800 dark:text-slate-200">
                           {lang === 'id' ? 'Proyeksi & Zona UTM' : 'Projection & UTM Zone'}
                         </span>
-                        <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-cyan-300">
-                          {displayCrs === 'UTM' && effectiveZone
-                            ? `UTM ${effectiveZone.id} · EPSG:${effectiveZone.epsg}`
-                            : effectiveZone
-                              ? `WGS84 · UTM ${effectiveZone.id}`
-                              : 'WGS84 · EPSG:4326'}
-                        </span>
+                        <div className="flex items-center gap-1.5 ml-auto">
+                          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-cyan-300">
+                            {displayCrs === 'UTM' && effectiveZone
+                              ? `UTM ${effectiveZone.id} · EPSG:${effectiveZone.epsg}`
+                              : effectiveZone
+                                ? `WGS84 · UTM ${effectiveZone.id}`
+                                : 'WGS84 · EPSG:4326'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={onSyncProjectionUtm}
+                            title={
+                              lang === 'id'
+                                ? 'Sinkronkan proyeksi & zona UTM dengan koordinat jaringan/peta'
+                                : 'Sync projection & UTM zone with network/map coordinates'
+                            }
+                            aria-label={
+                              lang === 'id'
+                                ? 'Sinkronkan Proyeksi & Zona UTM'
+                                : 'Sync Projection & UTM Zone'
+                            }
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-300 dark:border-sky-700 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-[10px] font-semibold text-sky-700 dark:text-cyan-300 shrink-0 transition-colors"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            <span>{lang === 'id' ? 'Sinkron' : 'Sync'}</span>
+                          </button>
+                        </div>
                       </div>
 
                       <div className="space-y-1.5 pl-1">
@@ -1623,4 +2092,4 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = ({
       </div>
     </aside>
   );
-};
+});

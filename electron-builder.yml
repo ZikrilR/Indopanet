@@ -15,6 +15,7 @@ fileAssociations:
     name: Indopanet Project
     description: Berkas Proyek Hidrolika Indopanet
 win:
+  icon: public/assets/aistudio/Gemini_Generated_Image_spnpykspnpykspnp_cb552498.png
   target:
     - target: nsis
       arch:

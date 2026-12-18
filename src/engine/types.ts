@@ -1,4 +1,4 @@
-export type FlowUnits = 'LPS' | 'LPM' | 'MLD' | 'CMH' | 'GPM' | 'CFS' | 'MGD';
+export type FlowUnits = 'LPS' | 'LPM' | 'MLD' | 'CMH' | 'CMD' | 'CFS' | 'GPM' | 'MGD' | 'IMGD' | 'AFD';
 export type HeadlossFormula = 'H-W' | 'D-W' | 'C-M';
 export type NodeType = 'junction' | 'reservoir' | 'tank';
 export type LinkType = 'pipe' | 'pump' | 'valve';
@@ -15,6 +15,7 @@ export type BasemapStyle =
   | 'carto-dark'
   | 'osm'
   | 'satellite'
+  | 'satellite-hybrid'
   | 'topo'
   | 'cad-grid';
 
@@ -118,6 +119,16 @@ export type ColorRampId =
   | 'amber-crimson'
   | 'diverging-rd-bu'
   | 'diverging-br-bg';
+
+export type ZonePaletteId =
+  | 'spectrum-10'
+  | 'pastel-soft'
+  | 'tableau-10'
+  | 'ocean-emerald'
+  | 'warm-terracotta';
+
+export type ZoneColorBy = 'label' | 'none' | string;
+export type ZoneLabelBy = 'none' | 'label' | string;
 
 export interface SymbologyTheme {
   id: string;
@@ -266,6 +277,7 @@ export interface ValveLink extends BaseLink {
   valveType: ValveType;
   diameter: number;
   setting: number;
+  curveId?: string;
   minorLoss: number;
   status: 'Active' | 'Open' | 'Closed';
 }
@@ -396,18 +408,25 @@ export interface ZonePolygon {
   name: string;
   color: string;
   coordinates: LatLngPoint[];
+  rings?: LatLngPoint[][];
+  attributes?: Record<string, string | number | null>;
 }
 
 export interface SimulationOptions {
   flowUnits: FlowUnits;
+  pressureUnits?: 'm' | 'kPa' | 'psi';
   headlossFormula: HeadlossFormula;
+  statusReport?: 'NO' | 'YES' | 'FULL';
   durationHours: number;
   hydraulicTimestepHours: number;
   patternTimestepHours: number;
   patternStartHours?: number;
   reportTimestepHours?: number;
   reportStartHours?: number;
+  qualityTimestepHours?: number;
+  ruleTimestepHours?: number;
   startClockTime?: string;
+  defaultPatternId?: string;
   demandMultiplier: number;
   demandModel?: 'DDA' | 'PDA';
   minimumPressure?: number;
@@ -444,6 +463,25 @@ export interface SimulationOptions {
   energyPricePatternId?: string;
   demandCharge?: number;
   pumpEfficiencyDefault: number;
+  activeDemandScenarioId?: string;
+  demandScenarioMode?: DemandScenarioMode;
+  demandIncludeExtraCategories?: boolean;
+  demandIncludeCustomerPoints?: boolean;
+  demandCategoryMultipliers?: Record<string, number>;
+}
+
+export type DemandScenarioMode = 'base' | 'all' | 'custom';
+
+export interface DemandScenarioItem {
+  id: string;
+  name: string;
+  mode: DemandScenarioMode;
+  globalMultiplier: number;
+  includeExtraCategories: boolean;
+  includeCustomerPoints: boolean;
+  categoryMultipliers?: Record<string, number>;
+  notes?: string;
+  createdAt?: string;
 }
 
 export interface HydraulicNetwork {
@@ -464,6 +502,7 @@ export interface HydraulicNetwork {
   selectionSets?: SelectionSetRecord[];
   bookmarks?: MapBookmark[];
   zones?: ZonePolygon[];
+  demandScenarios?: DemandScenarioItem[];
   coordinateBounds?: {
     isSchematic: boolean;
     projectionStatus?: 'wgs84' | 'projected-converted' | 'schematic-grid';

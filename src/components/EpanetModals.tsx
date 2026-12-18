@@ -1,27 +1,40 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  Check,
   CheckCircle2,
-  Droplets,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Download,
   FileText,
   FileUp,
   FolderOpen,
   Globe,
+  Maximize2,
+  Minimize2,
   Search,
-  ShieldCheck,
   Sparkles,
   X,
 } from 'lucide-react';
+import { IndopanetLogo } from './IndopanetLogo';
+import { HydraulicAssetIcon, type HydraulicSymbolType } from './HydraulicSymbols';
 import {
-  FlowUnits,
-  HeadlossFormula,
+  ElevationUnit,
   HydraulicNetwork,
-  Pattern,
-  SimulationOptions,
   SimulationResult,
 } from '../engine/types';
+import { getUnitConversion } from '../engine/units';
+import {
+  buildReportAssetLookup,
+  ReportOperationalTab,
+  tokenizeReportLine,
+} from '../engine/reportTokenizer';
 import { getTranslations } from '../i18n/translations';
 export { OperationalDataModal } from './OperationalDataModal';
 export type { OperationalDataModalProps } from './OperationalDataModal';
+export { SimulationSettingsModal } from './SimulationSettingsModal';
+export type { SimulationSettingsModalProps } from './SimulationSettingsModal';
 
 /* =========================================================
    1. Welcome Modal (Exact epanet-js structure, 100% Local, No Demo Networks)
@@ -57,8 +70,8 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Selamat datang di Indopanet"
-      className="fixed inset-0 z-[900] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4"
+      aria-label={lang === 'id' ? 'Selamat datang di Indopanet' : 'Welcome to Indopanet'}
+      className="fixed inset-0 z-[900] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
     >
       <input
         ref={inpRef}
@@ -75,13 +88,20 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
         }}
       />
 
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col sm:flex-row">
-        {/* Left Navigation Column matching epanet-js */}
-        <div className="sm:w-56 bg-slate-50 dark:bg-slate-950 border-b sm:border-b-0 sm:border-r border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-4">
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-slate-100">
-              <Droplets className="w-4 h-4 text-sky-600 dark:text-cyan-400" />
-              <span>Indopanet</span>
+      <div className="bg-white dark:bg-[#0D131F] border border-slate-200/95 dark:border-slate-800 rounded-xl shadow-[0_28px_64px_-20px_rgba(15,23,42,0.45)] dark:shadow-[0_32px_72px_-16px_rgba(0,0,0,0.85)] w-full max-w-[780px] max-h-[92dvh] overflow-y-auto sm:overflow-hidden flex flex-col sm:flex-row">
+        {/* Left Architectural Navigation Rail */}
+        <div className="sm:w-64 shrink-0 bg-[#F4F7FA] dark:bg-[#090E17] indopanet-blueprint-grid border-b sm:border-b-0 sm:border-r border-slate-200/90 dark:border-slate-800 p-4 sm:p-5 flex flex-col justify-between gap-4 sm:gap-5">
+          <div className="space-y-5">
+            <div className="flex items-center gap-2.5">
+              <IndopanetLogo className="w-6 h-7 shrink-0" />
+              <div>
+                <div className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+                  Indopanet
+                </div>
+                <div className="font-mono text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                  EPANET 2.2 · IDN GIS
+                </div>
+              </div>
             </div>
             <nav className="space-y-1 text-xs font-medium">
               <button
@@ -90,17 +110,17 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
                   onStartNewProject();
                   onClose();
                 }}
-                className="w-full text-left px-3 py-2 rounded-md text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-sky-950/40 flex items-center gap-2"
+                className="w-full text-left px-3 py-2 rounded-md text-slate-800 dark:text-slate-100 hover:bg-white dark:hover:bg-[#121B2C] border border-transparent hover:border-slate-200 dark:hover:border-slate-700/80 flex items-center gap-2.5 whitespace-nowrap transition-colors duration-150"
               >
-                <Sparkles className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400" />
+                <Sparkles className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
                 <span>{lang === 'id' ? 'Mulai proyek kosong' : 'New blank project'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => inpRef.current?.click()}
-                className="w-full text-left px-3 py-2 rounded-md text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-sky-950/40 flex items-center gap-2"
+                className="w-full text-left px-3 py-2 rounded-md text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#121B2C] border border-transparent hover:border-slate-200 dark:hover:border-slate-700/80 flex items-center gap-2.5 whitespace-nowrap transition-colors duration-150"
               >
-                <FileUp className="w-3.5 h-3.5 text-slate-500" />
+                <FileUp className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
                 <span>{lang === 'id' ? 'Buka model (.inp)' : 'Open model (.inp)'}</span>
               </button>
               <button
@@ -109,9 +129,9 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
                   onClose();
                   onOpenLocalProjects();
                 }}
-                className="w-full text-left px-3 py-2 rounded-md text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-sky-950/40 flex items-center gap-2"
+                className="w-full text-left px-3 py-2 rounded-md text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#121B2C] border border-transparent hover:border-slate-200 dark:hover:border-slate-700/80 flex items-center gap-2.5 whitespace-nowrap transition-colors duration-150"
               >
-                <FolderOpen className="w-3.5 h-3.5 text-slate-500" />
+                <FolderOpen className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
                 <span>{lang === 'id' ? 'Berkas & Draf Lokal' : 'Local Files & Drafts'}</span>
               </button>
               <button
@@ -120,9 +140,9 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
                   onClose();
                   onOpenModelBuilder();
                 }}
-                className="w-full text-left px-3 py-2 rounded-md text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-sky-950/40 flex items-center gap-2"
+                className="w-full text-left px-3 py-2 rounded-md text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#121B2C] border border-transparent hover:border-slate-200 dark:hover:border-slate-700/80 flex items-center gap-2.5 whitespace-nowrap transition-colors duration-150"
               >
-                <Globe className="w-3.5 h-3.5 text-slate-500" />
+                <Globe className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
                 <span>{lang === 'id' ? 'Impor dari GIS' : 'Import from GIS'}</span>
               </button>
             </nav>
@@ -131,25 +151,33 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
           <button
             type="button"
             onClick={onToggleLang}
-            className="text-left px-3 py-1.5 text-xs text-slate-600 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800 rounded"
+            className="text-left px-3 py-1.5 text-[11px] font-mono whitespace-nowrap text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-white/80 dark:hover:bg-[#121B2C] border border-slate-200/80 dark:border-slate-800 rounded-md transition-colors"
           >
             {lang === 'id' ? 'Bahasa: Indonesia' : 'Language: English'}
           </button>
         </div>
 
-        <div className="flex-1 p-5 flex flex-col justify-between gap-4">
+        {/* Right Primary Action Canvas */}
+        <div className="flex-1 p-4 sm:p-6 flex flex-col justify-between gap-5 sm:gap-6">
           <div>
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                {lang === 'id'
-                  ? 'Pemodelan Hidrolika EPANET 2.2 · Wilayah Indonesia'
-                  : 'EPANET 2.2 Hydraulic Modeling · Indonesia'}
-              </h2>
+            <div className="flex items-start justify-between gap-3 mb-5">
+              <div>
+                <h2 className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white leading-snug">
+                  {lang === 'id'
+                    ? 'Pemodelan Hidrolika EPANET 2.2 · Wilayah Indonesia'
+                    : 'EPANET 2.2 Hydraulic Modeling · Indonesia'}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  {lang === 'id'
+                    ? 'Simulasi jaringan pipa presisi dengan DEM SRTM, proyeksi UTM 46–54, dan penyimpanan 100% lokal.'
+                    : 'Precision pipe network simulation with SRTM DEM, UTM 46–54 projection, and 100% local storage.'}
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label={lang === 'id' ? 'Tutup' : 'Close'}
-                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -162,12 +190,12 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
                   onStartNewProject();
                   onClose();
                 }}
-                className="text-left p-3.5 rounded-lg border border-sky-200/80 dark:border-sky-800/60 hover:border-sky-500 hover:bg-sky-50/60 dark:hover:bg-sky-950/30 transition-colors"
+                className="group text-left p-4 rounded-lg bg-[#F8FAFC] dark:bg-[#111929] border border-slate-200 dark:border-slate-700/80 hover:border-[#0E7490] dark:hover:border-cyan-400/80 hover:bg-white dark:hover:bg-[#152035] transition-colors duration-150"
               >
-                <div className="font-bold text-slate-900 dark:text-slate-100">
+                <div className="font-display font-semibold text-[13.5px] text-slate-900 dark:text-white group-hover:text-[#0E7490] dark:group-hover:text-cyan-300 transition-colors">
                   {lang === 'id' ? 'Gambar Jaringan Baru' : 'Draw Blank Network'}
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                <div className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
                   {lang === 'id'
                     ? 'Mulai dari peta penuh Indonesia dengan elevasi DEM otomatis.'
                     : 'Start on the full Indonesia map with automatic DEM elevation.'}
@@ -176,12 +204,12 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
               <button
                 type="button"
                 onClick={() => inpRef.current?.click()}
-                className="text-left p-3.5 rounded-lg border border-sky-200/80 dark:border-sky-800/60 hover:border-sky-500 hover:bg-sky-50/60 dark:hover:bg-sky-950/30 transition-colors"
+                className="group text-left p-4 rounded-lg bg-[#F8FAFC] dark:bg-[#111929] border border-slate-200 dark:border-slate-700/80 hover:border-[#0E7490] dark:hover:border-cyan-400/80 hover:bg-white dark:hover:bg-[#152035] transition-colors duration-150"
               >
-                <div className="font-bold text-slate-900 dark:text-slate-100">
+                <div className="font-display font-semibold text-[13.5px] text-slate-900 dark:text-white group-hover:text-[#0E7490] dark:group-hover:text-cyan-300 transition-colors">
                   {lang === 'id' ? 'Impor Berkas .INP' : 'Import .INP File'}
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                <div className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
                   {lang === 'id'
                     ? 'Muat model EPANET 2.2 standar lengkap dengan Georeference.'
                     : 'Load standard EPANET 2.2 models with built-in Georeference.'}
@@ -190,12 +218,14 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 flex items-center justify-between gap-2">
-            <span>Scenarios · Customer Points · Network Review · EPANET 2.2 WASM · MIT © ZeecDev</span>
+          <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-3">
+            <span className="font-mono text-[10.5px]">
+              EPANET 2.2 WASM · Scenarios · Network Review · MIT © ZeecDev
+            </span>
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1 bg-sky-600 text-white font-medium rounded-md hover:bg-sky-700 shrink-0"
+              className="px-4 py-1.5 bg-[#0E7490] hover:bg-[#155E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold text-xs rounded-md transition-colors duration-150 shrink-0 ml-auto"
             >
               {lang === 'id' ? 'Lanjutkan ke Peta' : 'Continue to map'}
             </button>
@@ -206,822 +236,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
   );
 };
 
-/* =========================================================
-   2. Simulation Settings Modal (Full EPANET 2.2/2.3 5-Tab Options)
-   ========================================================= */
-export interface SimulationSettingsModalProps {
-  isOpen: boolean;
-  lang?: 'id' | 'en';
-  options: SimulationOptions;
-  patterns: Record<string, Pattern>;
-  nodeIds?: string[];
-  onClose: () => void;
-  onSave: (opts: SimulationOptions) => void;
-}
 
-type SimSettingsTab = 'times' | 'demands' | 'hydraulics' | 'quality' | 'energy';
-
-function parseFiniteOpt(
-  raw: string,
-  opts?: { min?: number; max?: number; strictPositive?: boolean }
-): number | null {
-  if (raw.trim() === '') return null;
-  const n = Number(raw);
-  if (!Number.isFinite(n)) return null;
-  if (opts?.strictPositive && n <= 0) return null;
-  if (opts?.min !== undefined && n < opts.min) return opts.min;
-  if (opts?.max !== undefined && n > opts.max) return opts.max;
-  return n;
-}
-
-export const SimulationSettingsModal: React.FC<SimulationSettingsModalProps> = ({
-  isOpen,
-  lang = 'id',
-  options,
-  patterns,
-  nodeIds = [],
-  onClose,
-  onSave,
-}) => {
-  const [draft, setDraft] = useState<SimulationOptions>(options);
-  const [activeTab, setActiveTab] = useState<SimSettingsTab>('times');
-  const isEn = lang === 'en';
-  const tr = getTranslations(lang).simulation;
-
-  React.useEffect(() => {
-    setDraft(options);
-  }, [options, isOpen]);
-
-  if (!isOpen) return null;
-
-  const tabs: Array<{ id: SimSettingsTab; label: string }> = [
-    { id: 'times', label: tr.tabTimes },
-    { id: 'demands', label: tr.tabDemand },
-    { id: 'hydraulics', label: tr.tabHydraulics },
-    { id: 'quality', label: tr.tabQuality },
-    { id: 'energy', label: tr.tabEnergy },
-  ];
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={tr.settingsTitle}
-      className="fixed inset-0 z-[900] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4"
-    >
-      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200/80 dark:border-sky-800/70 rounded-xl shadow-2xl w-full max-w-2xl max-h-[86vh] flex flex-col overflow-hidden text-xs">
-        <div className="px-5 py-3.5 border-b border-sky-100 dark:border-slate-800 bg-sky-50/70 dark:bg-slate-950/60 flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            {tr.settingsTitle}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={isEn ? 'Close' : 'Tutup'}
-            className="text-slate-400 hover:text-slate-700"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Interactive 5-Tab Bar */}
-        <div
-          role="tablist"
-          aria-label={isEn ? 'Simulation settings tabs' : 'Tab pengaturan simulasi'}
-          className="px-5 pt-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap gap-1 bg-sky-50/35 dark:bg-slate-950/30"
-        >
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === t.id}
-              onClick={() => setActiveTab(t.id)}
-              className={`px-3 py-1.5 rounded-t-md font-medium border-b-2 transition-colors ${
-                activeTab === t.id
-                  ? 'border-sky-600 text-sky-700 dark:text-cyan-300 bg-white dark:bg-slate-900'
-                  : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          {activeTab === 'times' && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Flow Units' : 'Satuan Debit'}
-                </label>
-                <select
-                  value={draft.flowUnits}
-                  onChange={(e) => setDraft({ ...draft, flowUnits: e.target.value as FlowUnits })}
-                  className="w-full px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                >
-                  {(['LPS', 'LPM', 'MLD', 'CMH', 'GPM', 'CFS', 'MGD'] as FlowUnits[]).map((u) => (
-                    <option key={u} value={u}>{u}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Headloss Formula' : 'Rumus Headloss'}
-                </label>
-                <select
-                  value={draft.headlossFormula}
-                  onChange={(e) => setDraft({ ...draft, headlossFormula: e.target.value as HeadlossFormula })}
-                  className="w-full px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                >
-                  <option value="H-W">Hazen-Williams (H-W)</option>
-                  <option value="D-W">Darcy-Weisbach (D-W)</option>
-                  <option value="C-M">Chezy-Manning (C-M)</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Total Duration (hours)' : 'Durasi Total (jam)'}
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  step="1"
-                  value={draft.durationHours}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { min: 0 });
-                    if (v !== null) setDraft({ ...draft, durationHours: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Hydraulic Timestep (hours)' : 'Langkah Hidrolik (jam)'}
-                </label>
-                <input
-                  type="number"
-                  min={0.05}
-                  step="0.25"
-                  value={draft.hydraulicTimestepHours}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { min: 0.05 });
-                    if (v !== null) setDraft({ ...draft, hydraulicTimestepHours: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Pattern Timestep (hours)' : 'Langkah Pola (jam)'}
-                </label>
-                <input
-                  type="number"
-                  min={0.05}
-                  step="0.25"
-                  value={draft.patternTimestepHours}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { min: 0.05 });
-                    if (v !== null) setDraft({ ...draft, patternTimestepHours: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Pattern Start (hours)' : 'Mulai Pola (jam)'}
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.5"
-                  value={draft.patternStartHours ?? 0}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { min: 0 });
-                    if (v !== null) setDraft({ ...draft, patternStartHours: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Report Timestep (hours)' : 'Langkah Laporan (jam)'}
-                </label>
-                <input
-                  type="number"
-                  min={0.05}
-                  step="0.25"
-                  value={draft.reportTimestepHours ?? draft.hydraulicTimestepHours}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { min: 0.05 });
-                    if (v !== null) setDraft({ ...draft, reportTimestepHours: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Report Start (hours)' : 'Mulai Laporan (jam)'}
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.5"
-                  value={draft.reportStartHours ?? 0}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { min: 0 });
-                    if (v !== null) setDraft({ ...draft, reportStartHours: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Start ClockTime' : 'Jam Mulai'}
-                </label>
-                <input
-                  type="text"
-                  value={draft.startClockTime || '12:00 AM'}
-                  onChange={(e) => setDraft({ ...draft, startClockTime: e.target.value })}
-                  placeholder="12:00 AM"
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'demands' && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Demand Multiplier' : 'Pengali Demand'}
-                </label>
-                <input
-                  type="number"
-                  step="0.05"
-                  min={0}
-                  value={draft.demandMultiplier}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { min: 0 });
-                    if (v !== null) setDraft({ ...draft, demandMultiplier: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">{tr.demandModel}</label>
-                <select
-                  value={draft.demandModel || 'DDA'}
-                  onChange={(e) => setDraft({ ...draft, demandModel: e.target.value as 'DDA' | 'PDA' })}
-                  className="w-full px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                >
-                  <option value="DDA">{tr.ddaLabel}</option>
-                  <option value="PDA">{tr.pdaLabel}</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Emitter Exponent' : 'Eksponen Emitter'}
-                </label>
-                <input
-                  type="number"
-                  step="0.05"
-                  min={0}
-                  value={draft.emitterExponent ?? 0.5}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { min: 0 });
-                    if (v !== null) setDraft({ ...draft, emitterExponent: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Minimum Pressure (PDA)' : 'Tekanan Minimum (PDA)'}
-                </label>
-                <input
-                  type="number"
-                  step="0.5"
-                  value={draft.minimumPressure ?? 0}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value);
-                    if (v !== null) setDraft({ ...draft, minimumPressure: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Required Pressure (PDA)' : 'Tekanan Wajib (PDA)'}
-                </label>
-                <input
-                  type="number"
-                  step="0.5"
-                  min={0}
-                  value={draft.requiredPressure ?? 10}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { min: 0 });
-                    if (v !== null) setDraft({ ...draft, requiredPressure: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Pressure Exponent (PDA)' : 'Eksponen Tekanan (PDA)'}
-                </label>
-                <input
-                  type="number"
-                  step="0.05"
-                  min={0}
-                  value={draft.pressureExponent ?? 0.5}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { min: 0 });
-                    if (v !== null) setDraft({ ...draft, pressureExponent: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'hydraulics' && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Maximum Trials' : 'Batas Iterasi (Trials)'}
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={draft.trials}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { min: 1 });
-                    if (v !== null) setDraft({ ...draft, trials: Math.round(v) });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Accuracy' : 'Akurasi'}
-                </label>
-                <input
-                  type="number"
-                  step="0.0001"
-                  min={0.000001}
-                  value={draft.accuracy}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { strictPositive: true });
-                    if (v !== null) setDraft({ ...draft, accuracy: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'If Unbalanced' : 'Jika Tidak Konvergen'}
-                </label>
-                <select
-                  value={draft.unbalanced || 'CONTINUE'}
-                  onChange={(e) => setDraft({ ...draft, unbalanced: e.target.value as 'STOP' | 'CONTINUE' })}
-                  className="w-full px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                >
-                  <option value="CONTINUE">CONTINUE</option>
-                  <option value="STOP">STOP</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Continue Extra Trials' : 'Iterasi Tambahan'}
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={draft.extraTrials ?? 10}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { min: 0 });
-                    if (v !== null) setDraft({ ...draft, extraTrials: Math.round(v) });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Relative Viscosity' : 'Viskositas Relatif'}
-                </label>
-                <input
-                  type="number"
-                  step="0.05"
-                  min={0.01}
-                  value={draft.viscosity}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { strictPositive: true });
-                    if (v !== null) setDraft({ ...draft, viscosity: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Specific Gravity' : 'Berat Jenis (SG)'}
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min={0.01}
-                  value={draft.specificGravity}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { strictPositive: true });
-                    if (v !== null) setDraft({ ...draft, specificGravity: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Max HeadError (0=off)' : 'Galat Head Maks (0=off)'}
-                </label>
-                <input
-                  type="number"
-                  step="0.001"
-                  min={0}
-                  value={draft.maxHeadError ?? 0}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { min: 0 });
-                    if (v !== null) setDraft({ ...draft, maxHeadError: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Max FlowChange (0=off)' : 'Perubahan Debit Maks (0=off)'}
-                </label>
-                <input
-                  type="number"
-                  step="0.001"
-                  min={0}
-                  value={draft.maxFlowChange ?? 0}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { min: 0 });
-                    if (v !== null) setDraft({ ...draft, maxFlowChange: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">CheckFreq / MaxCheck</label>
-                <div className="flex gap-1.5">
-                  <input
-                    type="number"
-                    min={1}
-                    value={draft.statusCheckFreq ?? 2}
-                    onChange={(e) => {
-                      const v = parseFiniteOpt(e.target.value, { min: 1 });
-                      if (v !== null) setDraft({ ...draft, statusCheckFreq: Math.round(v) });
-                    }}
-                    className="w-1/2 px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                  />
-                  <input
-                    type="number"
-                    min={1}
-                    value={draft.maxStatusCheck ?? 10}
-                    onChange={(e) => {
-                      const v = parseFiniteOpt(e.target.value, { min: 1 });
-                      if (v !== null) setDraft({ ...draft, maxStatusCheck: Math.round(v) });
-                    }}
-                    className="w-1/2 px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Damping Limit' : 'Batas Redaman (Damping)'}
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min={0}
-                  value={draft.dampingLimit ?? 0}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { min: 0 });
-                    if (v !== null) setDraft({ ...draft, dampingLimit: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'quality' && (
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    {isEn ? 'Quality Parameter' : 'Parameter Kualitas'}
-                  </label>
-                  <select
-                    value={draft.qualityType}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        qualityType: e.target.value as 'NONE' | 'AGE' | 'CHEMICAL' | 'TRACE',
-                      })
-                    }
-                    className="w-full px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                  >
-                    <option value="NONE">{isEn ? 'None' : 'Tidak Ada'}</option>
-                    <option value="AGE">{isEn ? 'Age (Water Age)' : 'Umur Air (Water Age)'}</option>
-                    <option value="CHEMICAL">
-                      {isEn ? 'Chemical' : 'Kimia'} ({draft.chemicalName})
-                    </option>
-                    <option value="TRACE">{isEn ? 'Trace Source' : 'Lacak Sumber (Trace)'}</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    {isEn ? 'Mass Units' : 'Satuan Massa'}
-                  </label>
-                  <select
-                    value={draft.massUnits || 'mg/L'}
-                    onChange={(e) => setDraft({ ...draft, massUnits: e.target.value as 'mg/L' | 'ug/L' })}
-                    className="w-full px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                  >
-                    <option value="mg/L">mg/L</option>
-                    <option value="ug/L">ug/L</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    {isEn ? 'Quality Tolerance' : 'Toleransi Kualitas'}
-                  </label>
-                  <input
-                    type="number"
-                    step="0.005"
-                    min={0.0001}
-                    value={draft.qualityTolerance ?? 0.01}
-                    onChange={(e) => {
-                      const v = parseFiniteOpt(e.target.value, { strictPositive: true });
-                      if (v !== null) setDraft({ ...draft, qualityTolerance: v });
-                    }}
-                    className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Bulk Order</label>
-                  <input
-                    type="number"
-                    value={draft.bulkOrder ?? 1}
-                    onChange={(e) => {
-                      const v = parseFiniteOpt(e.target.value);
-                      if (v !== null) setDraft({ ...draft, bulkOrder: v });
-                    }}
-                    className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Wall Order (0 / 1)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={1}
-                    value={draft.wallOrder ?? 1}
-                    onChange={(e) => {
-                      const v = parseFiniteOpt(e.target.value, { min: 0, max: 1 });
-                      if (v !== null) setDraft({ ...draft, wallOrder: v });
-                    }}
-                    className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Tank Order</label>
-                  <input
-                    type="number"
-                    value={draft.tankOrder ?? 1}
-                    onChange={(e) => {
-                      const v = parseFiniteOpt(e.target.value);
-                      if (v !== null) setDraft({ ...draft, tankOrder: v });
-                    }}
-                    className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    {isEn ? 'Global Bulk (1/day)' : 'Bulk Global (1/hari)'}
-                  </label>
-                  <input
-                    type="number"
-                    step="0.05"
-                    value={draft.defaultBulkCoeff}
-                    onChange={(e) => {
-                      const v = parseFiniteOpt(e.target.value);
-                      if (v !== null) setDraft({ ...draft, defaultBulkCoeff: v });
-                    }}
-                    className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    {isEn ? 'Global Wall' : 'Dinding Global (Wall)'}
-                  </label>
-                  <input
-                    type="number"
-                    step="0.05"
-                    value={draft.defaultWallCoeff}
-                    onChange={(e) => {
-                      const v = parseFiniteOpt(e.target.value);
-                      if (v !== null) setDraft({ ...draft, defaultWallCoeff: v });
-                    }}
-                    className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    {isEn ? 'Relative Diffusivity' : 'Difusivitas Relatif'}
-                  </label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    min={0}
-                    value={draft.diffusivity ?? 1}
-                    onChange={(e) => {
-                      const v = parseFiniteOpt(e.target.value, { min: 0 });
-                      if (v !== null) setDraft({ ...draft, diffusivity: v });
-                    }}
-                    className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                  />
-                </div>
-              </div>
-
-              {draft.qualityType === 'CHEMICAL' && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-sky-100 dark:border-slate-800">
-                  <div>
-                    <label className="block text-[11px] text-slate-500 mb-1">
-                      {isEn ? 'Chemical Name' : 'Nama Zat Kimia'}
-                    </label>
-                    <input
-                      type="text"
-                      value={draft.chemicalName}
-                      onChange={(e) => setDraft({ ...draft, chemicalName: e.target.value })}
-                      className="w-full px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-slate-500 mb-1">Limiting Potential</label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      value={draft.limitingPotential ?? 0}
-                      onChange={(e) => {
-                        const v = parseFiniteOpt(e.target.value);
-                        if (v !== null) setDraft({ ...draft, limitingPotential: v });
-                      }}
-                      className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-slate-500 mb-1">
-                      {isEn ? 'Roughness Correlation' : 'Korelasi Kekasaran'}
-                    </label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      value={draft.roughnessCorrelation ?? 0}
-                      onChange={(e) => {
-                        const v = parseFiniteOpt(e.target.value);
-                        if (v !== null) setDraft({ ...draft, roughnessCorrelation: v });
-                      }}
-                      className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {draft.qualityType === 'TRACE' && (
-                <div className="pt-2 border-t border-sky-100 dark:border-slate-800">
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    {isEn ? 'Source Trace Node ID' : 'ID Node Sumber Lacak (Trace)'}
-                  </label>
-                  {nodeIds.length > 0 ? (
-                    <select
-                      value={draft.traceNodeId || ''}
-                      onChange={(e) => setDraft({ ...draft, traceNodeId: e.target.value })}
-                      className="w-full sm:w-64 px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                    >
-                      <option value="">
-                        {isEn
-                          ? '-- Choose Source (Default Reservoir) --'
-                          : '-- Pilih Sumber (Default Reservoir) --'}
-                      </option>
-                      {nodeIds.map((nid) => (
-                        <option key={nid} value={nid}>{nid}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      type="text"
-                      value={draft.traceNodeId || ''}
-                      onChange={(e) => setDraft({ ...draft, traceNodeId: e.target.value })}
-                      placeholder={isEn ? 'e.g. R-IPA' : 'cth. R-IPA'}
-                      className="w-full sm:w-64 px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                    />
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {activeTab === 'energy' && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Global Pump Efficiency (%)' : 'Efisiensi Pompa Global (%)'}
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={draft.pumpEfficiencyDefault}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { min: 1, max: 100 });
-                    if (v !== null) setDraft({ ...draft, pumpEfficiencyDefault: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Energy Price (/kWh)' : 'Tarif Energi (/kWh)'}
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={draft.energyCostPerKwh}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { min: 0 });
-                    if (v !== null) setDraft({ ...draft, energyCostPerKwh: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Demand Charge (/kW)' : 'Biaya Beban (/kW)'}
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={draft.demandCharge ?? 0}
-                  onChange={(e) => {
-                    const v = parseFiniteOpt(e.target.value, { min: 0 });
-                    if (v !== null) setDraft({ ...draft, demandCharge: v });
-                  }}
-                  className="w-full px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                />
-              </div>
-              <div className="col-span-2 sm:col-span-3">
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  {isEn ? 'Global Price Pattern' : 'Pola Tarif Energi Global'}
-                </label>
-                <select
-                  value={draft.energyPricePatternId || ''}
-                  onChange={(e) => setDraft({ ...draft, energyPricePatternId: e.target.value })}
-                  className="w-full sm:w-64 px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                >
-                  <option value="">{isEn ? '(Constant)' : '(Konstan)'}</option>
-                  {Object.keys(patterns).map((pid) => (
-                    <option key={pid} value={pid}>{pid}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2 bg-slate-50 dark:bg-slate-950/60">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            {isEn ? 'Cancel' : 'Batal'}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onSave(draft);
-              onClose();
-            }}
-            className="px-4 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-md"
-          >
-            {isEn ? 'Save settings' : 'Simpan pengaturan'}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};
 
 /* =========================================================
    2B. Export GeoJSON Options Modal
@@ -1067,19 +282,24 @@ export const ExportGeoJsonModal: React.FC<ExportGeoJsonModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'Export Asset Data GeoJSON' : 'Opsi Ekspor Data Aset GeoJSON'}
-      className="fixed inset-0 z-[910] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-[910] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden text-xs">
-        <div className="px-5 py-3.5 border-b border-sky-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/70 flex items-center justify-between">
+      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden text-xs">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-sky-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/70 flex items-center justify-between shrink-0">
           <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
             {isEn ? 'Export Asset Data (GeoJSON WGS84)' : 'Ekspor Data Aset (GeoJSON WGS84)'}
           </h2>
-          <button type="button" onClick={onClose} aria-label="Tutup" className="text-slate-400 hover:text-slate-700">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={isEn ? 'Close' : 'Tutup'}
+            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 space-y-3">
+        <div className="p-4 sm:p-5 space-y-3 overflow-y-auto">
           <label className="flex items-start gap-2.5 cursor-pointer select-none">
             <input
               type="checkbox"
@@ -1191,9 +411,21 @@ export interface SimulationReportModalProps {
   lang?: 'id' | 'en';
   simResult: SimulationResult | null;
   network: HydraulicNetwork;
+  displayLengthUnit?: ElevationUnit;
   onClose: () => void;
   onOpenTables: () => void;
-  onSelectAsset?: (kind: 'node' | 'link', id: string) => void;
+  onSelectAsset?: (kind: 'node' | 'link' | 'customer', id: string) => void;
+  onOpenOperational?: (tab: ReportOperationalTab) => void;
+}
+
+function getDefaultReportModalSize(): { width: number; height: number } {
+  if (typeof window === 'undefined') {
+    return { width: 920, height: 680 };
+  }
+  return {
+    width: Math.min(980, Math.max(280, window.innerWidth - 16)),
+    height: Math.min(720, Math.max(360, window.innerHeight - 24)),
+  };
 }
 
 export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
@@ -1201,110 +433,469 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
   lang = 'id',
   simResult,
   network,
+  displayLengthUnit,
   onClose,
   onOpenTables,
   onSelectAsset,
+  onOpenOperational,
 }) => {
+  const [copiedRpt, setCopiedRpt] = useState(false);
+  const [rptExpanded, setRptExpanded] = useState(true);
+  const [isMaximized, setIsMaximized] = useState(false);
+  const [modalSize, setModalSize] = useState<{ width: number; height: number }>(
+    getDefaultReportModalSize
+  );
+  const resizeDragRef = useRef<{
+    axis: 'e' | 's' | 'se';
+    startX: number;
+    startY: number;
+    startW: number;
+    startH: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setRptExpanded(true);
+    const syncMax = () => {
+      if (typeof window === 'undefined') return;
+      const maxW = Math.max(280, window.innerWidth - 16);
+      const maxH = Math.max(320, window.innerHeight - 16);
+      setModalSize((prev) => ({
+        width: Math.min(prev.width, maxW),
+        height: Math.min(prev.height, maxH),
+      }));
+    };
+    syncMax();
+    window.addEventListener('resize', syncMax);
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('resize', syncMax);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen, onClose]);
+
+  useEffect(() => {
+    const onPointerMove = (ev: PointerEvent) => {
+      const drag = resizeDragRef.current;
+      if (!drag) return;
+      const maxW = Math.max(280, window.innerWidth - 16);
+      const maxH = Math.max(320, window.innerHeight - 16);
+      const dx = ev.clientX - drag.startX;
+      const dy = ev.clientY - drag.startY;
+      setModalSize({
+        width:
+          drag.axis === 'e' || drag.axis === 'se'
+            ? Math.min(maxW, Math.max(280, Math.round(drag.startW + dx * 2)))
+            : drag.startW,
+        height:
+          drag.axis === 's' || drag.axis === 'se'
+            ? Math.min(maxH, Math.max(320, Math.round(drag.startH + dy * 2)))
+            : drag.startH,
+      });
+    };
+    const onPointerUp = () => {
+      resizeDragRef.current = null;
+    };
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+    };
+  }, []);
+
+  const assetLookup = useMemo(() => buildReportAssetLookup(network), [network]);
+
+  const rptData = useMemo(() => {
+    if (!simResult?.reportText) {
+      return {
+        totalLines: 0,
+        tokenizedLines: [] as Array<{ raw: string; tokens: ReturnType<typeof tokenizeReportLine> }>,
+        tailText: '',
+      };
+    }
+    const allLines = simResult.reportText.split(/\r?\n/);
+    const MAX_TOKENIZED_LINES = 3500;
+    const head = allLines.slice(0, MAX_TOKENIZED_LINES).map((line) => ({
+      raw: line,
+      tokens: tokenizeReportLine(line, assetLookup),
+    }));
+    const tailText = allLines.length > MAX_TOKENIZED_LINES ? allLines.slice(MAX_TOKENIZED_LINES).join('\n') : '';
+    return {
+      totalLines: allLines.length,
+      tokenizedLines: head,
+      tailText,
+    };
+  }, [simResult?.reportText, assetLookup]);
+
   if (!isOpen || !simResult) return null;
 
   const tr = getTranslations(lang).simulation;
   const isId = lang === 'id';
-  const hasErrors = (simResult.diagnostics ?? []).some((d) => d.severity === 'error');
+  const hasErrors =
+    Boolean(simResult.hasErrors) ||
+    (simResult.diagnostics ?? []).some((d) => d.severity === 'error');
+  const isFailedRun = hasErrors && simResult.timesteps.length === 0;
+  const conv = getUnitConversion(network.options.flowUnits, network.options.specificGravity);
+  const activeLenUnit: ElevationUnit = displayLengthUnit ?? (conv.isSI ? 'm' : 'ft');
+
+  const jumpToAsset = (kind: 'node' | 'link' | 'customer', id: string) => {
+    if (!onSelectAsset) return;
+    onSelectAsset(kind, id);
+    onClose();
+  };
+
+  const jumpToAssetById = (id: string) => {
+    if (!onSelectAsset) return;
+    if (network.links[id]) {
+      jumpToAsset('link', id);
+    } else if (network.nodes[id]) {
+      jumpToAsset('node', id);
+    } else if (network.customerPoints?.[id]) {
+      jumpToAsset('customer', id);
+    }
+  };
+
+  const handleCopyRpt = async () => {
+    const textToCopy = simResult.reportText || simResult.warnings.join('\n');
+    if (!textToCopy) return;
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+      setCopiedRpt(true);
+      window.setTimeout(() => setCopiedRpt(false), 1800);
+    } catch {
+      // ignore clipboard errors in restricted frames
+    }
+  };
+
+  const handleDownloadRpt = () => {
+    const textToSave = simResult.reportText || simResult.warnings.join('\n');
+    if (!textToSave) return;
+    const baseName = (network.name || 'indopanet-report')
+      .replace(/\.(ejsdb|idpnet\.json|indopanet\.json|json|inp)$/i, '')
+      .replace(/[^a-zA-Z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'indopanet-report';
+    const blob = new Blob([textToSave], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${baseName}.rpt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const startResize = (axis: 'e' | 's' | 'se', e: React.PointerEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const curW = isMaximized ? Math.max(520, window.innerWidth - 24) : modalSize.width;
+    const curH = isMaximized ? Math.max(400, window.innerHeight - 24) : modalSize.height;
+    setIsMaximized(false);
+    resizeDragRef.current = {
+      axis,
+      startX: e.clientX,
+      startY: e.clientY,
+      startW: curW,
+      startH: curH,
+    };
+  };
+
+  const renderInteractiveRptBody = () => (
+    <pre
+      data-testid="interactive-rpt-content"
+      className="w-full min-w-0 flex-1 min-h-[240px] p-3.5 text-[11px] leading-relaxed font-mono text-slate-800 dark:text-slate-200 overflow-x-auto overflow-y-auto whitespace-pre select-text"
+    >
+      {rptData.tokenizedLines.map((lineObj, lineIdx) => (
+        <React.Fragment key={lineIdx}>
+          {lineObj.tokens.map((tok, tokIdx) => {
+            if (tok.kind === 'asset' && onSelectAsset) {
+              const kindLabel =
+                tok.assetKind === 'link'
+                  ? isId
+                    ? 'Tautan'
+                    : 'Link'
+                  : tok.assetKind === 'customer'
+                    ? isId
+                      ? 'Pelanggan'
+                      : 'Customer'
+                    : isId
+                      ? 'Simpul'
+                      : 'Node';
+              return (
+                <button
+                  key={`${lineIdx}-${tokIdx}`}
+                  type="button"
+                  data-testid={`rpt-asset-link-${tok.assetId}`}
+                  onClick={() => jumpToAsset(tok.assetKind, tok.assetId)}
+                  title={
+                    isId
+                      ? `Klik untuk langsung menuju ${kindLabel} ${tok.assetId} di peta`
+                      : `Click to jump directly to ${kindLabel} ${tok.assetId} on the map`
+                  }
+                  className="inline font-mono font-semibold text-[#0E7490] dark:text-cyan-400 underline decoration-[#0E7490]/80 dark:decoration-cyan-400/90 decoration-[1.5px] underline-offset-2 hover:bg-cyan-100/80 dark:hover:bg-cyan-950/80 rounded-xs px-0.5 cursor-pointer transition-colors"
+                >
+                  {tok.text}
+                </button>
+              );
+            }
+            if (tok.kind === 'section' && onOpenOperational) {
+              return (
+                <button
+                  key={`${lineIdx}-${tokIdx}`}
+                  type="button"
+                  data-testid={`rpt-section-link-${tok.operationalTab}`}
+                  onClick={() => {
+                    onClose();
+                    onOpenOperational(tok.operationalTab);
+                  }}
+                  title={
+                    isId
+                      ? `Klik untuk membuka editor ${tok.text}`
+                      : `Click to open ${tok.text} editor`
+                  }
+                  className="inline font-mono font-semibold text-sky-700 dark:text-sky-300 underline decoration-sky-500/80 underline-offset-2 hover:bg-sky-100 dark:hover:bg-sky-950/80 rounded-xs px-0.5 cursor-pointer transition-colors"
+                >
+                  {tok.text}
+                </button>
+              );
+            }
+            return <React.Fragment key={`${lineIdx}-${tokIdx}`}>{tok.text}</React.Fragment>;
+          })}
+          {lineIdx < rptData.tokenizedLines.length - 1 || rptData.tailText ? '\n' : null}
+        </React.Fragment>
+      ))}
+      {rptData.tailText}
+    </pre>
+  );
+
+  const effectiveStyle = isMaximized
+    ? { width: 'calc(100vw - 16px)', height: 'calc(100dvh - 16px)' }
+    : {
+        width: `${modalSize.width}px`,
+        height: `${modalSize.height}px`,
+        maxWidth: 'calc(100vw - 16px)',
+        maxHeight: 'calc(100dvh - 16px)',
+      };
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={tr.reportTitle}
-      className="fixed inset-0 z-[900] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-[900] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
     >
-      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200/80 dark:border-sky-800/70 rounded-xl shadow-2xl w-full max-w-xl max-h-[88vh] flex flex-col overflow-hidden text-xs">
-        <div className="px-5 py-3.5 border-b border-sky-100 dark:border-slate-800 bg-sky-50/70 dark:bg-slate-950/60 flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-            <CheckCircle2 className={`w-4 h-4 ${hasErrors ? 'text-amber-500' : 'text-emerald-600'}`} />
-            <span>{tr.reportTitle}</span>
+      <div
+        data-testid="simulation-report-dialog"
+        style={effectiveStyle}
+        className="relative min-w-0 bg-white dark:bg-[#0D131F] border border-sky-200/80 dark:border-slate-800 rounded-xl shadow-[0_24px_60px_-16px_rgba(15,23,42,0.35)] flex flex-col overflow-hidden text-xs"
+      >
+        {/* Sticky Top Modal Header */}
+        <div
+          data-testid="report-modal-header"
+          className="px-4 sm:px-5 py-3 border-b border-sky-100 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#090E17] flex items-center justify-between gap-2 shrink-0"
+        >
+          <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 min-w-0 truncate">
+            {hasErrors ? (
+              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            )}
+            <span className="truncate">{tr.reportTitle}</span>
           </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={isId ? 'Tutup' : 'Close'}
-            className="text-slate-400 hover:text-slate-700"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              data-testid="report-modal-maximize-btn"
+              onClick={() => setIsMaximized((v) => !v)}
+              aria-label={
+                isMaximized
+                  ? isId
+                    ? 'Pulihkan ukuran'
+                    : 'Restore size'
+                  : isId
+                    ? 'Perbesar dialog'
+                    : 'Maximize dialog'
+              }
+              title={
+                isMaximized
+                  ? isId
+                    ? 'Pulihkan ukuran'
+                    : 'Restore size'
+                  : isId
+                    ? 'Perbesar dialog'
+                    : 'Maximize dialog'
+              }
+              className="p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 rounded-md hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
+            >
+              {isMaximized ? (
+                <Minimize2 className="w-4 h-4" />
+              ) : (
+                <Maximize2 className="w-4 h-4" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={isId ? 'Tutup' : 'Close'}
+              className="p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 rounded-md hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-slate-700 dark:text-slate-300">
-              {isId ? 'Selesai dalam' : 'Completed in'}{' '}
-              <strong className="font-mono">{(simResult.computeTimeMs / 1000).toFixed(2)}s</strong>{' '}
-              ({simResult.timesteps.length} {isId ? 'langkah waktu' : 'timesteps'} ·{' '}
-              {network.options.headlossFormula} · {network.options.demandModel || 'DDA'}).
-            </p>
-            <span className="px-2 py-0.5 rounded font-mono text-[10px] font-semibold border bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-cyan-300 border-sky-200 dark:border-sky-800">
-              {tr.engineLabel}
-            </span>
-          </div>
+        {/* Scrollable Middle Workspace */}
+        <div className="flex-1 min-h-0 min-w-0 overflow-y-auto p-3.5 sm:p-5 flex flex-col gap-3">
+          {!isFailedRun && (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <p className="text-slate-700 dark:text-slate-300">
+                  {isId ? 'Selesai dalam' : 'Completed in'}{' '}
+                  <strong className="font-mono">{(simResult.computeTimeMs / 1000).toFixed(2)}s</strong>{' '}
+                  ({simResult.timesteps.length} {isId ? 'langkah waktu' : 'timesteps'} ·{' '}
+                  {network.options.headlossFormula} · {network.options.demandModel || 'DDA'} ·{' '}
+                  <span className="font-mono">{activeLenUnit}</span>).
+                </p>
+                <span className="px-2 py-0.5 rounded font-mono text-[10px] font-semibold border bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-cyan-300 border-sky-200 dark:border-sky-800">
+                  {tr.engineLabel}
+                </span>
+              </div>
 
-          <div className="grid grid-cols-2 gap-2.5 p-3 rounded-lg bg-sky-50/60 dark:bg-slate-950/60 border border-sky-200/70 dark:border-slate-800 font-mono">
-            <div>
-              <div className="text-[10px] text-slate-500">{isId ? 'Tekanan Minimum' : 'Min Pressure'}</div>
-              <div className="text-sm font-bold">
-                {simResult.summary.minPressure.toFixed(2)} ({simResult.summary.minPressureNodeId})
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5 p-2.5 sm:p-3 rounded-lg bg-[#F4F7FA] dark:bg-[#090E17] border border-slate-200/90 dark:border-slate-800 font-mono shrink-0">
+                <div className="min-w-0">
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                    {isId ? 'Tekanan Min' : 'Min Pressure'}
+                  </div>
+                  <div className="text-xs sm:text-sm font-bold flex items-center gap-1 flex-wrap">
+                    <span>{simResult.summary.minPressure.toFixed(2)}</span>
+                    {network.nodes[simResult.summary.minPressureNodeId] && onSelectAsset ? (
+                      <button
+                        type="button"
+                        onClick={() => jumpToAsset('node', simResult.summary.minPressureNodeId)}
+                        className="text-[#0E7490] dark:text-cyan-400 underline hover:opacity-80 cursor-pointer"
+                      >
+                        ({simResult.summary.minPressureNodeId})
+                      </button>
+                    ) : (
+                      <span>({simResult.summary.minPressureNodeId})</span>
+                    )}
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                    {isId ? 'Tekanan Maks' : 'Max Pressure'}
+                  </div>
+                  <div className="text-xs sm:text-sm font-bold flex items-center gap-1 flex-wrap">
+                    <span>{simResult.summary.maxPressure.toFixed(2)}</span>
+                    {network.nodes[simResult.summary.maxPressureNodeId] && onSelectAsset ? (
+                      <button
+                        type="button"
+                        onClick={() => jumpToAsset('node', simResult.summary.maxPressureNodeId)}
+                        className="text-[#0E7490] dark:text-cyan-400 underline hover:opacity-80 cursor-pointer"
+                      >
+                        ({simResult.summary.maxPressureNodeId})
+                      </button>
+                    ) : (
+                      <span>({simResult.summary.maxPressureNodeId})</span>
+                    )}
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                    {isId ? 'Kecepatan Maks' : 'Max Velocity'}
+                  </div>
+                  <div className="text-xs sm:text-sm font-bold flex items-center gap-1 flex-wrap">
+                    <span>{simResult.summary.maxVelocity.toFixed(2)}</span>
+                    {network.links[simResult.summary.maxVelocityLinkId] && onSelectAsset ? (
+                      <button
+                        type="button"
+                        onClick={() => jumpToAsset('link', simResult.summary.maxVelocityLinkId)}
+                        className="text-[#0E7490] dark:text-cyan-400 underline hover:opacity-80 cursor-pointer"
+                      >
+                        ({simResult.summary.maxVelocityLinkId})
+                      </button>
+                    ) : (
+                      <span>({simResult.summary.maxVelocityLinkId})</span>
+                    )}
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                    {isId ? 'Energi Pompa' : 'Pump Energy'}
+                  </div>
+                  <div className="text-xs sm:text-sm font-bold">
+                    {simResult.summary.totalPumpEnergyKwh.toFixed(1)} kWh
+                  </div>
+                </div>
               </div>
-            </div>
-            <div>
-              <div className="text-[10px] text-slate-500">{isId ? 'Tekanan Maksimum' : 'Max Pressure'}</div>
-              <div className="text-sm font-bold">
-                {simResult.summary.maxPressure.toFixed(2)} ({simResult.summary.maxPressureNodeId})
+            </>
+          )}
+
+          {/* Direct prominent clickable .rpt view when simulation failed with EPANET error */}
+          {isFailedRun && simResult.reportText && (
+            <div
+              data-testid="rpt-report-container"
+              className="rounded-lg border border-rose-200 dark:border-rose-900/70 bg-slate-50/90 dark:bg-slate-950/80 flex-1 min-h-[280px] min-w-0 flex flex-col overflow-hidden shrink-0"
+            >
+              <div
+                data-testid="rpt-sticky-header"
+                className="sticky top-0 z-10 px-3.5 py-2 bg-rose-50/95 dark:bg-rose-950/60 border-b border-rose-200/80 dark:border-rose-900/60 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0"
+              >
+                <span className="font-semibold text-rose-800 dark:text-rose-200 flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                  <span>{tr.rawReportSection}</span>
+                  <span className="font-mono text-[10px] font-normal px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-200">
+                    {rptData.totalLines} {isId ? 'baris' : 'lines'}
+                  </span>
+                </span>
+                <span className="text-[10px] text-rose-700/90 dark:text-rose-300/90">
+                  {isId
+                    ? 'Klik ID aset (misal J-1, P-1) atau [CONTROLS] untuk langsung menuju lokasi bermasalah'
+                    : 'Click any asset ID (e.g. J-1, P-1) or [CONTROLS] to jump straight to the issue'}
+                </span>
               </div>
+              {renderInteractiveRptBody()}
             </div>
-            <div>
-              <div className="text-[10px] text-slate-500">{isId ? 'Kecepatan Maks' : 'Max Velocity'}</div>
-              <div className="text-sm font-bold">
-                {simResult.summary.maxVelocity.toFixed(2)} ({simResult.summary.maxVelocityLinkId})
-              </div>
-            </div>
-            <div>
-              <div className="text-[10px] text-slate-500">{isId ? 'Energi Pompa' : 'Pump Energy'}</div>
-              <div className="text-sm font-bold">
-                {simResult.summary.totalPumpEnergyKwh.toFixed(1)} kWh
-              </div>
-            </div>
-          </div>
+          )}
 
           {simResult.diagnostics && simResult.diagnostics.length > 0 && (
-            <div className="space-y-2">
+            <div className="space-y-2 shrink-0 max-h-44 overflow-y-auto pr-0.5">
               <div className="font-semibold text-slate-800 dark:text-slate-200">
                 {tr.diagnosticsSection}
               </div>
               {simResult.diagnostics.map((d, idx) => (
                 <div
                   key={`${d.code}-${idx}`}
-                  className={`p-2.5 rounded-lg border space-y-1 ${
+                  className={`p-2.5 rounded-lg border space-y-1.5 ${
                     d.severity === 'error'
                       ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800 text-red-900 dark:text-red-200'
                       : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'
                   }`}
                 >
-                  <div className="font-bold flex items-center justify-between gap-2">
+                  <div className="font-bold flex flex-wrap items-center justify-between gap-2">
                     <span>
                       [{d.code}] {d.title}
                     </span>
                     {d.assetIds && d.assetIds.length > 0 && onSelectAsset && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const targetId = d.assetIds![0];
-                          const kind = network.links[targetId] ? 'link' : 'node';
-                          onSelectAsset(kind, targetId);
-                          onClose();
-                        }}
-                        className="px-2 py-0.5 rounded bg-white/80 dark:bg-slate-900/80 border border-current text-[10px] font-mono"
-                      >
-                        {targetIdLabel(d.assetIds)}
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {d.assetIds.slice(0, 6).map((aid) => (
+                          <button
+                            key={aid}
+                            type="button"
+                            onClick={() => jumpToAssetById(aid)}
+                            className="px-2 py-0.5 rounded bg-white/90 dark:bg-slate-900/90 border border-current text-[10px] font-mono underline hover:opacity-80 cursor-pointer"
+                          >
+                            {aid}
+                          </button>
+                        ))}
+                        {d.assetIds.length > 6 && (
+                          <span className="text-[10px] opacity-80">+{d.assetIds.length - 6}</span>
+                        )}
+                      </div>
                     )}
                   </div>
                   <div className="text-[11px]">{d.message}</div>
@@ -1318,53 +909,136 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
           )}
 
           {simResult.warnings.length > 0 && (!simResult.diagnostics || simResult.diagnostics.length === 0) && (
-            <div className="p-2.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 max-h-28 overflow-y-auto">
+            <div className="p-2.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 max-h-28 overflow-y-auto shrink-0">
               {simResult.warnings.map((w, i) => (
                 <div key={i}>• {w}</div>
               ))}
             </div>
           )}
 
-          {simResult.reportText && (
-            <details className="rounded-lg border border-sky-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70">
-              <summary className="px-3 py-2 cursor-pointer font-semibold text-sky-800 dark:text-cyan-300 flex items-center gap-1.5">
-                <FileText className="w-3.5 h-3.5" />
-                <span>{tr.rawReportSection}</span>
-              </summary>
-              <pre className="p-3 text-[10px] font-mono text-slate-700 dark:text-slate-300 max-h-44 overflow-auto border-t border-sky-100 dark:border-slate-800 whitespace-pre-wrap">
-                {simResult.reportText}
-              </pre>
-            </details>
+          {!isFailedRun && simResult.reportText && (
+            <div
+              data-testid="rpt-report-container"
+              className={`rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/85 dark:bg-slate-950/80 min-w-0 flex flex-col overflow-hidden shrink-0 ${
+                rptExpanded ? 'flex-1 min-h-[280px]' : ''
+              }`}
+            >
+              <div
+                data-testid="rpt-sticky-header"
+                className="sticky top-0 z-10 px-3 py-2 bg-[#F4F7FA] dark:bg-[#090E17] border-b border-slate-200/90 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0"
+              >
+                <button
+                  type="button"
+                  aria-expanded={rptExpanded}
+                  onClick={() => setRptExpanded((v) => !v)}
+                  className="flex items-center gap-1.5 font-semibold text-[#0E7490] dark:text-cyan-300 hover:opacity-85 text-left"
+                >
+                  {rptExpanded ? (
+                    <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                  <span>{tr.rawReportSection}</span>
+                  <span className="font-mono text-[10px] font-normal px-1.5 py-0.5 rounded bg-slate-200/75 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                    {rptData.totalLines} {isId ? 'baris' : 'lines'}
+                  </span>
+                </button>
+                <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                  {isId ? 'Klik ID di .rpt untuk fokus di peta' : 'Click IDs in .rpt to focus on map'}
+                </span>
+              </div>
+              {rptExpanded && renderInteractiveRptBody()}
+            </div>
           )}
         </div>
 
-        <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2 bg-slate-50 dark:bg-slate-950/60">
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onOpenTables();
-            }}
-            className="px-3.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 font-medium"
-          >
-            {getTranslations(lang).bottomPanel.tables}
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-md"
-          >
-            OK
-          </button>
+        {/* Sticky Bottom Action Bar */}
+        <div
+          data-testid="report-modal-footer"
+          className="px-4 sm:px-5 py-2.5 sm:py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-[#F4F7FA] dark:bg-[#090E17] shrink-0"
+        >
+          {simResult.reportText ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="copy-rpt-btn"
+                onClick={handleCopyRpt}
+                className="px-3 py-1.5 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 font-medium flex items-center gap-1.5 text-slate-700 dark:text-slate-200"
+              >
+                {copiedRpt ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>{isId ? 'Tersalin' : 'Copied'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>{isId ? 'Salin .rpt' : 'Copy .rpt'}</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                data-testid="download-rpt-btn"
+                onClick={handleDownloadRpt}
+                className="px-3 py-1.5 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 font-medium flex items-center gap-1.5 text-slate-700 dark:text-slate-200"
+              >
+                <Download className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400" />
+                <span>{isId ? 'Unduh .rpt' : 'Download .rpt'}</span>
+              </button>
+            </div>
+          ) : (
+            <span />
+          )}
+
+          <div className="flex items-center gap-2">
+            {!isFailedRun && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenTables();
+                }}
+                className="px-3.5 py-1.5 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 font-medium text-slate-700 dark:text-slate-200"
+              >
+                {getTranslations(lang).bottomPanel.tables}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-1.5 bg-[#0E7490] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold rounded-md"
+            >
+              {isFailedRun ? (isId ? 'Dimengerti' : 'Got it') : 'OK'}
+            </button>
+          </div>
+        </div>
+        {/* Edge & Corner Resize Handles */}
+        <div
+          onPointerDown={(e) => startResize('e', e)}
+          title={isId ? 'Seret untuk ubah lebar' : 'Drag to resize width'}
+          className="hidden sm:block absolute top-10 right-0 bottom-4 w-1.5 cursor-ew-resize hover:bg-sky-400/40 transition-colors"
+        />
+        <div
+          onPointerDown={(e) => startResize('s', e)}
+          title={isId ? 'Seret untuk ubah tinggi' : 'Drag to resize height'}
+          className="hidden sm:block absolute left-4 right-4 bottom-0 h-1.5 cursor-ns-resize hover:bg-sky-400/40 transition-colors"
+        />
+        <div
+          data-testid="report-modal-resize-handle"
+          onPointerDown={(e) => startResize('se', e)}
+          title={isId ? 'Seret sudut untuk ubah ukuran dialog' : 'Drag corner to resize dialog'}
+          className="hidden sm:flex absolute right-0.5 bottom-0.5 w-4 h-4 cursor-nwse-resize items-end justify-end p-0.5 text-slate-400 hover:text-sky-600 dark:hover:text-cyan-400"
+        >
+          <svg viewBox="0 0 12 12" className="w-3 h-3 fill-none stroke-current" strokeWidth="1.5">
+            <path d="M11 3L3 11M11 7L7 11" />
+          </svg>
         </div>
       </div>
     </div>
   );
 };
-
-function targetIdLabel(ids: string[]): string {
-  return ids.length > 1 ? `${ids[0]} (+${ids.length - 1})` : ids[0];
-}
 
 /* =========================================================
    5. Asset Search Modal (Ctrl+K)
@@ -1389,11 +1063,17 @@ export const AssetSearchModal: React.FC<AssetSearchModalProps> = ({
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const res: Array<{ kind: 'node' | 'link' | 'customer'; id: string; sub: string }> = [];
+    const res: Array<{
+      kind: 'node' | 'link' | 'customer';
+      symbol?: HydraulicSymbolType;
+      id: string;
+      sub: string;
+    }> = [];
     Object.values(network.nodes).forEach((n) => {
       if (!q || n.id.toLowerCase().includes(q) || (n.description || '').toLowerCase().includes(q)) {
         res.push({
           kind: 'node',
+          symbol: n.type,
           id: n.id,
           sub: `${n.type} · ${n.tag || (isEn ? 'No zone' : 'Tanpa zona')}`,
         });
@@ -1401,7 +1081,12 @@ export const AssetSearchModal: React.FC<AssetSearchModalProps> = ({
     });
     Object.values(network.links).forEach((l) => {
       if (!q || l.id.toLowerCase().includes(q) || l.fromNode.toLowerCase().includes(q) || l.toNode.toLowerCase().includes(q)) {
-        res.push({ kind: 'link', id: l.id, sub: `${l.type} · ${l.fromNode} → ${l.toNode}` });
+        res.push({
+          kind: 'link',
+          symbol: l.type,
+          id: l.id,
+          sub: `${l.type} · ${l.fromNode} → ${l.toNode}`,
+        });
       }
     });
     Object.values(network.customerPoints ?? {}).forEach((cp) => {
@@ -1428,11 +1113,11 @@ export const AssetSearchModal: React.FC<AssetSearchModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'Search Assets' : 'Cari Aset'}
-      className="fixed inset-0 z-[920] bg-slate-950/50 backdrop-blur-xs flex items-start justify-center pt-20 p-4"
+      className="fixed inset-0 z-[920] bg-slate-950/50 backdrop-blur-xs flex items-start justify-center pt-10 sm:pt-20 p-2.5 sm:p-4"
     >
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
-        <div className="flex items-center gap-2 px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800">
-          <Search className="w-4 h-4 text-slate-400" />
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl w-full max-w-md max-h-[82dvh] flex flex-col overflow-hidden">
+        <div className="flex items-center gap-2 px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
+          <Search className="w-4 h-4 text-slate-400 shrink-0" />
           <input
             autoFocus
             type="text"
@@ -1443,13 +1128,13 @@ export const AssetSearchModal: React.FC<AssetSearchModalProps> = ({
                 ? 'Search Junction, Pipe, Pump, Valve, Customer...'
                 : 'Cari Junction, Pipa, Pompa, Katup, Pelanggan...'
             }
-            className="flex-1 bg-transparent text-xs text-slate-900 dark:text-slate-100 focus:outline-none"
+            className="flex-1 min-w-0 bg-transparent text-xs text-slate-900 dark:text-slate-100 focus:outline-none"
           />
           <button type="button" onClick={onClose} aria-label={isEn ? 'Close' : 'Tutup'}>
             <X className="w-4 h-4 text-slate-400" />
           </button>
         </div>
-        <div className="max-h-72 overflow-y-auto p-1.5 space-y-0.5">
+        <div className="max-h-72 flex-1 overflow-y-auto p-1.5 space-y-0.5">
           {matches.length === 0 ? (
             <div className="px-3 py-6 text-center text-xs text-slate-400">
               {isEn ? 'No matching assets found.' : 'Tidak ada aset yang cocok.'}
@@ -1465,7 +1150,15 @@ export const AssetSearchModal: React.FC<AssetSearchModalProps> = ({
                 }}
                 className="w-full text-left px-3 py-2 rounded-md hover:bg-sky-50 dark:hover:bg-sky-950/40 flex items-center justify-between text-xs"
               >
-                <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">{m.id}</span>
+                <span className="inline-flex items-center gap-2 font-mono font-semibold text-slate-900 dark:text-slate-100">
+                  {m.symbol && (
+                    <HydraulicAssetIcon
+                      assetType={m.symbol}
+                      className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0"
+                    />
+                  )}
+                  <span>{m.id}</span>
+                </span>
                 <span className="text-[11px] text-slate-500">{m.sub}</span>
               </button>
             ))
@@ -1492,13 +1185,13 @@ export const AboutLicenseModal: React.FC<{
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'About Indopanet & MIT License' : 'Tentang Indopanet & Lisensi MIT'}
-      className="fixed inset-0 z-[920] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-[920] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl w-full max-w-lg overflow-hidden text-xs">
-        <div className="px-5 py-3.5 border-b border-sky-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/70 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-sky-600 dark:text-cyan-400" />
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+      <div className="bg-white dark:bg-[#0D131F] border border-slate-200 dark:border-slate-800 rounded-xl shadow-[0_28px_64px_-20px_rgba(15,23,42,0.45)] w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden text-xs">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#090E17] indopanet-blueprint-grid flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5">
+            <IndopanetLogo className="w-5 h-6" />
+            <h2 className="font-display text-sm font-bold tracking-tight text-slate-900 dark:text-white">
               Indopanet · Open Source Edition
             </h2>
           </div>
@@ -1506,13 +1199,13 @@ export const AboutLicenseModal: React.FC<{
             type="button"
             onClick={onClose}
             aria-label={isEn ? 'Close' : 'Tutup'}
-            className="text-slate-400 hover:text-slate-700"
+            className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 space-y-3 text-slate-700 dark:text-slate-300 leading-relaxed">
+        <div className="p-4 sm:p-5 space-y-3.5 text-slate-700 dark:text-slate-300 leading-relaxed overflow-y-auto flex-1">
           <p>
             {isEn ? (
               <>
@@ -1529,33 +1222,33 @@ export const AboutLicenseModal: React.FC<{
               </>
             )}
           </p>
-          <div className="grid grid-cols-2 gap-2 text-[11px] p-3 rounded-lg bg-sky-50/70 dark:bg-slate-950/60 border border-sky-200/80 dark:border-sky-900/60">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px] p-3.5 rounded-lg bg-[#F4F7FA] dark:bg-[#090E17] border border-slate-200 dark:border-slate-800">
             <div>
-              <div className="text-slate-500">{isEn ? 'Hydraulic Engine' : 'Mesin Hidrolik'}</div>
-              <div className="font-semibold text-sky-800 dark:text-cyan-300">
+              <div className="text-slate-500 dark:text-slate-400">{isEn ? 'Hydraulic Engine' : 'Mesin Hidrolik'}</div>
+              <div className="font-semibold text-[#0E7490] dark:text-cyan-300 mt-0.5">
                 {isEn ? 'EPANET 2.2 WASM (Official OWA)' : 'EPANET 2.2 WASM (OWA Resmi)'}
               </div>
             </div>
             <div>
-              <div className="text-slate-500">{isEn ? 'Data Storage' : 'Penyimpanan Data'}</div>
-              <div className="font-semibold text-emerald-700 dark:text-emerald-400">
+              <div className="text-slate-500 dark:text-slate-400">{isEn ? 'Data Storage' : 'Penyimpanan Data'}</div>
+              <div className="font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5">
                 {isEn ? '100% Local (No Cloud)' : '100% Lokal (Tanpa Cloud)'}
               </div>
             </div>
             <div>
-              <div className="text-slate-500">{isEn ? 'Topography Elevation' : 'Elevasi Topografi'}</div>
-              <div className="font-semibold">
+              <div className="text-slate-500 dark:text-slate-400">{isEn ? 'Topography Elevation' : 'Elevasi Topografi'}</div>
+              <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
                 {isEn ? 'Indonesian SRTM DEM' : 'DEM SRTM Indonesia'}
               </div>
             </div>
             <div>
-              <div className="text-slate-500">{isEn ? 'Pro & Desktop Features' : 'Fitur Pro & Desktop'}</div>
-              <div className="font-semibold">
+              <div className="text-slate-500 dark:text-slate-400">{isEn ? 'All Features & Desktop' : 'Fitur Lengkap & Desktop'}</div>
+              <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
                 {isEn ? '100% Free & Open' : 'Terbuka 100% Gratis'}
               </div>
             </div>
           </div>
-          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono text-[10px] space-y-1 text-slate-600 dark:text-slate-400">
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#090E17] border border-slate-200 dark:border-slate-800 font-mono text-[10px] space-y-1 text-slate-600 dark:text-slate-400">
             <div className="font-bold text-slate-800 dark:text-slate-200">
               MIT License — Copyright (c) 2025 ZeecDev
             </div>

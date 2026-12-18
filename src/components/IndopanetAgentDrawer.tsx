@@ -1,44 +1,43 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
-  Bot,
   CheckCircle2,
   Loader2,
   Send,
+  Settings2,
+  Square,
   Trash2,
   Wrench,
   X,
 } from 'lucide-react';
+import { IndopanetLogo } from './IndopanetLogo';
 import {
   AgentExecutionCallbacks,
-  AgentFunctionCall,
   AgentWorkspaceSnapshotDeps,
-  buildWorkspaceContextSummary,
-  executeIndopanetToolCall,
 } from '../services/agentTools';
+import {
+  type AgentStatus,
+  RawGeminiContent,
+  runIndopanetAgentLoop,
+} from '../services/agentClient';
+import {
+  clearFreeAiSlotFromStorage,
+  type FreeAiProviderId,
+  type FreeAiSlotConfig,
+  getActiveFreeAiModelLabel,
+  readFreeAiSlotFromStorage,
+  saveFreeAiSlotToStorage,
+} from '../ai/freeAiRouter';
+import { getTranslations } from '../i18n/translations';
+import { IndopanetMascot } from './IndopanetMascot';
 
 interface AgentChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
   actions?: string[];
+  modelUsed?: string;
   isError?: boolean;
-}
-
-interface RawGeminiPart {
-  text?: string;
-  functionCall?: AgentFunctionCall;
-  functionResponse?: {
-    id?: string;
-    name: string;
-    response: Record<string, unknown>;
-  };
-  thoughtSignature?: string;
-}
-
-interface RawGeminiContent {
-  role: string;
-  parts: RawGeminiPart[];
 }
 
 export interface IndopanetAgentDrawerProps {
@@ -121,33 +120,49 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
   snapshotDeps,
   executionCallbacks,
 }) => {
-  const isEn = lang === 'en';
+  const aiText = getTranslations(lang).aiAgent;
   const [messages, setMessages] = useState<AgentChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [agentStatus, setAgentStatus] = useState<AgentStatus>('idle');
   const [statusLabel, setStatusLabel] = useState('');
+  const [lastError, setLastError] = useState<string | null>(null);
+  const [activeModelLabel, setActiveModelLabel] = useState(() => getActiveFreeAiModelLabel());
+  const [configOpen, setConfigOpen] = useState(false);
+  const [slotDraft, setSlotDraft] = useState<FreeAiSlotConfig>(() => readFreeAiSlotFromStorage());
+  const [configSavedNotice, setConfigSavedNotice] = useState(false);
   const conversationContentsRef = useRef<RawGeminiContent[]>([]);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    setSlotDraft(readFreeAiSlotFromStorage());
+    setActiveModelLabel(getActiveFreeAiModelLabel());
+    setConfigSavedNotice(false);
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
-  const quickPrompts = isEn
-    ? [
-        'Build a gravity network in Bandung (1 reservoir + 3 junctions) and run simulation',
-        'Analyze current network pressure & velocity issues',
-        'Compare pros and cons of Indopanet vs epanet-js',
-        'Run Network Review and show pressure labels on map',
-      ]
-    : [
-        'Buat jaringan gravitasi di Bandung (1 reservoir + 3 junction) lalu simulasikan',
-        'Analisis masalah tekanan & kecepatan di jaringan saya saat ini',
-        'Bandingkan kelebihan & kekurangan Indopanet dibanding epanet-js',
-        'Jalankan Network Review dan tampilkan label tekanan di peta',
-      ];
+  const quickPrompts = [
+    aiText.quickPrompt1,
+    aiText.quickPrompt2,
+    aiText.quickPrompt3,
+    aiText.quickPrompt4,
+  ];
+
+  const handleStop = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsLoading(false);
+    setAgentStatus('idle');
+    setStatusLabel('');
+  };
 
   const handleSend = async (overrideText?: string) => {
     const prompt = (overrideText ?? input).trim();
@@ -161,106 +176,76 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
     };
     setMessages((prev) => [...prev, userMsg]);
     setIsLoading(true);
-    setStatusLabel(isEn ? 'Thinking with Gemini...' : 'Memproses dengan Gemini...');
+    setAgentStatus('loading');
+    setLastError(null);
+    setStatusLabel(aiText.statusProcessing);
 
-    const historySnapshot = [...conversationContentsRef.current];
-    const nextContents: RawGeminiContent[] = [
-      ...historySnapshot,
-      { role: 'user', parts: [{ text: prompt }] },
-    ];
-
-    const executedActions: string[] = [];
+    const ctrl = new AbortController();
+    abortControllerRef.current = ctrl;
 
     try {
-      let loops = 0;
-      let finalReplyText = '';
+      const outcome = await runIndopanetAgentLoop({
+        prompt,
+        history: conversationContentsRef.current,
+        lang,
+        snapshotDeps,
+        executionCallbacks,
+        signal: ctrl.signal,
+        onStatusChange: (label) => setStatusLabel(label),
+        onAgentStatusChange: (status) => setAgentStatus(status),
+      });
 
-      while (loops < 6) {
-        loops += 1;
-        const workspaceContext = buildWorkspaceContextSummary(snapshotDeps);
-        const resp = await fetch('/api/agent/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: nextContents,
-            lang,
-            workspaceContext,
-          }),
-        });
+      conversationContentsRef.current = outcome.nextHistory;
+      setActiveModelLabel(
+        outcome.providerUsed && outcome.providerUsed !== 'local'
+          ? `${outcome.modelUsed} (${outcome.providerUsed})`
+          : outcome.modelUsed
+      );
+      setAgentStatus(outcome.agentStatus);
 
-        const data = (await resp.json()) as {
-          text?: string;
-          functionCalls?: AgentFunctionCall[];
-          assistantContent?: RawGeminiContent | null;
-          error?: string;
-        };
-
-        if (!resp.ok) {
-          throw new Error(data.error || `HTTP ${resp.status}`);
-        }
-
-        const assistantContent = data.assistantContent;
-        const calls = Array.isArray(data.functionCalls) ? data.functionCalls : [];
-
-        if (assistantContent) {
-          nextContents.push(assistantContent);
-        }
-
-        if (calls.length === 0) {
-          finalReplyText = (data.text || '').trim();
-          break;
-        }
-
-        const functionResponseParts: RawGeminiPart[] = [];
-        for (const fc of calls) {
-          setStatusLabel(
-            isEn ? `Running: ${fc.name || 'action'}...` : `Menjalankan: ${fc.name || 'aksi'}...`
-          );
-          const { result, actionLabel } = await executeIndopanetToolCall(fc, executionCallbacks);
-          executedActions.push(actionLabel);
-          functionResponseParts.push({
-            functionResponse: {
-              ...(fc.id ? { id: fc.id } : {}),
-              name: fc.name || 'unknown_tool',
-              response: { result },
-            },
-          });
-        }
-
-        nextContents.push({
-          role: 'user',
-          parts: functionResponseParts,
-        });
-        setStatusLabel(isEn ? 'Summarizing results...' : 'Menyusun ringkasan hasil...');
-      }
-
-      conversationContentsRef.current = nextContents.slice(-24);
       setMessages((prev) => [
         ...prev,
         {
           id: `a_${Date.now()}`,
           role: 'assistant',
-          text:
-            finalReplyText ||
-            (isEn
-              ? 'Requested Indopanet actions completed.'
-              : 'Aksi Indopanet yang diminta telah selesai dijalankan.'),
-          actions: executedActions,
+          text: outcome.replyText,
+          actions: outcome.executedActions,
+          modelUsed:
+            outcome.temperatureUsed !== null
+              ? `${outcome.modelUsed} · T=${outcome.temperatureUsed}`
+              : outcome.modelUsed,
         },
       ]);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `err_${Date.now()}`,
-          role: 'assistant',
-          text: msg,
-          actions: executedActions,
-          isError: true,
-        },
-      ]);
+      if (err instanceof Error && err.name === 'AbortError') {
+        setAgentStatus('idle');
+        setLastError(null);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `abort_${Date.now()}`,
+            role: 'assistant',
+            text: aiText.requestCanceled,
+          },
+        ]);
+      } else {
+        setAgentStatus('error');
+        const msg = err instanceof Error ? err.message : String(err);
+        setLastError(msg);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `err_${Date.now()}`,
+            role: 'assistant',
+            text: msg,
+            isError: true,
+          },
+        ]);
+      }
     } finally {
+      if (abortControllerRef.current === ctrl) {
+        abortControllerRef.current = null;
+      }
       setIsLoading(false);
       setStatusLabel('');
     }
@@ -269,37 +254,80 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
   const handleClear = () => {
     conversationContentsRef.current = [];
     setMessages([]);
+    setAgentStatus('idle');
+    setLastError(null);
   };
+
+  const handleSaveSlot = (e: React.FormEvent) => {
+    e.preventDefault();
+    const saved = saveFreeAiSlotToStorage(slotDraft);
+    setSlotDraft(saved);
+    setActiveModelLabel(getActiveFreeAiModelLabel(saved));
+    setConfigSavedNotice(true);
+  };
+
+  const handleResetSlot = () => {
+    clearFreeAiSlotFromStorage();
+    setSlotDraft({});
+    setActiveModelLabel(getActiveFreeAiModelLabel({}));
+    setConfigSavedNotice(false);
+  };
+
+  const providerSummary =
+    activeModelLabel === 'indopanet-local-core'
+      ? aiText.localCoreBadge
+      : `${aiText.activeProviderPrefix}: ${activeModelLabel}`;
 
   return (
     <aside
-      aria-label={isEn ? 'Indopanet AI Agent (Web Only)' : 'Indopanet AI Agent (Khusus Web)'}
-      className="fixed right-3 bottom-9 top-36 sm:top-22 w-[calc(100vw-24px)] sm:w-[410px] z-[640] bg-white/96 dark:bg-slate-900/96 backdrop-blur-md border border-sky-200/90 dark:border-sky-800/80 rounded-xl shadow-2xl flex flex-col overflow-hidden"
+      data-testid="indopanet-agent-drawer"
+      data-agent-status={agentStatus}
+      aria-label={aiText.ariaLabel}
+      className="fixed right-2 sm:right-3 bottom-7 sm:bottom-8 top-[136px] sm:top-[86px] w-[calc(100vw-1rem)] sm:w-[410px] max-h-[calc(100dvh-10rem)] sm:max-h-[calc(100dvh-7.5rem)] z-[640] bg-white/98 dark:bg-[#0D131F]/98 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-xl shadow-[0_24px_56px_-16px_rgba(15,23,42,0.35)] dark:shadow-[0_28px_64px_-16px_rgba(0,0,0,0.8)] flex flex-col overflow-hidden"
     >
       {/* Header */}
-      <div className="px-4 py-3 border-b border-sky-100 dark:border-sky-900/60 bg-sky-50/85 dark:bg-slate-950/85 flex items-center justify-between gap-2 shrink-0">
+      <div className="px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#090E17] indopanet-blueprint-grid flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <Bot className="w-4 h-4 text-sky-600 dark:text-cyan-400 shrink-0" />
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
-              Indopanet AI Agent
+            <IndopanetLogo className="w-5 h-6 shrink-0" />
+            <h2 className="font-display text-sm font-bold tracking-tight text-slate-900 dark:text-white truncate">
+              {aiText.title}
             </h2>
           </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-            {isEn
-              ? 'Gemini Free API · Web Edition · EPANET 2.2 Scope'
-              : 'API Gratis Gemini · Khusus Versi Web · Fokus EPANET 2.2'}
+          <p
+            data-testid="ai-active-provider-label"
+            className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5 truncate"
+          >
+            {providerSummary} · {aiText.strictScopeLabel}
           </p>
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            data-testid="ai-config-toggle"
+            aria-expanded={configOpen}
+            onClick={() => {
+              setConfigOpen((v) => !v);
+              setConfigSavedNotice(false);
+            }}
+            title={aiText.configBtnTitle}
+            aria-label={aiText.configBtnTitle}
+            className={`p-1.5 rounded-md transition-colors ${
+              configOpen
+                ? 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-sky-100/60 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Settings2 className="w-3.5 h-3.5" />
+          </button>
           {messages.length > 0 && (
             <button
               type="button"
               onClick={handleClear}
-              title={isEn ? 'Clear chat' : 'Bersihkan percakapan'}
-              aria-label={isEn ? 'Clear chat' : 'Bersihkan percakapan'}
-              className="p-1.5 text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 rounded-md hover:bg-sky-100/60 dark:hover:bg-slate-800"
+              title={aiText.clearChat}
+              aria-label={aiText.clearChat}
+              className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-md hover:bg-sky-100/60 dark:hover:bg-slate-800"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -307,41 +335,196 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label={isEn ? 'Close AI Agent' : 'Tutup AI Agent'}
-            className="p-1.5 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 rounded-md hover:bg-sky-100/60 dark:hover:bg-slate-800"
+            aria-label={aiText.closeAgent}
+            className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 rounded-md hover:bg-sky-100/60 dark:hover:bg-slate-800"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       </div>
 
+      {/* Collapsible Free AI Provider & Local API Key Config */}
+      {configOpen && (
+        <form
+          onSubmit={handleSaveSlot}
+          data-testid="ai-local-config-panel"
+          className="px-3.5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-[#0B111D] space-y-2 text-[11px] max-h-[45dvh] overflow-y-auto shrink-0"
+        >
+          <div className="font-semibold text-slate-900 dark:text-slate-100">
+            {aiText.configPanelTitle}
+          </div>
+          <p className="text-slate-600 dark:text-slate-300 leading-snug">
+            {aiText.configPanelDesc}
+          </p>
+          <p className="text-[10.5px] text-[#0E7490] dark:text-cyan-300 leading-snug bg-cyan-50/60 dark:bg-cyan-950/30 border border-cyan-200/80 dark:border-cyan-900/60 rounded-md px-2.5 py-1.5">
+            {aiText.localKeyGuide}
+          </p>
+
+          <label className="block space-y-1">
+            <span className="text-slate-600 dark:text-slate-300 font-medium block">
+              {aiText.preferredProviderLabel}
+            </span>
+            <select
+              value={slotDraft.preferredProvider ?? ''}
+              onChange={(e) =>
+                setSlotDraft((prev) => ({
+                  ...prev,
+                  preferredProvider: (e.target.value || undefined) as
+                    | Exclude<FreeAiProviderId, 'local'>
+                    | undefined,
+                }))
+              }
+              className="w-full h-8 px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+            >
+              <option value="">{aiText.providerAuto}</option>
+              <option value="gemini">{aiText.providerGemini}</option>
+              <option value="groq">{aiText.providerGroq}</option>
+              <option value="openrouter">{aiText.providerOpenRouter}</option>
+              <option value="custom">{aiText.providerCustom}</option>
+            </select>
+          </label>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label className="block space-y-0.5">
+              <span className="text-slate-600 dark:text-slate-400 block truncate">
+                {aiText.geminiKeyLabel}
+              </span>
+              <input
+                type="password"
+                autoComplete="off"
+                value={slotDraft.geminiApiKey ?? ''}
+                onChange={(e) =>
+                  setSlotDraft((prev) => ({ ...prev, geminiApiKey: e.target.value }))
+                }
+                placeholder="AIza..."
+                className="w-full h-7 px-2 font-mono rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+              />
+            </label>
+            <label className="block space-y-0.5">
+              <span className="text-slate-600 dark:text-slate-400 block truncate">
+                {aiText.groqKeyLabel}
+              </span>
+              <input
+                type="password"
+                autoComplete="off"
+                value={slotDraft.groqApiKey ?? ''}
+                onChange={(e) =>
+                  setSlotDraft((prev) => ({ ...prev, groqApiKey: e.target.value }))
+                }
+                placeholder="gsk_..."
+                className="w-full h-7 px-2 font-mono rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+              />
+            </label>
+          </div>
+
+          <label className="block space-y-0.5">
+            <span className="text-slate-600 dark:text-slate-400 block truncate">
+              {aiText.openRouterKeyLabel}
+            </span>
+            <input
+              type="password"
+              autoComplete="off"
+              value={slotDraft.openRouterApiKey ?? ''}
+              onChange={(e) =>
+                setSlotDraft((prev) => ({ ...prev, openRouterApiKey: e.target.value }))
+              }
+              placeholder="sk-or-v1-..."
+              className="w-full h-7 px-2 font-mono rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+            />
+          </label>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label className="block space-y-0.5">
+              <span className="text-slate-600 dark:text-slate-400 block truncate">
+                {aiText.customEndpointLabel}
+              </span>
+              <input
+                type="url"
+                value={slotDraft.customEndpoint ?? ''}
+                onChange={(e) =>
+                  setSlotDraft((prev) => ({ ...prev, customEndpoint: e.target.value }))
+                }
+                placeholder="https://.../v1/chat/completions"
+                className="w-full h-7 px-2 font-mono rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+              />
+            </label>
+            <label className="block space-y-0.5">
+              <span className="text-slate-600 dark:text-slate-400 block truncate">
+                {aiText.customModelLabel}
+              </span>
+              <input
+                type="text"
+                value={slotDraft.customModel ?? ''}
+                onChange={(e) =>
+                  setSlotDraft((prev) => ({ ...prev, customModel: e.target.value }))
+                }
+                placeholder="gpt-4o-mini"
+                className="w-full h-7 px-2 font-mono rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+              />
+            </label>
+          </div>
+
+          <label className="block space-y-0.5">
+            <span className="text-slate-600 dark:text-slate-400 block truncate">
+              {aiText.customKeyLabel}
+            </span>
+            <input
+              type="password"
+              autoComplete="off"
+              value={slotDraft.customApiKey ?? ''}
+              onChange={(e) =>
+                setSlotDraft((prev) => ({ ...prev, customApiKey: e.target.value }))
+              }
+              placeholder="Bearer key"
+              className="w-full h-7 px-2 font-mono rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+            />
+          </label>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handleResetSlot}
+              className="px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium"
+            >
+              {aiText.clearConfigBtn}
+            </button>
+            <button
+              type="submit"
+              className="px-3 py-1.5 rounded-md bg-[#0E7490] hover:bg-[#155E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold"
+            >
+              {aiText.saveConfigBtn}
+            </button>
+          </div>
+
+          {configSavedNotice && (
+            <div className="text-emerald-700 dark:text-emerald-400 font-medium">
+              {aiText.savedNotice}
+            </div>
+          )}
+        </form>
+      )}
+
       {/* Messages Area */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 pb-6 space-y-3 text-xs">
         {messages.length === 0 ? (
           <div className="space-y-3">
-            <div className="p-3 rounded-lg bg-sky-50/75 dark:bg-slate-800/70 border border-sky-100 dark:border-slate-700 text-slate-700 dark:text-slate-300 leading-relaxed">
-              <p className="font-semibold text-slate-900 dark:text-slate-100 mb-1">
-                {isEn
-                  ? 'EPANET Hydraulic & Indopanet Assistant'
-                  : 'Asisten Hidrolika EPANET & Indopanet'}
+            <div className="p-3.5 rounded-lg bg-[#F4F7FA] dark:bg-[#111929] border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 leading-relaxed">
+              <p className="font-display font-semibold text-slate-900 dark:text-white mb-1">
+                {aiText.welcomeTitle}
               </p>
-              <p>
-                {isEn
-                  ? 'Ask me to build networks on the map, edit pipe/node properties, run EPANET 2.2 simulations, audit topology, configure Indonesian UTM/symbology, export files, or compare Indopanet vs epanet-js.'
-                  : 'Perintahkan saya membuat jaringan di peta, mengubah atribut pipa/node, menjalankan simulasi EPANET 2.2, audit topologi, atur UTM/simbologi, ekspor berkas, atau analisis perbandingan Indopanet vs epanet-js.'}
-              </p>
+              <p>{aiText.welcomeDesc}</p>
             </div>
 
             <div className="space-y-1.5">
               <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                {isEn ? 'Suggested commands' : 'Contoh perintah cepat'}
+                {aiText.suggestedCommands}
               </div>
               {quickPrompts.map((qp) => (
                 <button
                   key={qp}
                   type="button"
                   onClick={() => void handleSend(qp)}
-                  className="w-full text-left px-3 py-2 rounded-lg border border-sky-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-sky-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition-colors"
+                  className="w-full text-left px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111929] hover:border-[#0E7490] dark:hover:border-cyan-500/70 hover:bg-slate-50 dark:hover:bg-[#152035] text-slate-700 dark:text-slate-200 transition-colors"
                 >
                   {qp}
                 </button>
@@ -357,16 +540,16 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
               <div
                 className={`max-w-[92%] rounded-lg px-3 py-2 leading-relaxed ${
                   m.role === 'user'
-                    ? 'bg-sky-600 text-white whitespace-pre-wrap'
+                    ? 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950 font-medium whitespace-pre-wrap'
                     : m.isError
                       ? 'bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 whitespace-pre-wrap'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-700'
+                      : 'bg-[#F4F7FA] dark:bg-[#111929] text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-800'
                 }`}
               >
                 {m.isError && (
                   <div className="flex items-center gap-1.5 font-semibold mb-1">
                     <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{isEn ? 'Request failed' : 'Permintaan gagal'}</span>
+                    <span>{aiText.errorRequestFailed}</span>
                   </div>
                 )}
                 {m.role === 'assistant' && !m.isError ? (
@@ -379,7 +562,7 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
                   <div className="mt-2 pt-2 border-t border-slate-200/70 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
                     <div className="flex items-center gap-1 font-semibold text-sky-700 dark:text-cyan-300">
                       <Wrench className="w-3 h-3 shrink-0" />
-                      <span>{isEn ? 'Executed tools' : 'Aksi dijalankan'}</span>
+                      <span>{aiText.executedTools}</span>
                     </div>
                     <div className="flex flex-wrap gap-x-2 gap-y-0.5 font-mono text-[10px]">
                       {m.actions.map((act, idx) => (
@@ -391,19 +574,44 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
                     </div>
                   </div>
                 )}
+
+                {m.modelUsed && (
+                  <div className="mt-1.5 text-[9.5px] font-mono text-slate-400 dark:text-slate-500">
+                    {m.modelUsed}
+                  </div>
+                )}
               </div>
             </div>
           ))
         )}
 
         {isLoading && (
-          <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300 bg-sky-50/80 dark:bg-slate-800/70 border border-sky-100 dark:border-slate-700 rounded-lg px-3 py-2">
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 dark:text-cyan-400 shrink-0" />
-            <span>{statusLabel || (isEn ? 'Processing...' : 'Memproses...')}</span>
+          <div className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-300 bg-sky-50/80 dark:bg-slate-800/70 border border-sky-100 dark:border-slate-700 rounded-lg px-3 py-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 dark:text-cyan-400 shrink-0" />
+              <span className="truncate">{statusLabel || aiText.statusProcessing}</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleStop}
+              aria-label={aiText.stopAria}
+              className="p-1 text-slate-500 hover:text-rose-600 rounded shrink-0"
+            >
+              <Square className="w-3 h-3 fill-current" />
+            </button>
           </div>
         )}
         <div ref={endRef} />
       </div>
+
+      {/* Interactive Water-Drop Mascot & Dynamic Status Speech Bubble */}
+      <IndopanetMascot
+        status={agentStatus}
+        lang={lang}
+        statusLabel={statusLabel}
+        lastError={lastError}
+        onMascotClick={() => composerRef.current?.focus()}
+      />
 
       {/* Input Composer */}
       <form
@@ -411,10 +619,11 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
           e.preventDefault();
           void handleSend();
         }}
-        className="p-3 border-t border-sky-100 dark:border-sky-900/60 bg-sky-50/60 dark:bg-slate-950/60 shrink-0"
+        className="p-3 border-t border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#090E17] shrink-0"
       >
         <div className="flex items-end gap-2">
           <textarea
+            ref={composerRef}
             rows={2}
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -424,22 +633,18 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
                 void handleSend();
               }
             }}
-            aria-label={isEn ? 'Ask Indopanet AI Agent' : 'Perintah untuk Indopanet AI Agent'}
-            placeholder={
-              isEn
-                ? 'Command EPANET / Indopanet or compare with epanet-js...'
-                : 'Perintahkan fitur Indopanet/EPANET atau tanya epanet-js...'
-            }
-            className="flex-1 resize-none rounded-lg border border-sky-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/40"
+            aria-label={aiText.inputAria}
+            placeholder={aiText.inputPlaceholder}
+            className="flex-1 min-w-0 resize-none rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0E7490]/35 dark:focus:ring-cyan-500/35"
           />
           <button
             type="submit"
             disabled={isLoading || !input.trim()}
-            aria-label={isEn ? 'Send to AI Agent' : 'Kirim ke AI Agent'}
-            className="h-9 px-3 bg-sky-600 hover:bg-sky-700 disabled:opacity-45 text-white rounded-lg flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors shrink-0"
+            aria-label={aiText.sendAria}
+            className="min-h-[44px] min-w-[44px] sm:min-h-[40px] px-3 bg-[#0E7490] hover:bg-[#155E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 disabled:opacity-45 text-white dark:text-slate-950 rounded-lg flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors shrink-0"
           >
             <Send className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{isEn ? 'Send' : 'Kirim'}</span>
+            <span className="hidden sm:inline">{aiText.sendLabel}</span>
           </button>
         </div>
       </form>

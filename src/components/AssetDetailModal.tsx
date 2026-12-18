@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import L from 'leaflet';
 import { Crosshair, MapPin, X } from 'lucide-react';
-import { HydraulicNetwork, TimestepResult } from '../engine/types';
+import { ElevationUnit, HydraulicNetwork, TimestepResult } from '../engine/types';
 import { computeZoneSummaries } from '../engine/reviewAndTools';
-import { getUnitConversion } from '../engine/units';
+import { calculatePolylineLengthMeters, convertLengthValue, getUnitConversion } from '../engine/units';
 
 export type DetailModalTarget =
   | { kind: 'node'; id: string }
@@ -17,6 +17,7 @@ export interface AssetDetailModalProps {
   network: HydraulicNetwork;
   timestep?: TimestepResult;
   darkMode: boolean;
+  displayLengthUnit?: ElevationUnit;
   onClose: () => void;
   onFocusMainMap: (lat: number, lng: number, assetKind?: 'node' | 'link', assetId?: string) => void;
 }
@@ -27,6 +28,7 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
   network,
   timestep,
   darkMode,
+  displayLengthUnit,
   onClose,
   onFocusMainMap,
 }) => {
@@ -37,34 +39,50 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
   const info = useMemo(() => {
     if (!target) return null;
     const conv = getUnitConversion(network.options.flowUnits, network.options.specificGravity);
+    const modelLenUnit: ElevationUnit = conv.isSI ? 'm' : 'ft';
+    const activeLenUnit: ElevationUnit = displayLengthUnit ?? modelLenUnit;
+    const altLenUnit: ElevationUnit = activeLenUnit === 'm' ? 'ft' : 'm';
 
     if (target.kind === 'node') {
       const node = network.nodes[target.id];
       if (!node) return null;
       const nr = timestep?.nodes[node.id];
+      const elevActive = convertLengthValue(node.elevation, modelLenUnit, activeLenUnit);
+      const elevAlt = convertLengthValue(node.elevation, modelLenUnit, altLenUnit);
       const attrs: Array<[string, string]> = [
         [isEn ? 'Element ID' : 'ID Elemen', node.id],
         [isEn ? 'Type' : 'Tipe', node.type.toUpperCase()],
         [isEn ? 'Coordinates' : 'Koordinat', `${node.lat.toFixed(6)}, ${node.lng.toFixed(6)}`],
-        [isEn ? 'Elevation' : 'Elevasi', `${node.elevation.toFixed(2)} ${conv.lengthLabel}`],
+        [
+          isEn ? 'Elevation' : 'Elevasi',
+          `${elevActive.toFixed(2)} ${activeLenUnit} (${elevAlt.toFixed(2)} ${altLenUnit})`,
+        ],
         [isEn ? 'Zone / Tag' : 'Zona / Tag', node.tag || '—'],
       ];
       if (node.type === 'junction') {
-        attrs.push(['Base Demand', `${node.baseDemand.toFixed(2)} ${conv.flowLabel}`]);
+        attrs.push([
+          isEn ? 'Base Demand' : 'Kebutuhan Dasar',
+          `${node.baseDemand.toFixed(2)} ${conv.flowLabel}`,
+        ]);
         attrs.push([
           isEn ? 'Demand Pattern' : 'Pola Demand',
           node.patternId || (isEn ? 'Constant' : 'Konstan'),
         ]);
       } else if (node.type === 'reservoir') {
-        attrs.push(['Total Head', `${node.head.toFixed(2)} ${conv.lengthLabel}`]);
+        const headActive = convertLengthValue(node.head, modelLenUnit, activeLenUnit);
+        attrs.push([isEn ? 'Total Head' : 'Total Head', `${headActive.toFixed(2)} ${activeLenUnit}`]);
       } else {
+        const minL = convertLengthValue(node.minLevel, modelLenUnit, activeLenUnit).toFixed(2);
+        const initL = convertLengthValue(node.initLevel, modelLenUnit, activeLenUnit).toFixed(2);
+        const maxL = convertLengthValue(node.maxLevel, modelLenUnit, activeLenUnit).toFixed(2);
+        const diamL = convertLengthValue(node.diameter, modelLenUnit, activeLenUnit).toFixed(2);
         attrs.push([
           isEn ? 'Levels (Min / Init / Max)' : 'Level (Min / Init / Max)',
-          `${node.minLevel} / ${node.initLevel} / ${node.maxLevel} ${conv.lengthLabel}`,
+          `${minL} / ${initL} / ${maxL} ${activeLenUnit}`,
         ]);
         attrs.push([
           isEn ? 'Tank Diameter' : 'Diameter Tangki',
-          `${node.diameter} ${conv.lengthLabel}`,
+          `${diamL} ${activeLenUnit}`,
         ]);
       }
       if (node.customAttributes) {
@@ -76,12 +94,17 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
       const simMetrics: Array<[string, string]> = nr
         ? [
             [isEn ? 'Pressure' : 'Tekanan', `${nr.pressure.toFixed(2)} ${conv.pressureLabel}`],
-            ['Hydraulic Head', `${nr.head.toFixed(2)} ${conv.lengthLabel}`],
+            [
+              isEn ? 'Hydraulic Head' : 'Tinggi Tekan (Head)',
+              `${convertLengthValue(nr.head, modelLenUnit, activeLenUnit).toFixed(2)} ${activeLenUnit}`,
+            ],
             [isEn ? 'Actual Demand' : 'Debit Aktual', `${nr.demand.toFixed(2)} ${conv.flowLabel}`],
-            ['Water Age', `${nr.waterAge.toFixed(1)} ${isEn ? 'hr' : 'jam'}`],
+            [isEn ? 'Water Age' : 'Umur Air', `${nr.waterAge.toFixed(1)} ${isEn ? 'hr' : 'jam'}`],
             [
               network.options.qualityType === 'TRACE'
-                ? 'Source Trace'
+                ? isEn
+                  ? 'Source Trace'
+                  : 'Jejak Sumber'
                 : network.options.qualityType === 'CHEMICAL'
                   ? network.options.chemicalName || (isEn ? 'Chlorine' : 'Klorin')
                   : isEn
@@ -131,8 +154,41 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
         [isEn ? 'Initial Status' : 'Status Awal', link.status],
         [isEn ? 'Zone / Tag' : 'Zona / Tag', link.tag || '—'],
       ];
+      if (n1 && n2) {
+        const startElevDisp = convertLengthValue(n1.elevation, modelLenUnit, activeLenUnit);
+        const endElevDisp = convertLengthValue(n2.elevation, modelLenUnit, activeLenUnit);
+        const startElevM = convertLengthValue(n1.elevation, modelLenUnit, 'm');
+        const endElevM = convertLengthValue(n2.elevation, modelLenUnit, 'm');
+        const geomM = calculatePolylineLengthMeters([
+          { lat: n1.lat, lng: n1.lng },
+          ...link.vertices,
+          { lat: n2.lat, lng: n2.lng },
+        ]);
+        const lenM =
+          link.type === 'pipe' && link.length > 0
+            ? convertLengthValue(link.length, modelLenUnit, 'm')
+            : geomM;
+        const slopePct = lenM > 0.05 ? ((endElevM - startElevM) / lenM) * 100 : 0;
+        attrs.push([
+          isEn ? `Start Elev (${n1.id})` : `Elevasi Mulai (${n1.id})`,
+          `${startElevDisp.toFixed(2)} ${activeLenUnit}`,
+        ]);
+        attrs.push([
+          isEn ? `End Elev (${n2.id})` : `Elevasi Akhir (${n2.id})`,
+          `${endElevDisp.toFixed(2)} ${activeLenUnit}`,
+        ]);
+        attrs.push([
+          isEn ? 'Slope (ΔZ / L)' : 'Kelandaian (ΔZ / L)',
+          `${slopePct >= 0 ? '+' : ''}${slopePct.toFixed(2)}%`,
+        ]);
+      }
       if (link.type === 'pipe') {
-        attrs.push([isEn ? 'Length' : 'Panjang', `${link.length.toFixed(1)} ${conv.lengthLabel}`]);
+        const lenActive = convertLengthValue(link.length, modelLenUnit, activeLenUnit);
+        const lenAlt = convertLengthValue(link.length, modelLenUnit, altLenUnit);
+        attrs.push([
+          isEn ? 'Length' : 'Panjang',
+          `${lenActive.toFixed(1)} ${activeLenUnit} (${lenAlt.toFixed(1)} ${altLenUnit})`,
+        ]);
         attrs.push(['Diameter', `${link.diameter} ${conv.diamLabel}`]);
         attrs.push([isEn ? 'Roughness (C / e)' : 'Kekasaran (C / e)', `${link.roughness}`]);
         attrs.push(['Material', link.material || (isEn ? 'Standard' : 'Standar')]);
@@ -150,7 +206,7 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
       } else {
         attrs.push([isEn ? 'Valve Type' : 'Tipe Katup', link.valveType]);
         attrs.push(['Diameter', `${link.diameter} ${conv.diamLabel}`]);
-        attrs.push(['Setting', `${link.setting}`]);
+        attrs.push([isEn ? 'Setting' : 'Setelan', `${link.setting}`]);
       }
       if (link.customAttributes) {
         Object.entries(link.customAttributes).forEach(([k, v]) => {
@@ -162,7 +218,10 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
         ? [
             [isEn ? 'Flow' : 'Debit', `${lr.flow.toFixed(2)} ${conv.flowLabel}`],
             [isEn ? 'Velocity' : 'Kecepatan', `${lr.velocity.toFixed(2)} ${conv.velocityLabel}`],
-            ['Unit Headloss', `${lr.unitHeadloss.toFixed(2)} m/km`],
+            [
+              isEn ? 'Unit Headloss' : 'Kehilangan Tekan',
+              `${lr.unitHeadloss.toFixed(2)} ${conv.headlossLabel}`,
+            ],
             [isEn ? 'Actual Status' : 'Status Simulasi', lr.status],
           ]
         : [];
@@ -194,7 +253,7 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
           isEn ? 'Monthly Usage' : 'Pemakaian Bulanan',
           cp.monthlyUsageM3 !== undefined ? `${cp.monthlyUsageM3} m³/${isEn ? 'mo' : 'bln'}` : '—',
         ],
-        ['Base Demand', `${cp.baseDemand.toFixed(3)} ${conv.flowLabel}`],
+        [isEn ? 'Base Demand' : 'Kebutuhan Dasar', `${cp.baseDemand.toFixed(3)} ${conv.flowLabel}`],
         [isEn ? 'Meter Status' : 'Status Meter', cp.meterStatus || (isEn ? 'Active' : 'Aktif')],
         [
           isEn ? 'Allocated Junction' : 'Alokasi Junction',
@@ -210,8 +269,11 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
               isEn ? 'Service Pressure (Node)' : 'Tekanan Layanan (Node)',
               `${allocNode.pressure.toFixed(2)} ${conv.pressureLabel}`,
             ],
-            ['Hydraulic Head', `${allocNode.head.toFixed(2)} ${conv.lengthLabel}`],
-            ['Water Age', `${allocNode.waterAge.toFixed(1)} ${isEn ? 'hr' : 'jam'}`],
+            [
+              isEn ? 'Hydraulic Head' : 'Tinggi Tekan (Head)',
+              `${convertLengthValue(allocNode.head, modelLenUnit, activeLenUnit).toFixed(2)} ${activeLenUnit}`,
+            ],
+            [isEn ? 'Water Age' : 'Umur Air', `${allocNode.waterAge.toFixed(1)} ${isEn ? 'hr' : 'jam'}`],
           ]
         : [];
       return {
@@ -262,7 +324,7 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
       simMetrics: [] as Array<[string, string]>,
       focusAsset: undefined,
     };
-  }, [target, network, timestep, isEn]);
+  }, [target, network, timestep, isEn, displayLengthUnit]);
 
   useEffect(() => {
     if (!info || !miniMapDivRef.current) return;
@@ -275,6 +337,9 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
     const map = L.map(miniMapDivRef.current, {
       center: [info.center.lat, info.center.lng],
       zoom: target?.kind === 'zone' ? 14 : 16,
+      minZoom: 3,
+      maxZoom: 24,
+      zoomSnap: 0.25,
       zoomControl: false,
       attributionControl: false,
       dragging: true,
@@ -285,7 +350,7 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
       const tileUrl = darkMode
         ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
         : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
-      L.tileLayer(tileUrl, { maxZoom: 19 }).addTo(map);
+      L.tileLayer(tileUrl, { maxNativeZoom: 18, maxZoom: 24 }).addTo(map);
     }
 
     if (info.polyline) {
@@ -317,14 +382,14 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={info.title}
-      className="fixed inset-0 z-[940] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-[940] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl overflow-hidden text-xs"
+        className="w-full max-w-xl max-h-[92dvh] flex flex-col bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl overflow-hidden text-xs"
       >
-        <div className="px-4 py-3 border-b border-sky-100 dark:border-sky-900/60 bg-sky-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2">
+        <div className="px-4 py-3 border-b border-sky-100 dark:border-sky-900/60 bg-sky-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
               {info.title}
@@ -335,15 +400,15 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={isEn ? 'Close Asset Detail' : 'Tutup Detail Aset'}
-            className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded"
+            className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-4 space-y-3 max-h-[78vh] overflow-y-auto">
+        <div className="p-4 space-y-3 flex-1 overflow-y-auto">
           {/* Embedded Mini-Map */}
-          <div className="relative rounded-lg overflow-hidden border border-sky-200 dark:border-sky-800/80 h-44 bg-sky-50 dark:bg-slate-950">
+          <div className="relative rounded-lg overflow-hidden border border-sky-200 dark:border-sky-800/80 h-40 sm:h-44 bg-sky-50 dark:bg-slate-950">
             <div ref={miniMapDivRef} className="w-full h-full" />
             <div className="absolute bottom-2 left-2 z-[400] px-2 py-1 rounded bg-white/90 dark:bg-slate-900/90 border border-sky-200 dark:border-sky-800 text-[10px] font-mono tabular-nums text-slate-700 dark:text-slate-300 flex items-center gap-1">
               <MapPin className="w-3 h-3 text-sky-600 dark:text-cyan-400" />
@@ -393,7 +458,7 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
           </div>
         </div>
 
-        <div className="px-4 py-2.5 border-t border-sky-100 dark:border-sky-900/60 bg-sky-50/50 dark:bg-slate-950/60 flex items-center justify-end gap-2">
+        <div className="px-4 py-2.5 border-t border-sky-100 dark:border-sky-900/60 bg-sky-50/50 dark:bg-slate-950/60 flex flex-wrap items-center justify-end gap-2 shrink-0">
           <button
             type="button"
             onClick={() => {

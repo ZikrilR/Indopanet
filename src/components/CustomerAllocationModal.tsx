@@ -84,13 +84,13 @@ export const CustomerAllocationModal: React.FC<CustomerAllocationModalProps> = (
       role="dialog"
       aria-modal="true"
       aria-label={t.customerPoints.allocationTitle}
-      className="fixed inset-0 z-[920] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-[920] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl w-full max-w-lg max-h-[86vh] flex flex-col overflow-hidden text-xs">
-        <div className="px-5 py-3.5 border-b border-sky-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/60 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Crosshair className="w-4 h-4 text-sky-600 dark:text-cyan-400" />
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden text-xs">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-sky-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/60 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Crosshair className="w-4 h-4 text-sky-600 dark:text-cyan-400 shrink-0" />
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
               {customers.length === 0
                 ? t.customerPoints.noneFoundTitle
                 : t.customerPoints.allocationTitle}
@@ -100,7 +100,7 @@ export const CustomerAllocationModal: React.FC<CustomerAllocationModalProps> = (
             type="button"
             onClick={onClose}
             aria-label={t.common.close}
-            className="text-slate-400 hover:text-slate-700"
+            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -108,11 +108,11 @@ export const CustomerAllocationModal: React.FC<CustomerAllocationModalProps> = (
 
         {/* Empty State Prompt (1:1 epanet-js "No Customer Points Found") */}
         {customers.length === 0 ? (
-          <div className="p-6 space-y-4 text-center">
+          <div className="p-5 sm:p-6 space-y-4 text-center overflow-y-auto">
             <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
               {t.customerPoints.noneFoundDesc}
             </p>
-            <div className="flex items-center justify-center gap-2 pt-2">
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
               <button
                 type="button"
                 onClick={onClose}
@@ -135,13 +135,13 @@ export const CustomerAllocationModal: React.FC<CustomerAllocationModalProps> = (
           </div>
         ) : (
           <>
-            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
               {/* Scope Selector */}
               <div className="space-y-1.5">
                 <label className="block font-semibold text-slate-700 dark:text-slate-300">
                   {t.customerPoints.scopeTitle}
                 </label>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                   {(
                     [
                       { id: 'all', label: isId ? 'Semua Pelanggan' : 'All Customers' },
@@ -205,11 +205,12 @@ export const CustomerAllocationModal: React.FC<CustomerAllocationModalProps> = (
                   {rules.map((rule, idx) => (
                     <div
                       key={rule.id}
-                      className="p-2.5 rounded-lg border border-sky-200/80 dark:border-slate-800 bg-sky-50/30 dark:bg-slate-950/40 flex items-center gap-2"
+                      className="p-2.5 rounded-lg border border-sky-200/80 dark:border-slate-800 bg-sky-50/30 dark:bg-slate-950/40 flex flex-wrap sm:flex-nowrap items-center gap-2"
                     >
                       <input
                         type="checkbox"
                         checked={rule.enabled}
+                        aria-label={isId ? `Aktifkan aturan #${idx + 1}` : `Enable rule #${idx + 1}`}
                         onChange={(e) =>
                           setRules((prev) =>
                             prev.map((r) =>
@@ -220,7 +221,7 @@ export const CustomerAllocationModal: React.FC<CustomerAllocationModalProps> = (
                         className="accent-sky-600"
                       />
                       <span className="font-mono text-[10px] text-slate-400 w-5">#{idx + 1}</span>
-                      <div className="flex-1 grid grid-cols-2 gap-2">
+                      <div className="flex-1 min-w-[160px] grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div>
                           <label className="block text-[10px] text-slate-500">
                             {t.customerPoints.maxDiameter}
@@ -262,10 +263,11 @@ export const CustomerAllocationModal: React.FC<CustomerAllocationModalProps> = (
                           />
                         </div>
                       </div>
-                      <div className="flex flex-col gap-0.5">
+                      <div className="flex flex-col gap-0.5 ml-auto">
                         <button
                           type="button"
                           disabled={idx === 0}
+                          aria-label={isId ? `Naikkan prioritas aturan #${idx + 1}` : `Move rule #${idx + 1} up`}
                           onClick={() =>
                             setRules((prev) => {
                               const copy = [...prev];
@@ -280,6 +282,7 @@ export const CustomerAllocationModal: React.FC<CustomerAllocationModalProps> = (
                         <button
                           type="button"
                           disabled={idx === rules.length - 1}
+                          aria-label={isId ? `Turunkan prioritas aturan #${idx + 1}` : `Move rule #${idx + 1} down`}
                           onClick={() =>
                             setRules((prev) => {
                               const copy = [...prev];
@@ -295,6 +298,7 @@ export const CustomerAllocationModal: React.FC<CustomerAllocationModalProps> = (
                       <button
                         type="button"
                         disabled={rules.length <= 1}
+                        aria-label={isId ? `Hapus aturan #${idx + 1}` : `Delete rule #${idx + 1}`}
                         onClick={() =>
                           setRules((prev) => prev.filter((r) => r.id !== rule.id))
                         }
@@ -335,7 +339,7 @@ export const CustomerAllocationModal: React.FC<CustomerAllocationModalProps> = (
               </div>
             </div>
 
-            <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex items-center justify-between gap-2">
+            <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {

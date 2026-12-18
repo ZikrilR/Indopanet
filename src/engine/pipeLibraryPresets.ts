@@ -278,3 +278,120 @@ export function buildEmptyNetwork(name = 'Proyek Indopanet Baru'): HydraulicNetw
     },
   };
 }
+
+function isPlainRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+/**
+ * Safely normalizes an autosaved or imported HydraulicNetwork object so missing
+ * optional arrays/maps, invalid flowUnits, or malformed node/link fields never
+ * crash initial render.
+ */
+export function sanitizeLoadedNetwork(raw: unknown): HydraulicNetwork | null {
+  if (!isPlainRecord(raw)) return null;
+  if (!isPlainRecord(raw.nodes) || !isPlainRecord(raw.links) || !isPlainRecord(raw.options)) {
+    return null;
+  }
+
+  const base = buildEmptyNetwork(
+    typeof raw.name === 'string' && raw.name.trim() ? raw.name : 'Proyek Baru Indopanet'
+  );
+
+  const safeNodes: HydraulicNetwork['nodes'] = {};
+  for (const [key, val] of Object.entries(raw.nodes)) {
+    if (!isPlainRecord(val)) continue;
+    const id = typeof val.id === 'string' && val.id.trim() ? val.id : key;
+    const lat = Number(val.lat);
+    const lng = Number(val.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    safeNodes[id] = {
+      ...(val as unknown as HydraulicNetwork['nodes'][string]),
+      id,
+      lat,
+      lng,
+    };
+  }
+
+  const safeLinks: HydraulicNetwork['links'] = {};
+  for (const [key, val] of Object.entries(raw.links)) {
+    if (!isPlainRecord(val)) continue;
+    const id = typeof val.id === 'string' && val.id.trim() ? val.id : key;
+    const fromNode =
+      typeof val.fromNode === 'string'
+        ? val.fromNode
+        : typeof val.startNodeId === 'string'
+          ? val.startNodeId
+          : '';
+    const toNode =
+      typeof val.toNode === 'string'
+        ? val.toNode
+        : typeof val.endNodeId === 'string'
+          ? val.endNodeId
+          : '';
+    if (!fromNode || !toNode || !safeNodes[fromNode] || !safeNodes[toNode]) continue;
+    const rawVerts = Array.isArray(val.vertices) ? val.vertices : [];
+    const safeVerts = rawVerts
+      .filter((v): v is { lat: number; lng: number } =>
+        isPlainRecord(v) && Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lng))
+      )
+      .map((v) => ({ lat: Number(v.lat), lng: Number(v.lng) }));
+    safeLinks[id] = {
+      ...(val as unknown as HydraulicNetwork['links'][string]),
+      id,
+      fromNode,
+      toNode,
+      vertices: safeVerts,
+    };
+  }
+
+  const rawOptions = raw.options as Record<string, unknown>;
+  const mergedOptions: HydraulicNetwork['options'] = {
+    ...base.options,
+    ...(rawOptions as Partial<HydraulicNetwork['options']>),
+  };
+  if (typeof rawOptions.flowUnits !== 'string' || !rawOptions.flowUnits.trim()) {
+    const legacyUnits = typeof rawOptions.units === 'string' && rawOptions.units.trim() ? rawOptions.units : 'LPS';
+    mergedOptions.flowUnits = legacyUnits as HydraulicNetwork['options']['flowUnits'];
+  }
+
+  return {
+    ...base,
+    ...(raw as unknown as Partial<HydraulicNetwork>),
+    id: typeof raw.id === 'string' && raw.id.trim() ? raw.id : base.id,
+    name: base.name,
+    description: typeof raw.description === 'string' ? raw.description : '',
+    options: mergedOptions,
+    nodes: safeNodes,
+    links: safeLinks,
+    patterns: isPlainRecord(raw.patterns)
+      ? (raw.patterns as HydraulicNetwork['patterns'])
+      : {},
+    curves: isPlainRecord(raw.curves)
+      ? (raw.curves as HydraulicNetwork['curves'])
+      : {},
+    controls: Array.isArray(raw.controls) ? (raw.controls as HydraulicNetwork['controls']) : [],
+    rules: Array.isArray(raw.rules) ? (raw.rules as HydraulicNetwork['rules']) : [],
+    customerPoints: isPlainRecord(raw.customerPoints)
+      ? (raw.customerPoints as HydraulicNetwork['customerPoints'])
+      : {},
+    pipeLibrary: Array.isArray(raw.pipeLibrary) && raw.pipeLibrary.length > 0
+      ? (raw.pipeLibrary as HydraulicNetwork['pipeLibrary'])
+      : base.pipeLibrary,
+    pumpLibrary: Array.isArray(raw.pumpLibrary)
+      ? (raw.pumpLibrary as HydraulicNetwork['pumpLibrary'])
+      : [],
+    customAttributes: Array.isArray(raw.customAttributes)
+      ? (raw.customAttributes as HydraulicNetwork['customAttributes'])
+      : [],
+    selectionSets: Array.isArray(raw.selectionSets)
+      ? (raw.selectionSets as HydraulicNetwork['selectionSets'])
+      : [],
+    bookmarks: Array.isArray(raw.bookmarks)
+      ? (raw.bookmarks as HydraulicNetwork['bookmarks'])
+      : [],
+    zones: Array.isArray(raw.zones)
+      ? (raw.zones as HydraulicNetwork['zones'])
+      : [],
+  };
+}

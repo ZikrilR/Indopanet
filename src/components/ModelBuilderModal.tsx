@@ -40,6 +40,7 @@ import {
   reprojectGisSource,
 } from '../engine/gisModelBuilder';
 import { INDONESIAN_UTM_ZONES } from '../engine/utmProjection';
+import { IndopanetLogo } from './IndopanetLogo';
 
 export interface ModelBuilderModalProps {
   isOpen: boolean;
@@ -136,6 +137,9 @@ const GisPreviewMap: React.FC<GisPreviewMapProps> = ({
     const map = L.map(containerRef.current, {
       center: [-2.5, 118.0],
       zoom: 5,
+      minZoom: 3,
+      maxZoom: 24,
+      zoomSnap: 0.25,
       zoomControl: false,
       attributionControl: true,
     });
@@ -144,7 +148,8 @@ const GisPreviewMap: React.FC<GisPreviewMapProps> = ({
       ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
       : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
     L.tileLayer(tileUrl, {
-      maxZoom: 19,
+      maxNativeZoom: 16,
+      maxZoom: 24,
       attribution: '&copy; Esri, HERE, Garmin, OpenStreetMap',
     }).addTo(map);
     const group = L.featureGroup().addTo(map);
@@ -632,26 +637,29 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
       />
 
       {/* Top Header Bar */}
-      <header className="h-12 shrink-0 border-b border-sky-200/80 dark:border-slate-800 bg-sky-50/60 dark:bg-slate-900/95 px-4 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="min-h-12 shrink-0 border-b border-sky-200/80 dark:border-slate-800 bg-sky-50/60 dark:bg-slate-900/95 px-3 sm:px-4 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <button
             type="button"
             onClick={onClose}
             aria-label={lang === 'id' ? 'Tutup Pembangunan Model' : 'Close Model Builder'}
-            className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-sky-100/80 dark:hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-sky-100/80 dark:hover:bg-slate-800 transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
-          <span className="text-sm font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
-            {lang === 'id' ? 'Pembangunan model' : 'Model builder'}
-          </span>
-          <span className="text-slate-300 dark:text-slate-700">|</span>
-          <span className="text-sm text-slate-500 dark:text-slate-400 truncate">
+          <div className="flex items-center gap-2 shrink-0">
+            <IndopanetLogo className="w-5 h-6" />
+            <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+              {lang === 'id' ? 'Pembangunan model' : 'Model builder'}
+            </span>
+          </div>
+          <span className="hidden sm:inline text-slate-300 dark:text-slate-700">|</span>
+          <span className="hidden sm:inline text-sm text-slate-500 dark:text-slate-400 truncate">
             {settings.name || (lang === 'id' ? 'Pembangunan tanpa judul' : 'Untitled build')}
           </span>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <div className="hidden md:flex items-center gap-1.5 text-[11px]">
             {[
               { id: 1, label: lang === 'id' ? '1. Pengaturan' : '1. Settings' },
@@ -666,7 +674,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                 onClick={() => {
                   if (s.id === 1 || sources.length > 0) setStep(s.id as BuilderStep);
                 }}
-                className={`px-2 py-0.5 rounded font-medium transition-colors ${
+                className={`px-2 py-0.5 rounded font-medium transition-colors whitespace-nowrap ${
                   step === s.id
                     ? 'bg-sky-600 text-white'
                     : s.id < step
@@ -679,12 +687,40 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
             ))}
           </div>
 
-          <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+          <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
             <Sparkles className="w-3 h-3" />
-            {lang === 'id' ? 'Fitur Pro Terbuka 100%' : 'All Pro Features Unlocked'}
+            {lang === 'id' ? '100% Gratis & Open Source' : '100% Free & Open Source'}
           </span>
         </div>
       </header>
+
+      {/* Mobile & Compact Tablet Step Strip */}
+      <div className="md:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 flex items-center gap-1 overflow-x-auto text-[11px]">
+        {[
+          { id: 1, label: lang === 'id' ? '1. Pengaturan' : '1. Settings' },
+          { id: 2, label: lang === 'id' ? '2. Sumber' : '2. Sources' },
+          { id: 3, label: lang === 'id' ? '3. Lapisan' : '3. Layers' },
+          { id: 4, label: lang === 'id' ? '4. Atribut' : '4. Attrs' },
+        ].map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            disabled={s.id > 1 && sources.length === 0}
+            onClick={() => {
+              if (s.id === 1 || sources.length > 0) setStep(s.id as BuilderStep);
+            }}
+            className={`px-2 py-1 rounded font-medium whitespace-nowrap shrink-0 transition-colors ${
+              step === s.id
+                ? 'bg-sky-600 text-white'
+                : s.id < step
+                  ? 'bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300'
+                  : 'text-slate-400 dark:text-slate-500 disabled:opacity-40'
+            }`}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
 
       {/* Main Content */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
@@ -700,13 +736,13 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
               </div>
             </aside>
 
-            <section className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 p-6 space-y-5 bg-white dark:bg-slate-950">
+            <section className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 p-4 sm:p-6 space-y-5 bg-white dark:bg-slate-950">
               <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 {lang === 'id' ? 'Pengaturan model' : 'Model settings'}
               </h2>
 
               <div className="space-y-4 text-xs">
-                <div className="grid grid-cols-[140px_1fr] items-center gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] items-start sm:items-center gap-1.5 sm:gap-3">
                   <label className="text-slate-600 dark:text-slate-300 font-medium">
                     {lang === 'id' ? 'Nama' : 'Name'}
                   </label>
@@ -719,7 +755,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                   />
                 </div>
 
-                <div className="grid grid-cols-[140px_1fr] items-center gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] items-start sm:items-center gap-1.5 sm:gap-3">
                   <label className="text-slate-600 dark:text-slate-300 font-medium">
                     {lang === 'id' ? 'Sistem satuan' : 'Unit system'}
                   </label>
@@ -756,7 +792,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-[140px_1fr] items-center gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] items-start sm:items-center gap-1.5 sm:gap-3">
                   <label className="text-slate-600 dark:text-slate-300 font-medium">
                     {lang === 'id' ? 'Satuan aliran' : 'Flow units'}
                   </label>
@@ -775,7 +811,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                   </select>
                 </div>
 
-                <div className="grid grid-cols-[140px_1fr] items-center gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] items-start sm:items-center gap-1.5 sm:gap-3">
                   <label className="text-slate-600 dark:text-slate-300 font-medium">
                     {lang === 'id' ? 'Rumus kehilangan head' : 'Headloss formula'}
                   </label>
@@ -797,7 +833,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
               </div>
             </section>
 
-            <section className="flex flex-col items-center justify-center p-8 bg-sky-50/35 dark:bg-slate-900/30 text-center">
+            <section className="flex flex-col items-center justify-center p-5 sm:p-8 bg-sky-50/35 dark:bg-slate-900/30 text-center">
               <div className="max-w-md space-y-5">
                 <svg viewBox="0 0 360 150" className="w-full max-w-sm mx-auto" aria-hidden="true">
                   <polygon points="35,95 95,70 155,95 95,120" fill="#e0f2fe" stroke="#0284c7" strokeWidth="1.5" />
@@ -838,8 +874,8 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
 
         {/* STEP 2 */}
         {step === 2 && (
-          <div className="flex-1 grid grid-cols-1 lg:grid-cols-[340px_1fr] min-h-0 overflow-hidden">
-            <aside className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-4 flex flex-col gap-3 overflow-y-auto">
+          <div className="flex-1 grid grid-cols-1 lg:grid-cols-[340px_1fr] min-h-0 overflow-y-auto lg:overflow-hidden">
+            <aside className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-3.5 sm:p-4 flex flex-col gap-3 lg:overflow-y-auto">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   {lang === 'id' ? 'Sumber data' : 'Data sources'}
@@ -954,7 +990,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
               </div>
             </aside>
 
-            <main className="min-h-[300px]">
+            <main className="min-h-[260px] sm:min-h-[300px]">
               <GisPreviewMap
                 darkMode={darkMode}
                 features={allSourceFeatures}
@@ -977,8 +1013,8 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
 
         {/* STEP 3 */}
         {step === 3 && (
-          <div className="flex-1 grid grid-cols-1 lg:grid-cols-[240px_340px_1fr] min-h-0 overflow-hidden">
-            <aside className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-4 overflow-y-auto space-y-4">
+          <div className="flex-1 grid grid-cols-1 lg:grid-cols-[240px_340px_1fr] min-h-0 overflow-y-auto lg:overflow-hidden">
+            <aside className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-3.5 sm:p-4 lg:overflow-y-auto space-y-4">
               <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 {lang === 'id' ? 'Penugasan lapisan' : 'Layer assignment'}
               </h2>
@@ -1015,10 +1051,10 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
               ))}
             </aside>
 
-            <section className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 overflow-y-auto">
+            <section className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 lg:overflow-y-auto">
               {activeLayer && (
                 <div>
-                  <div className="p-4 border-b border-slate-200 dark:border-slate-800">
+                  <div className="p-3.5 sm:p-4 border-b border-slate-200 dark:border-slate-800">
                     <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
                       {activeLayer.sourceName} · {kindLabel(activeLayer.kind, lang)}
                     </div>
@@ -1030,8 +1066,8 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="p-4 space-y-5">
-                    <div className="grid grid-cols-[110px_1fr] items-center gap-3 text-xs">
+                  <div className="p-3.5 sm:p-4 space-y-5">
+                    <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] items-start sm:items-center gap-1.5 sm:gap-3 text-xs">
                       <label className="font-medium text-slate-700 dark:text-slate-300">
                         {lang === 'id' ? 'Tetapkan ke' : 'Assign to'}
                       </label>
@@ -1072,7 +1108,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                                   field: e.target.value,
                                 })
                               }
-                              className="flex-1 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                              className="flex-1 min-w-0 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
                             >
                               {activeLayer.fields.length === 0 && (
                                 <option value="">
@@ -1088,14 +1124,14 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                             <button
                               type="button"
                               onClick={() => handleDeleteFilterRule(activeLayer, rule.id)}
-                              className="p-1 text-slate-400 hover:text-rose-600"
-                              aria-label="Hapus filter"
+                              className="p-1 text-slate-400 hover:text-rose-600 shrink-0"
+                              aria-label={lang === 'id' ? 'Hapus filter' : 'Delete filter'}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
 
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5">
                             <select
                               value={rule.operator}
                               onChange={(e) =>
@@ -1103,7 +1139,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                                   operator: e.target.value as GisFilterOperator,
                                 })
                               }
-                              className="w-36 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                              className="w-full sm:w-36 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
                             >
                               {FILTER_OPERATORS.map((op) => (
                                 <option key={op.value} value={op.value}>
@@ -1144,7 +1180,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
               )}
             </section>
 
-            <main className="min-h-[300px]">
+            <main className="min-h-[260px] sm:min-h-[300px]">
               {activeLayer && (
                 <GisPreviewMap
                   darkMode={darkMode}
@@ -1169,8 +1205,8 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
 
         {/* STEP 4 */}
         {step === 4 && (
-          <div className="flex-1 grid grid-cols-1 lg:grid-cols-[220px_360px_1fr] min-h-0 overflow-hidden">
-            <aside className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-4 overflow-y-auto space-y-4">
+          <div className="flex-1 grid grid-cols-1 lg:grid-cols-[220px_360px_1fr] min-h-0 overflow-y-auto lg:overflow-hidden">
+            <aside className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-3.5 sm:p-4 lg:overflow-y-auto space-y-4">
               <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 {lang === 'id' ? 'Lapisan' : 'Layers'}
               </h2>
@@ -1214,7 +1250,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
               )}
             </aside>
 
-            <section className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-4 overflow-y-auto space-y-4">
+            <section className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-3.5 sm:p-4 lg:overflow-y-auto space-y-4">
               <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 {lang === 'id' ? 'Pemetaan atribut' : 'Attribute mapping'}
               </h2>
@@ -1243,7 +1279,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
 
                     return (
                       <div key={schema.key} className="space-y-1.5">
-                        <div className="grid grid-cols-[140px_1fr] items-center gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] items-start sm:items-center gap-1 sm:gap-2">
                           <label className="text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5">
                             <span>{lang === 'id' ? schema.labelId : schema.labelEn}</span>
                           </label>
@@ -1302,8 +1338,10 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                         </div>
 
                         {entry.mode === 'default' && schema.supportsDefault && (
-                          <div className="p-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/60 grid grid-cols-[120px_1fr] items-center gap-2">
-                            <span className="text-slate-500 dark:text-slate-400">Default</span>
+                          <div className="p-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/60 grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start sm:items-center gap-1 sm:gap-2">
+                            <span className="text-slate-500 dark:text-slate-400">
+                              {lang === 'id' ? 'Nilai default' : 'Default value'}
+                            </span>
                             {schema.defaultInputType === 'select' && schema.selectOptions ? (
                               <select
                                 value={String(entry.defaultValue ?? schema.initialDefault ?? '')}
@@ -1370,8 +1408,8 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                           onClick={() =>
                             handleRemoveCustomAttrMapping(step4ActiveLayer.assignTo, cm.id)
                           }
-                          className="p-1 text-slate-400 hover:text-rose-600"
-                          aria-label="Hapus atribut kustom"
+                          className="p-1 text-slate-400 hover:text-rose-600 shrink-0"
+                          aria-label={lang === 'id' ? 'Hapus atribut kustom' : 'Delete custom attribute'}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1379,7 +1417,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                     ))}
 
                     {step4ActiveLayer.fields.length > 0 && (
-                      <div className="grid grid-cols-[1fr_1fr_auto] gap-1.5 items-center">
+                      <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-1.5 items-stretch sm:items-center">
                         <select
                           aria-label={lang === 'id' ? 'Pilih kolom GIS' : 'Pick GIS field'}
                           value={newCustomField}
@@ -1405,8 +1443,9 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                         <button
                           type="button"
                           data-testid="add-custom-attr-btn"
+                          aria-label={lang === 'id' ? 'Tambah atribut kustom' : 'Add custom attribute'}
                           onClick={() => handleAddCustomAttrMapping(step4ActiveLayer.assignTo)}
-                          className="px-2.5 py-1.5 rounded bg-sky-600 hover:bg-sky-700 text-white font-semibold flex items-center gap-1"
+                          className="px-2.5 py-1.5 rounded bg-sky-600 hover:bg-sky-700 text-white font-semibold flex items-center justify-center gap-1"
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
@@ -1417,7 +1456,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
               )}
             </section>
 
-            <main className="flex flex-col min-h-0 bg-white dark:bg-slate-950 overflow-hidden">
+            <main className="flex flex-col min-h-[240px] lg:min-h-0 bg-white dark:bg-slate-950 overflow-hidden">
               {step4Preview ? (
                 <>
                   <div className="flex-1 overflow-auto">
@@ -1495,7 +1534,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
       </div>
 
       {/* Footer Navigation */}
-      <footer className="h-14 shrink-0 border-t border-sky-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 flex items-center justify-between gap-3">
+      <footer className="min-h-14 shrink-0 border-t border-sky-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div>
           {step > 1 && (
             <button

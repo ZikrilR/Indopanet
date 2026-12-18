@@ -61,7 +61,7 @@ export interface TranslationSchema {
     recentFiles: string;
     localDrafts: string;
     georeferenceInp: string;
-    buildDesktopExe: string;
+    installPwaApp: string;
     language: string;
     aboutLicense: string;
   };
@@ -102,6 +102,12 @@ export interface TranslationSchema {
     pipe: string;
     pump: string;
     valve: string;
+    junctionTip: string;
+    reservoirTip: string;
+    tankTip: string;
+    pipeTip: string;
+    pumpTip: string;
+    valveTip: string;
     customerPoint: string;
     surveyPolyline: string;
     citySearchPlaceholder: string;
@@ -320,6 +326,139 @@ export interface TranslationSchema {
     modeDualPoint: string;
     applyTransform: string;
   };
+  errorBoundary: {
+    title: string;
+    defaultMessage: string;
+    reloadApp: string;
+    resetAutosave: string;
+  };
+  loadingScreen: {
+    ariaLabel: string;
+    logoAlt: string;
+  };
+  helpChrome: {
+    ariaLabel: string;
+    title: string;
+    pwaMode: string;
+    webMode: string;
+    subtitle: string;
+    tocButton: string;
+    closeAria: string;
+    searchPlaceholder: string;
+    clearSearchAria: string;
+    navAria: string;
+    tocItem: string;
+    noResults: string;
+    tocEyebrow: string;
+    tocHeading: string;
+    tocIntro: string;
+    showingCountPrefix: string;
+    showingCountSuffix: string;
+    moduleBadge: string;
+    moduleBadgePlural: string;
+    openGuide: string;
+    stepsCount: string;
+    slidesCount: string;
+    entriesCount: string;
+    menuPathLabel: string;
+    part1Title: string;
+    whenToOpen: string;
+    problemSolved: string;
+    finalResult: string;
+    part2Title: string;
+    clickActionLabel: string;
+    systemResponseLabel: string;
+    part3Title: string;
+    part3Subtitle: string;
+    entriesSuffix: string;
+    colName: string;
+    colTypeStatus: string;
+    colExampleEffect: string;
+    realExampleLabel: string;
+    systemEffectLabel: string;
+    optionsCompareLabel: string;
+    meaningBehaviorLabel: string;
+    whenToChooseLabel: string;
+    part4Title: string;
+    whyHappensLabel: string;
+    quickFixLabel: string;
+    fieldTipsTitle: string;
+    backToToc: string;
+    backToFullToc: string;
+    hideMarkers: string;
+    showMarkers: string;
+    closeZoomAria: string;
+    prevSlideAria: string;
+    nextSlideAria: string;
+    zoomSlideAria: string;
+    toggleModulesLabel: string;
+  };
+  aiAgent: {
+    ariaLabel: string;
+    title: string;
+    strictScopeLabel: string;
+    localCoreBadge: string;
+    activeProviderPrefix: string;
+    configBtnTitle: string;
+    configPanelTitle: string;
+    configPanelDesc: string;
+    localKeyGuide: string;
+    preferredProviderLabel: string;
+    providerAuto: string;
+    providerGemini: string;
+    providerGroq: string;
+    providerOpenRouter: string;
+    providerCustom: string;
+    geminiKeyLabel: string;
+    groqKeyLabel: string;
+    openRouterKeyLabel: string;
+    customEndpointLabel: string;
+    customModelLabel: string;
+    customKeyLabel: string;
+    saveConfigBtn: string;
+    clearConfigBtn: string;
+    savedNotice: string;
+    statusProcessing: string;
+    statusAutoSwitch: string;
+    errorNonJsonHtml: string;
+    errorNonJsonType: string;
+    errorEmptyJson: string;
+    errorInvalidJson: string;
+    errorAllFailed: string;
+    errorRequestFailed: string;
+    requestCanceled: string;
+    clearChat: string;
+    closeAgent: string;
+    welcomeTitle: string;
+    welcomeDesc: string;
+    suggestedCommands: string;
+    quickPrompt1: string;
+    quickPrompt2: string;
+    quickPrompt3: string;
+    quickPrompt4: string;
+    executedTools: string;
+    inputAria: string;
+    inputPlaceholder: string;
+    sendLabel: string;
+    sendAria: string;
+    stopAria: string;
+  };
+  mascot: {
+    name: string;
+    widgetTitle: string;
+    widgetAria: string;
+    statusWorking: string;
+    statusReady: string;
+    statusAlert: string;
+    statusIdleTag: string;
+    loadingDefault: string;
+    successDefault: string;
+    errorDefault: string;
+    idleTip1: string;
+    idleTip2: string;
+    idleTip3: string;
+    idleTip4: string;
+  };
 }
 
 export const ID_TRANSLATIONS: TranslationSchema = {
@@ -350,7 +489,7 @@ export const ID_TRANSLATIONS: TranslationSchema = {
     inactive: 'Nonaktif',
     open: 'Terbuka (Open)',
     closed: 'Tertutup (Closed)',
-    cv: 'Check Valve (CV)',
+    cv: 'Katup Searah (CV)',
     none: 'Tidak Ada',
     back: 'Kembali',
     next: 'Lanjut',
@@ -383,7 +522,7 @@ export const ID_TRANSLATIONS: TranslationSchema = {
     recentFiles: 'Terbaru',
     localDrafts: 'Manajer Proyek Lokal',
     georeferenceInp: 'Georeferensi Model (.inp)',
-    buildDesktopExe: 'Panduan Build Desktop (.exe)',
+    installPwaApp: 'Instal Aplikasi (PWA)',
     language: 'Bahasa: Indonesia',
     aboutLicense: 'Tentang & Lisensi (© ZeecDev)',
   },
@@ -391,12 +530,12 @@ export const ID_TRANSLATIONS: TranslationSchema = {
     undo: 'Urungkan (Ctrl+Z)',
     redo: 'Ulangi (Ctrl+Y)',
     operationalData: 'Data Operasional',
-    patterns: 'Patterns',
-    curves: 'Curves',
-    pumpLibrary: 'Pump Library',
-    controls: 'Controls',
-    pipeLibrary: 'Pipe Library',
-    customAttributes: 'Custom Attributes',
+    patterns: 'Pola Waktu',
+    curves: 'Kurva',
+    pumpLibrary: 'Pustaka Pompa',
+    controls: 'Kontrol Operasi',
+    pipeLibrary: 'Pustaka Pipa',
+    customAttributes: 'Atribut Kustom',
     allocateCustomers: 'Alokasi Titik Pelanggan',
     tablesAndCharts: 'Tabel & Grafik',
     elevationSources: 'Sumber Elevasi (DEM)',
@@ -424,9 +563,15 @@ export const ID_TRANSLATIONS: TranslationSchema = {
     pipe: 'Pipa (Pipe)',
     pump: 'Pompa (Pump)',
     valve: 'Katup (Valve)',
+    junctionTip: 'Tambah simpul titik pertemuan & kebutuhan air (2)',
+    reservoirTip: 'Tambah sumber air dengan tinggi tekan tetap (3)',
+    tankTip: 'Tambah tangki penampung berkapasitas & level air (4)',
+    pipeTip: 'Gambar pipa distribusi penghubung antar-simpul (5)',
+    pumpTip: 'Pasang pompa pendorong antar-simpul (6)',
+    valveTip: 'Pasang katup pengatur tekanan/debit PRV/PSV/FCV (7)',
     customerPoint: 'Titik Pelanggan',
     surveyPolyline: 'Ukur Jarak / Elevasi',
-    citySearchPlaceholder: 'Cari kota / kecamatan Indonesia...',
+    citySearchPlaceholder: 'Cari Lokasi / Wilayah',
     citySearchNoResult: 'Lokasi tidak ditemukan di Indonesia',
     cursorElevation: 'Elevasi DEM',
     elevationSourceDem: 'DEM Nasional',
@@ -441,7 +586,7 @@ export const ID_TRANSLATIONS: TranslationSchema = {
     networkReview: 'Tinjauan Jaringan',
     modelChecks: 'Pemeriksaan Model',
     scenarios: 'Skenario',
-    selectionSets: 'Selection Sets',
+    selectionSets: 'Set Seleksi',
     bookmarks: 'Penanda Peta (Bookmarks)',
     zones: 'Zona DMA',
     addBookmark: 'Simpan Tampilan Peta',
@@ -642,6 +787,139 @@ export const ID_TRANSLATIONS: TranslationSchema = {
     modeDualPoint: 'Dua Titik Kontrol (2 Titik Presisi)',
     applyTransform: 'Terapkan Georeferensi ke Peta',
   },
+  errorBoundary: {
+    title: 'Pemulihan Sesi Indopanet',
+    defaultMessage: 'Terjadi kesalahan pada aplikasi Indopanet.',
+    reloadApp: 'Muat Ulang Aplikasi',
+    resetAutosave: 'Reset Autosave & Muat Ulang',
+  },
+  loadingScreen: {
+    ariaLabel: 'Memuat Indopanet',
+    logoAlt: 'Logo Indopanet',
+  },
+  helpChrome: {
+    ariaLabel: 'help.indopanet — Panduan Praktis Pengguna',
+    title: 'help.indopanet — Buku Pegangan Praktis Indopanet',
+    pwaMode: 'Mode Aplikasi (PWA)',
+    webMode: 'Edisi Web / PWA (AI Agent Aktif)',
+    subtitle: 'Panduan langkah-demi-langkah lengkap dari nol untuk seluruh menu, tombol, pilihan dropdown, dan studi kasus.',
+    tocButton: 'Daftar Isi',
+    closeAria: 'Tutup bantuan',
+    searchPlaceholder: 'Cari fitur, tombol, dropdown...',
+    clearSearchAria: 'Hapus kata kunci pencarian',
+    navAria: 'Navigasi Modul help.indopanet',
+    tocItem: '00 · Daftar Isi & Peta Fitur',
+    noResults: 'Tidak ada modul atau input yang cocok dengan',
+    tocEyebrow: 'Peta Lengkap Sistem · help.indopanet',
+    tocHeading: 'Daftar Isi 11 Modul Kerja Indopanet',
+    tocIntro: 'Mulai dari sini jika baru pertama kali memakai Indopanet. Setiap modul dipecah menjadi empat bagian praktis: fungsi nyata di pekerjaan lapangan, langkah klik berurutan lengkap dengan penunjuk visual di gambar, bedah semua input dan opsi dropdown, serta cara cepat membereskan masalah yang sering muncul.',
+    showingCountPrefix: 'Menampilkan',
+    showingCountSuffix: 'modul yang cocok dengan kata kunci',
+    moduleBadge: 'MODUL',
+    moduleBadgePlural: 'MODUL',
+    openGuide: 'Buka Panduan',
+    stepsCount: 'langkah panduan',
+    slidesCount: 'slide visual',
+    entriesCount: 'entri input & tombol',
+    menuPathLabel: 'Letak Menu:',
+    part1Title: '1. Fungsi Nyata Fitur',
+    whenToOpen: 'Kapan Harus Dibuka',
+    problemSolved: 'Masalah yang Diselesaikan',
+    finalResult: 'Hasil Akhir yang Didapat',
+    part2Title: '2. Langkah Pemakaian (Step-by-Step + Carousel Visual)',
+    clickActionLabel: 'Aksi Klik / Isi:',
+    systemResponseLabel: 'Respons Sistem:',
+    part3Title: '3. Bedah Tuntas Semua Inputan, Pilihan & Tombol',
+    part3Subtitle: 'Seluruh kolom, dropdown, checkbox, dan tombol aksi beserta contoh angka nyata dan efek langsungnya ke sistem.',
+    entriesSuffix: 'entri',
+    colName: 'Nama Input / Tombol',
+    colTypeStatus: 'Jenis & Status',
+    colExampleEffect: 'Contoh Pengisian, Efek Nyata & Perbandingan Opsi',
+    realExampleLabel: 'Contoh Nyata:',
+    systemEffectLabel: 'Efek ke Sistem:',
+    optionsCompareLabel: 'Perbandingan Setiap Opsi Dropdown / Pilihan:',
+    meaningBehaviorLabel: 'Arti & Efek:',
+    whenToChooseLabel: 'Kapan dipilih:',
+    part4Title: '4. Kesalahan Umum Pemula & Solusinya (Troubleshooting)',
+    whyHappensLabel: 'Kenapa Terjadi:',
+    quickFixLabel: 'Solusi Cepat:',
+    fieldTipsTitle: 'Catatan Praktis Lapangan',
+    backToToc: 'Kembali ke Daftar Isi',
+    backToFullToc: 'Kembali ke Daftar Isi Lengkap',
+    hideMarkers: 'Sembunyikan Kotak',
+    showMarkers: 'Tampilkan Kotak',
+    closeZoomAria: 'Tutup perbesaran',
+    prevSlideAria: 'Slide sebelumnya',
+    nextSlideAria: 'Slide berikutnya',
+    zoomSlideAria: 'Perbesar slide screenshot',
+    toggleModulesLabel: 'Daftar Modul',
+  },
+  aiAgent: {
+    ariaLabel: 'Indopanet AI Agent (Khusus Web)',
+    title: 'Indopanet AI Agent',
+    strictScopeLabel: 'Cakupan Khusus Indopanet',
+    localCoreBadge: 'indopanet-local-core (100% Lokal)',
+    activeProviderPrefix: 'Penyedia Aktif',
+    configBtnTitle: 'Pengaturan Penyedia AI Gratis & API Key Lokal',
+    configPanelTitle: 'Penyedia AI Gratis (100% Lokal di Browser)',
+    configPanelDesc: 'Router AI gratis berpindah otomatis bila kuota habis/error. Kosongkan semua untuk mode offline lokal.',
+    localKeyGuide: 'Panduan: API key hanya disimpan di localStorage browser Anda (tidak pernah diunggah ke server mana pun). Pilih Gemini, Groq, OpenRouter, atau endpoint OpenAI-kompatibel.',
+    preferredProviderLabel: 'Prioritas Penyedia Utama',
+    providerAuto: 'Otomatis (Gemini → Groq → OpenRouter → Kustom)',
+    providerGemini: 'Google Gemini (Free Tier)',
+    providerGroq: 'Groq Cloud (Llama 3.3 Gratis)',
+    providerOpenRouter: 'OpenRouter (Model Gratis)',
+    providerCustom: 'Endpoint OpenAI-Kompatibel Kustom',
+    geminiKeyLabel: 'Gemini API Key (opsional)',
+    groqKeyLabel: 'Groq API Key (opsional)',
+    openRouterKeyLabel: 'OpenRouter API Key (opsional)',
+    customEndpointLabel: 'Endpoint Kustom (opsional)',
+    customModelLabel: 'Nama Model Kustom',
+    customKeyLabel: 'API Key Kustom (opsional)',
+    saveConfigBtn: 'Simpan Konfigurasi Lokal',
+    clearConfigBtn: 'Reset Key',
+    savedNotice: 'Konfigurasi lokal tersimpan & aktif.',
+    statusProcessing: 'Memproses permintaan...',
+    statusAutoSwitch: 'Beralih ke model cadangan gratis...',
+    errorNonJsonHtml: 'Provider {provider} mengembalikan halaman HTML alih-alih JSON (HTTP {status}). Dialihkan ke cadangan.',
+    errorNonJsonType: 'Provider {provider} mengembalikan Content-Type non-JSON ({contentType}, HTTP {status}).',
+    errorEmptyJson: 'Provider {provider} mengembalikan respons JSON kosong (HTTP {status}).',
+    errorInvalidJson: 'Respons JSON dari {provider} tidak valid (HTTP {status}).',
+    errorAllFailed: 'Semua penyedia AI gratis gagal merespons.',
+    errorRequestFailed: 'Permintaan gagal',
+    requestCanceled: 'Permintaan dibatalkan.',
+    clearChat: 'Bersihkan percakapan',
+    closeAgent: 'Tutup AI Agent',
+    welcomeTitle: 'Asisten Hidrolika & GIS Indopanet',
+    welcomeDesc: 'Tanyakan apa saja seputar fitur & keunggulan Indopanet (terinspirasi dari US EPA EPANET 2.2 & epanet-js), atau perintahkan saya membuat jaringan di peta, mengubah atribut pipa/node, menjalankan simulasi, atur Demand Scenarios, audit topologi, atur DEM/UTM/simbologi, hingga ekspor berkas.',
+    suggestedCommands: 'Contoh perintah cepat',
+    quickPrompt1: 'Buat jaringan gravitasi di Bandung (1 reservoir + 3 junction) lalu simulasikan',
+    quickPrompt2: 'Analisis masalah tekanan & kecepatan di jaringan saya saat ini',
+    quickPrompt3: 'Jelaskan fitur lengkap dan keunggulan Indopanet',
+    quickPrompt4: 'Jalankan Tinjauan Jaringan dan tampilkan label tekanan di peta',
+    executedTools: 'Aksi dijalankan',
+    inputAria: 'Perintah untuk Indopanet AI Agent',
+    inputPlaceholder: 'Tanya fitur Indopanet atau perintahkan aksi jaringan...',
+    sendLabel: 'Kirim',
+    sendAria: 'Kirim ke AI Agent',
+    stopAria: 'Hentikan permintaan',
+  },
+  mascot: {
+    name: 'Maskot Indopanet',
+    widgetTitle: 'Maskot Tetesan Air Indopanet (Klik untuk tips)',
+    widgetAria: 'Maskot Indopanet',
+    statusWorking: 'Memproses',
+    statusReady: 'Berhasil',
+    statusAlert: 'Kendala',
+    statusIdleTag: 'Tetesan Air',
+    loadingDefault: 'Menyusun jalur jalan & menghitung hidrolika EPANET 2.2...',
+    successDefault: 'Selesai! Jaringan, vertex tikungan & hasil simulasi siap dicek di peta.',
+    errorDefault: 'Permintaan terkendala. Silakan coba ulangi atau cek detail di atas.',
+    idleTip1: 'Siap bantu model pipa ikut jalan (vertices), DEM/UTM & simulasi EPANET 2.2.',
+    idleTip2: 'Tips: Coba "Buat jaringan gravitasi di Bandung (1 reservoir + 3 junction) lalu simulasikan".',
+    idleTip3: 'Tips: Tanyakan analisis tekanan, kecepatan, atau panduan fitur help.indopanet.',
+    idleTip4: 'Halo! Klik ikon pengaturan di header AI Agent jika ingin menambahkan key Gemini/Groq lokal.',
+  },
 };
 
 export const EN_TRANSLATIONS: TranslationSchema = {
@@ -705,7 +983,7 @@ export const EN_TRANSLATIONS: TranslationSchema = {
     recentFiles: 'Recent',
     localDrafts: 'Local Project Manager',
     georeferenceInp: 'Georeference Model (.inp)',
-    buildDesktopExe: 'Desktop Build Guide (.exe)',
+    installPwaApp: 'Install App (PWA)',
     language: 'Language: English',
     aboutLicense: 'About & License (© ZeecDev)',
   },
@@ -746,9 +1024,15 @@ export const EN_TRANSLATIONS: TranslationSchema = {
     pipe: 'Pipe',
     pump: 'Pump',
     valve: 'Valve',
+    junctionTip: 'Place a demand/connection junction node (2)',
+    reservoirTip: 'Place a fixed-head water source reservoir (3)',
+    tankTip: 'Place an elevated storage tank with water levels (4)',
+    pipeTip: 'Draw a distribution pipe link between nodes (5)',
+    pumpTip: 'Insert a booster pump link between nodes (6)',
+    valveTip: 'Insert a PRV/PSV/FCV/TCV control valve link (7)',
     customerPoint: 'Customer Point',
     surveyPolyline: 'Measure Distance / Elevation',
-    citySearchPlaceholder: 'Search city / district in Indonesia...',
+    citySearchPlaceholder: 'Search Location / Region',
     citySearchNoResult: 'Location not found in Indonesia',
     cursorElevation: 'DEM Elevation',
     elevationSourceDem: 'Terrain DEM',
@@ -963,6 +1247,139 @@ export const EN_TRANSLATIONS: TranslationSchema = {
     modeSinglePoint: 'Single Control Point',
     modeDualPoint: 'Dual Control Points',
     applyTransform: 'Apply Georeference to Map',
+  },
+  errorBoundary: {
+    title: 'Indopanet Session Recovery',
+    defaultMessage: 'An unexpected error occurred in Indopanet.',
+    reloadApp: 'Reload Application',
+    resetAutosave: 'Reset Autosave & Reload',
+  },
+  loadingScreen: {
+    ariaLabel: 'Loading Indopanet',
+    logoAlt: 'Indopanet Logo',
+  },
+  helpChrome: {
+    ariaLabel: 'help.indopanet — Practical User Guide',
+    title: 'help.indopanet — Practical Indopanet Handbook',
+    pwaMode: 'Installed App (PWA)',
+    webMode: 'Web / PWA Edition (AI Agent Active)',
+    subtitle: 'Hands-on Indopanet handbook (Indonesian edition content) covering every menu, button, dropdown option, and workflow.',
+    tocButton: 'Contents',
+    closeAria: 'Close help',
+    searchPlaceholder: 'Search features, buttons, dropdowns...',
+    clearSearchAria: 'Clear search keyword',
+    navAria: 'help.indopanet Module Navigation',
+    tocItem: '00 · Contents & Feature Map',
+    noResults: 'No modules or controls match',
+    tocEyebrow: 'Complete System Map · help.indopanet',
+    tocHeading: 'Table of Contents — 11 Indopanet Modules',
+    tocIntro: 'Start here if you are new to Indopanet. Each module is divided into four practical sections: real-world purpose, step-by-step click instructions with annotated visual slides, complete breakdown of every input and dropdown option, and quick troubleshooting.',
+    showingCountPrefix: 'Showing',
+    showingCountSuffix: 'module(s) matching',
+    moduleBadge: 'MODULE',
+    moduleBadgePlural: 'MODULES',
+    openGuide: 'Open Guide',
+    stepsCount: 'guide steps',
+    slidesCount: 'visual slides',
+    entriesCount: 'inputs & controls',
+    menuPathLabel: 'Menu Location:',
+    part1Title: '1. Practical Function',
+    whenToOpen: 'When to Open',
+    problemSolved: 'Problem Solved',
+    finalResult: 'Final Result',
+    part2Title: '2. Step-by-Step Workflow & Visual Carousel',
+    clickActionLabel: 'Click / Input Action:',
+    systemResponseLabel: 'System Response:',
+    part3Title: '3. Complete Input, Dropdown & Button Reference',
+    part3Subtitle: 'All fields, dropdowns, checkboxes, and action buttons with realistic examples and direct system behavior.',
+    entriesSuffix: 'entries',
+    colName: 'Input / Button Name',
+    colTypeStatus: 'Type & Status',
+    colExampleEffect: 'Realistic Example, System Effect & Option Comparison',
+    realExampleLabel: 'Realistic Example:',
+    systemEffectLabel: 'System Effect:',
+    optionsCompareLabel: 'Comparison of Dropdown / Choice Options:',
+    meaningBehaviorLabel: 'Meaning & Effect:',
+    whenToChooseLabel: 'When to choose:',
+    part4Title: '4. Common Beginner Mistakes & Troubleshooting',
+    whyHappensLabel: 'Why It Happens:',
+    quickFixLabel: 'Quick Fix:',
+    fieldTipsTitle: 'Practical Field Notes',
+    backToToc: 'Back to Contents',
+    backToFullToc: 'Back to Full Contents',
+    hideMarkers: 'Hide Markers',
+    showMarkers: 'Show Markers',
+    closeZoomAria: 'Close zoom',
+    prevSlideAria: 'Previous slide',
+    nextSlideAria: 'Next slide',
+    zoomSlideAria: 'Zoom screenshot slide',
+    toggleModulesLabel: 'Modules',
+  },
+  aiAgent: {
+    ariaLabel: 'Indopanet AI Agent (Web Only)',
+    title: 'Indopanet AI Agent',
+    strictScopeLabel: 'Strict Indopanet Scope',
+    localCoreBadge: 'indopanet-local-core (100% Local)',
+    activeProviderPrefix: 'Active Provider',
+    configBtnTitle: 'Free AI Provider & Local API Key Settings',
+    configPanelTitle: 'Free AI Providers (100% Browser-Local)',
+    configPanelDesc: 'Free AI router switches automatically on rate limits or errors. Leave empty for zero-key local mode.',
+    localKeyGuide: 'Guide: API keys stay strictly inside your browser localStorage (never uploaded to any server). Supports Gemini, Groq, OpenRouter, or custom OpenAI-compatible endpoints.',
+    preferredProviderLabel: 'Preferred Primary Provider',
+    providerAuto: 'Auto (Gemini → Groq → OpenRouter → Custom)',
+    providerGemini: 'Google Gemini (Free Tier)',
+    providerGroq: 'Groq Cloud (Free Llama 3.3)',
+    providerOpenRouter: 'OpenRouter (Free Models)',
+    providerCustom: 'Custom OpenAI-Compatible Endpoint',
+    geminiKeyLabel: 'Gemini API Key (optional)',
+    groqKeyLabel: 'Groq API Key (optional)',
+    openRouterKeyLabel: 'OpenRouter API Key (optional)',
+    customEndpointLabel: 'Custom Endpoint (optional)',
+    customModelLabel: 'Custom Model Name',
+    customKeyLabel: 'Custom API Key (optional)',
+    saveConfigBtn: 'Save Local Config',
+    clearConfigBtn: 'Reset Keys',
+    savedNotice: 'Local provider configuration saved & active.',
+    statusProcessing: 'Processing request...',
+    statusAutoSwitch: 'Switching to backup free model...',
+    errorNonJsonHtml: 'Provider {provider} returned an HTML page instead of JSON (HTTP {status}). Switching to fallback.',
+    errorNonJsonType: 'Provider {provider} returned non-JSON Content-Type ({contentType}, HTTP {status}).',
+    errorEmptyJson: 'Provider {provider} returned an empty JSON body (HTTP {status}).',
+    errorInvalidJson: 'Invalid JSON response from {provider} (HTTP {status}).',
+    errorAllFailed: 'All configured free AI providers failed to respond.',
+    errorRequestFailed: 'Request failed',
+    requestCanceled: 'Request canceled.',
+    clearChat: 'Clear chat',
+    closeAgent: 'Close AI Agent',
+    welcomeTitle: 'Indopanet Hydraulic & GIS Assistant',
+    welcomeDesc: 'Ask me anything about Indopanet features and strengths (inspired by US EPA EPANET 2.2 & epanet-js), or ask me to build networks on the map, edit pipe/node attributes, run simulations, switch Demand Scenarios, audit topology, configure Indonesian DEM/UTM/symbology, and export files.',
+    suggestedCommands: 'Suggested commands',
+    quickPrompt1: 'Build a gravity network in Bandung (1 reservoir + 3 junctions) and run simulation',
+    quickPrompt2: 'Analyze current network pressure & velocity issues',
+    quickPrompt3: 'Explain Indopanet’s main features and advantages',
+    quickPrompt4: 'Run Network Review and show pressure labels on map',
+    executedTools: 'Executed tools',
+    inputAria: 'Ask Indopanet AI Agent',
+    inputPlaceholder: 'Ask about Indopanet features or command network tools...',
+    sendLabel: 'Send',
+    sendAria: 'Send to AI Agent',
+    stopAria: 'Stop request',
+  },
+  mascot: {
+    name: 'Indopanet Hydro-Bot',
+    widgetTitle: 'Indopanet Water-Drop Mascot (Click for tip)',
+    widgetAria: 'Indopanet Mascot',
+    statusWorking: 'Working',
+    statusReady: 'Ready',
+    statusAlert: 'Alert',
+    statusIdleTag: 'Water Drop',
+    loadingDefault: 'Tracing road corridors & solving EPANET 2.2 hydraulics...',
+    successDefault: 'Done! Network, road vertices & simulation results are ready on the map.',
+    errorDefault: 'Could not complete that step. Retry or check details above.',
+    idleTip1: 'Ready to model road-aligned pipes, DEM/UTM (46N–54S) & EPANET 2.2 runs.',
+    idleTip2: 'Tip: Try "Build a gravity network in Bandung (1 reservoir + 3 junctions) and run simulation".',
+    idleTip3: 'Tip: Ask me to analyze pressures, velocities, or explain help.indopanet tools.',
+    idleTip4: 'Hi! Open the settings icon in the AI Agent header anytime to add a local Gemini/Groq key.',
   },
 };
 

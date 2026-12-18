@@ -21,11 +21,20 @@ function stripComments(line: string): string {
   return (idx >= 0 ? line.slice(0, idx) : line).trim();
 }
 
+function parseNum(raw: string | undefined, fallback: number): number {
+  if (raw === undefined || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? v : fallback;
+}
+
 function parseTimeToHours(raw: string): number {
   const s = raw.trim();
   if (s.includes(':')) {
-    const [hh, mm] = s.split(':').map(Number);
-    return (hh || 0) + (mm || 0) / 60;
+    const parts = s.split(':').map(Number);
+    const hh = Number.isFinite(parts[0]) ? parts[0] : 0;
+    const mm = Number.isFinite(parts[1]) ? parts[1] : 0;
+    const ss = Number.isFinite(parts[2]) ? parts[2] : 0;
+    return hh + mm / 60 + ss / 3600;
   }
   const num = parseFloat(s);
   return Number.isFinite(num) ? num : 0;
@@ -34,13 +43,17 @@ function parseTimeToHours(raw: string): number {
 export function createDefaultOptions(): SimulationOptions {
   return {
     flowUnits: 'LPS',
+    pressureUnits: 'm',
     headlossFormula: 'H-W',
+    statusReport: 'FULL',
     durationHours: 24,
     hydraulicTimestepHours: 1,
     patternTimestepHours: 1,
     patternStartHours: 0,
     reportTimestepHours: 1,
     reportStartHours: 0,
+    qualityTimestepHours: 5 / 60,
+    ruleTimestepHours: 6 / 60,
     startClockTime: '12:00 AM',
     demandMultiplier: 1.0,
     demandModel: 'DDA',
@@ -143,8 +156,8 @@ export function parseInpFile(
       }
       case 'JUNCTIONS': {
         const id = tokens[0];
-        const elevation = parseFloat(tokens[1]) || 0;
-        const baseDemand = parseFloat(tokens[2]) || 0;
+        const elevation = parseNum(tokens[1], 0);
+        const baseDemand = parseNum(tokens[2], 0);
         const patternId = tokens[3] || undefined;
         nodes[id] = {
           id,
@@ -174,7 +187,7 @@ export function parseInpFile(
       }
       case 'RESERVOIRS': {
         const id = tokens[0];
-        const head = parseFloat(tokens[1]) || 0;
+        const head = parseNum(tokens[1], 0);
         const patternId = tokens[2] || undefined;
         nodes[id] = {
           id,
@@ -190,12 +203,12 @@ export function parseInpFile(
       }
       case 'TANKS': {
         const id = tokens[0];
-        const elevation = parseFloat(tokens[1]) || 0;
-        const initLevel = parseFloat(tokens[2]) || 2;
-        const minLevel = parseFloat(tokens[3]) || 0;
-        const maxLevel = parseFloat(tokens[4]) || 5;
-        const diameter = parseFloat(tokens[5]) || 10;
-        const minVolume = parseFloat(tokens[6]) || 0;
+        const elevation = parseNum(tokens[1], 0);
+        const initLevel = parseNum(tokens[2], 2);
+        const minLevel = parseNum(tokens[3], 0);
+        const maxLevel = parseNum(tokens[4], Math.max(initLevel, 5));
+        const diameter = Math.max(0.01, parseNum(tokens[5], 10));
+        const minVolume = parseNum(tokens[6], 0);
         const rawCurve = tokens[7];
         const volumeCurveId = rawCurve && rawCurve !== '*' ? rawCurve : undefined;
         const overflowRaw = (tokens[8] || '').toUpperCase();
@@ -220,10 +233,10 @@ export function parseInpFile(
         const id = tokens[0];
         const fromNode = tokens[1];
         const toNode = tokens[2];
-        const length = parseFloat(tokens[3]) || 100;
-        const diameter = parseFloat(tokens[4]) || 150;
-        const roughness = parseFloat(tokens[5]) || 130;
-        const minorLoss = parseFloat(tokens[6]) || 0;
+        const length = Math.max(0.01, parseNum(tokens[3], 100));
+        const diameter = Math.max(0.01, parseNum(tokens[4], 150));
+        const roughness = Math.max(0.0001, parseNum(tokens[5], 130));
+        const minorLoss = parseNum(tokens[6], 0);
         const rawStat = (tokens[7] || 'Open').toUpperCase();
         const status: PipeStatus =
           rawStat === 'CLOSED' ? 'Closed' : rawStat === 'CV' ? 'CV' : 'Open';
@@ -281,10 +294,12 @@ export function parseInpFile(
         const id = tokens[0];
         const fromNode = tokens[1];
         const toNode = tokens[2];
-        const diameter = parseFloat(tokens[3]) || 150;
+        const diameter = Math.max(0.01, parseNum(tokens[3], 150));
         const valveType = (tokens[4]?.toUpperCase() || 'PRV') as ValveType;
-        const setting = parseFloat(tokens[5]) || 0;
-        const minorLoss = parseFloat(tokens[6]) || 0;
+        const rawSetting = tokens[5] || '';
+        const setting = parseNum(rawSetting, 0);
+        const curveId = valveType === 'GPV' && rawSetting ? rawSetting : undefined;
+        const minorLoss = parseNum(tokens[6], 0);
         links[id] = {
           id,
           type: 'valve',
@@ -295,6 +310,7 @@ export function parseInpFile(
           valveType,
           diameter,
           setting,
+          curveId,
           minorLoss,
           status: 'Active',
         };
@@ -451,7 +467,12 @@ export function parseInpFile(
         const key = tokens[0].toUpperCase();
         const joined = tokens.join(' ').toUpperCase();
         const val = tokens.slice(1).join(' ');
-        if (key === 'UNITS') options.flowUnits = val.toUpperCase() as FlowUnits;
+        if (key === 'UNITS') {
+          options.flowUnits = val.toUpperCase() as FlowUnits;
+          options.pressureUnits = ['CFS', 'GPM', 'MGD', 'IMGD', 'AFD'].includes(options.flowUnits)
+            ? 'psi'
+            : 'm';
+        }
         else if (key === 'HEADLOSS') options.headlossFormula = val.toUpperCase() as HeadlossFormula;
         else if (joined.startsWith('SPECIFIC GRAVITY'))
           options.specificGravity = parseFloat(tokens[2]) || 1;
@@ -499,6 +520,8 @@ export function parseInpFile(
         } else if (key === 'DIFFUSIVITY') {
           const v = parseFloat(tokens[1]);
           if (Number.isFinite(v)) options.diffusivity = v;
+        } else if (key === 'PATTERN') {
+          options.defaultPatternId = tokens[1] || '';
         } else if (key === 'QUALITY') {
           const qType = (tokens[1] || 'NONE').toUpperCase();
           if (qType === 'AGE') options.qualityType = 'AGE';
@@ -519,19 +542,33 @@ export function parseInpFile(
       case 'TIMES': {
         const joined = tokens.join(' ').toUpperCase();
         if (joined.startsWith('DURATION')) {
-          options.durationHours = parseTimeToHours(tokens[1] || '24');
+          options.durationHours = Math.max(0, parseTimeToHours(tokens[1] || '24'));
         } else if (joined.startsWith('HYDRAULIC TIMESTEP')) {
-          options.hydraulicTimestepHours = parseTimeToHours(tokens[2] || '1');
+          options.hydraulicTimestepHours = Math.max(1 / 60, parseTimeToHours(tokens[2] || '1'));
         } else if (joined.startsWith('PATTERN TIMESTEP')) {
-          options.patternTimestepHours = parseTimeToHours(tokens[2] || '1');
+          options.patternTimestepHours = Math.max(1 / 60, parseTimeToHours(tokens[2] || '1'));
         } else if (joined.startsWith('PATTERN START')) {
-          options.patternStartHours = parseTimeToHours(tokens[2] || '0');
+          options.patternStartHours = Math.max(0, parseTimeToHours(tokens[2] || '0'));
         } else if (joined.startsWith('REPORT TIMESTEP')) {
-          options.reportTimestepHours = parseTimeToHours(tokens[2] || '1');
+          options.reportTimestepHours = Math.max(1 / 60, parseTimeToHours(tokens[2] || '1'));
         } else if (joined.startsWith('REPORT START')) {
-          options.reportStartHours = parseTimeToHours(tokens[2] || '0');
+          options.reportStartHours = Math.max(0, parseTimeToHours(tokens[2] || '0'));
+        } else if (joined.startsWith('QUALITY TIMESTEP')) {
+          options.qualityTimestepHours = Math.max(1 / 60, parseTimeToHours(tokens[2] || '0:05'));
+        } else if (joined.startsWith('RULE TIMESTEP')) {
+          options.ruleTimestepHours = Math.max(1 / 60, parseTimeToHours(tokens[2] || '0:06'));
         } else if (joined.startsWith('START CLOCKTIME')) {
           options.startClockTime = tokens.slice(2).join(' ');
+        }
+        break;
+      }
+      case 'REPORT': {
+        const key = tokens[0].toUpperCase();
+        const val = (tokens[1] || '').toUpperCase();
+        if (key === 'STATUS' && (val === 'NO' || val === 'YES' || val === 'FULL')) {
+          options.statusReport = val;
+        } else if (key === 'ENERGY' && (val === 'YES' || val === 'NO')) {
+          options.reportEnergy = val === 'YES';
         }
         break;
       }

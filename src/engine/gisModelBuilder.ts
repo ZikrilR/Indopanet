@@ -123,7 +123,6 @@ export interface AttributeFieldSchema {
   labelId: string;
   labelEn: string;
   required?: boolean;
-  isPro?: boolean;
   supportsAuto?: boolean;
   supportsEmpty?: boolean;
   supportsDefault?: boolean;
@@ -187,7 +186,6 @@ export function getAttributeSchemaForTarget(
         key: 'material',
         labelId: 'Material',
         labelEn: 'Material',
-        isPro: true,
         supportsEmpty: true,
         supportsDefault: true,
         defaultInputType: 'text',
@@ -198,7 +196,6 @@ export function getAttributeSchemaForTarget(
         key: 'installYear',
         labelId: 'Tahun pemasangan',
         labelEn: 'Install year',
-        isPro: true,
         supportsEmpty: true,
         supportsDefault: true,
         defaultInputType: 'number',

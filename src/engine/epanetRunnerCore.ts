@@ -15,13 +15,23 @@ import {
   SimulationSummary,
   TimestepResult,
 } from './types';
-import { exportToInp } from './inpExporter';
+import {
+  analyzeHydraulicConnectivity,
+  exportToInp,
+  isValidPumpHeadCurve,
+  resolvePumpCurvePoints,
+} from './inpExporter';
 import { formatHourLabel, getUnitConversion } from './units';
 import { analyzeEpanetReport } from './reportDiagnostics';
 import { getTranslations, Language } from '../i18n/translations';
 
 let cachedWorkspace: Workspace | null = null;
 let loadingWorkspacePromise: Promise<Workspace> | null = null;
+
+export function resetEpanetWorkspaceCache(): void {
+  cachedWorkspace = null;
+  loadingWorkspacePromise = null;
+}
 
 export async function getEpanetWorkspace(): Promise<Workspace> {
   if (cachedWorkspace) return cachedWorkspace;
@@ -34,6 +44,59 @@ export async function getEpanetWorkspace(): Promise<Workspace> {
     })();
   }
   return loadingWorkspacePromise;
+}
+
+export class EpanetSimulationError extends Error {
+  public readonly reportText?: string;
+
+  constructor(message: string, reportText?: string) {
+    super(message);
+    this.name = 'EpanetSimulationError';
+    this.reportText = reportText;
+  }
+}
+
+function cleanEpanetErrorMessage(raw: string): string {
+  // Collapse duplicated epanet-js prefix like "EPANET Error 110: Error 110: cannot solve..."
+  return raw.replace(/^EPANET\s+Error\s+(\d+)\s*:\s*Error\s+\1\s*:\s*/i, 'EPANET Error $1: ').trim();
+}
+
+function readFullRptText(ws: Workspace, rptName: string): string {
+  try {
+    return String(ws.readFile(rptName) ?? '').trim();
+  } catch {
+    return '';
+  }
+}
+
+function extractRptInputErrors(ws: Workspace, rptName: string): string[] {
+  try {
+    const text = readFullRptText(ws, rptName);
+    if (!text) return [];
+    const errors: string[] = [];
+    const warnings: string[] = [];
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line) continue;
+      if (
+        /(?:Input\s+)?Error\s+\d+/i.test(line) &&
+        !/Error\s+(?:200|110)\b/i.test(line)
+      ) {
+        if (!errors.includes(line)) errors.push(line);
+        if (errors.length >= 4) break;
+      } else if (
+        /WARNING\b/i.test(line) &&
+        /(disconnect|unbalanced|pump|valve|illegal|cannot|negative)/i.test(line)
+      ) {
+        if (!warnings.includes(line) && warnings.length < 3) {
+          warnings.push(line);
+        }
+      }
+    }
+    return errors.length > 0 ? errors : warnings;
+  } catch {
+    return [];
+  }
 }
 
 function mapEpanetLinkStatus(
@@ -61,6 +124,69 @@ export function validatePreSimulationTopology(
   }
 }
 
+function validateReachableHydraulics(
+  network: HydraulicNetwork,
+  reachableLinkIds: Set<string>,
+  lang: Language
+): void {
+  for (const linkId of reachableLinkIds) {
+    const link = network.links[linkId];
+    if (!link) continue;
+
+    if (link.type === 'pump') {
+      const mode = link.pumpType || (link.power && !link.curveId ? 'constant-power' : 'custom-curve');
+      let hasValidCurve = false;
+      if (mode !== 'constant-power') {
+        const pts = resolvePumpCurvePoints(link, network.curves);
+        if (pts && isValidPumpHeadCurve(pts)) {
+          hasValidCurve = true;
+        }
+      }
+      const hasValidPower = typeof link.power === 'number' && Number.isFinite(link.power) && link.power > 0;
+      if (!hasValidCurve && !hasValidPower) {
+        throw new Error(
+          lang === 'en'
+            ? `Pump ${link.id} has no valid decreasing head curve or positive power rating. Assign a valid Pump Curve (head decreases as flow increases) or switch to Constant Power (> 0) in the Inspector.`
+            : `Pompa ${link.id} belum memiliki Kurva Pompa yang valid atau Daya (Power > 0). Pilih Kurva Pompa dengan nilai Head menurun terhadap Debit, atau ubah ke mode Daya Konstan (Power > 0) di panel Properti.`
+        );
+      }
+    } else if (link.type === 'valve') {
+      const nFrom = network.nodes[link.fromNode];
+      const nTo = network.nodes[link.toNode];
+      const restrictedValve =
+        link.valveType === 'PRV' ||
+        link.valveType === 'PSV' ||
+        link.valveType === 'PBV' ||
+        link.valveType === 'FCV';
+      if (
+        restrictedValve &&
+        (nFrom?.type === 'reservoir' ||
+          nFrom?.type === 'tank' ||
+          nTo?.type === 'reservoir' ||
+          nTo?.type === 'tank')
+      ) {
+        const srcId =
+          nFrom?.type === 'reservoir' || nFrom?.type === 'tank' ? nFrom.id : nTo?.id ?? '';
+        throw new Error(
+          lang === 'en'
+            ? `Valve ${link.id} (${link.valveType}) cannot be connected directly to fixed-head source ${srcId}. Insert a short pipe and a Junction between ${srcId} and ${link.id}.`
+            : `Katup ${link.id} (${link.valveType}) tidak boleh terhubung langsung ke Reservoir/Tangki ${srcId} (aturan EPANET Error 219). Sisipkan pipa pendek dan satu Junction di antara ${srcId} dan ${link.id}.`
+        );
+      }
+      if (link.valveType === 'GPV') {
+        const crv = link.curveId ? network.curves[link.curveId] : undefined;
+        if (!crv || !crv.points || crv.points.length < 2) {
+          throw new Error(
+            lang === 'en'
+              ? `GPV Valve ${link.id} requires a valid Headloss Curve with at least 2 points.`
+              : `Katup GPV ${link.id} memerlukan Kurva Headloss yang valid (minimal 2 titik).`
+          );
+        }
+      }
+    }
+  }
+}
+
 export async function runEpanetWasmCore(
   network: HydraulicNetwork,
   opts?: {
@@ -74,6 +200,18 @@ export async function runEpanetWasmCore(
   const startTime = performance.now();
   const tr = getTranslations(lang).simulation;
 
+  let lastProgressAt = 0;
+  let lastProgressPct = -1;
+  const emitProgress = (pct: number, label: string, force = false) => {
+    if (!opts?.onProgress) return;
+    const now = performance.now();
+    if (!force && pct === lastProgressPct) return;
+    if (!force && now - lastProgressAt < 65 && Math.abs(pct - lastProgressPct) < 4) return;
+    lastProgressAt = now;
+    lastProgressPct = pct;
+    opts.onProgress(pct, label);
+  };
+
   const checkAbort = () => {
     if (opts?.shouldAbort?.()) {
       const err = new Error(tr.aborted);
@@ -85,36 +223,81 @@ export async function runEpanetWasmCore(
   checkAbort();
   validatePreSimulationTopology(network, lang);
 
-  opts?.onProgress?.(6, tr.running);
+  // Analyze topological connectivity from all active Reservoirs & Tanks.
+  // Isolated nodes & disconnected islands have zero hydraulic interaction with the main network,
+  // yet cause OWA EPANET 2.2 to crash with Error 110 / Error 233 if left in the solver matrix.
+  const connectivity = analyzeHydraulicConnectivity(network);
+  if (connectivity.reachableLinkIds.size === 0) {
+    const srcList = connectivity.sourceNodeIds.slice(0, 4).join(', ');
+    throw new Error(
+      lang === 'en'
+        ? `No pipes or links are connected to any active Reservoir/Tank (${srcList || 'none'}). Connect a pipe from a Reservoir or Tank to your network junctions before running the simulation.`
+        : `Belum ada pipa/link yang terhubung ke Reservoir/Tangki aktif (${srcList || '-'}). Sambungkan pipa dari Reservoir atau Tangki ke jaringan Junction terlebih dahulu sebelum menjalankan simulasi.`
+    );
+  }
+  validateReachableHydraulics(network, connectivity.reachableLinkIds, lang);
+
+  emitProgress(6, tr.running, true);
   const ws = await getEpanetWorkspace();
   checkAbort();
 
   const conv = getUnitConversion(network.options.flowUnits, network.options.specificGravity);
-  const effectiveInp = exportToInp(network, { forSimulation: true });
+  const effectiveInp = exportToInp(network, {
+    forSimulation: true,
+    reachableNodeIds: connectivity.reachableNodeIds,
+    reachableLinkIds: connectivity.reachableLinkIds,
+  });
 
-  const runId = `indp_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
-  const inpName = `${runId}.inp`;
-  const rptName = `${runId}.rpt`;
-  const binName = `${runId}.bin`;
+  // Reuse fixed MEMFS filenames so repeated runs never leak Emscripten virtual filesystem memory
+  const inpName = 'indopanet_active.inp';
+  const rptName = 'indopanet_active.rpt';
+  const binName = 'indopanet_active.bin';
 
   ws.writeFile(inpName, effectiveInp);
   const project = new Project(ws);
 
-  const stepHours = Math.max(network.options.hydraulicTimestepHours || 1, 0.05);
+  const stepHours = Math.max(network.options.hydraulicTimestepHours || 1, 1 / 60);
   const totalSteps = Math.max(1, Math.floor((network.options.durationHours || 0) / stepHours) + 1);
+  const maxHydraulicSteps = Math.max(2000, totalSteps * 8);
+  const maxQualitySteps = Math.max(20000, totalSteps * 120);
 
   let hydOpened = false;
   let qualOpened = false;
-  let projOpened = false;
+  let projClosed = false;
 
   try {
-    opts?.onProgress?.(14, lang === 'en' ? 'Compiling EPANET 2.2 model...' : 'Mengompilasi topologi EPANET 2.2...');
-    project.open(inpName, rptName, binName);
-    projOpened = true;
+    emitProgress(
+      14,
+      lang === 'en' ? 'Compiling EPANET 2.2 model...' : 'Mengompilasi topologi EPANET 2.2...',
+      true
+    );
+    try {
+      project.open(inpName, rptName, binName);
+    } catch (openErr) {
+      // CRITICAL: Always close failed EPANET project so .rpt flushes AND Emscripten C state does not corrupt
+      try {
+        project.close();
+        projClosed = true;
+      } catch {
+        // ignore secondary close error
+      }
+      const fullRpt = readFullRptText(ws, rptName);
+      const rptDetails = extractRptInputErrors(ws, rptName);
+      // Invalidate cached WASM workspace so a partially initialized C heap is never reused on subsequent runs
+      resetEpanetWorkspaceCache();
+      const baseMsg = cleanEpanetErrorMessage(
+        openErr instanceof Error ? openErr.message : String(openErr)
+      );
+      if (rptDetails.length > 0) {
+        throw new EpanetSimulationError(`${baseMsg} (${rptDetails.join(' | ')})`, fullRpt || undefined);
+      }
+      throw new EpanetSimulationError(baseMsg, fullRpt || undefined);
+    }
 
-    // Apply Tank CanOverFlow flags cleanly via official OWA API
-    for (const node of Object.values(network.nodes)) {
-      if (node.enabled === false) continue;
+    // Apply Tank CanOverFlow flags cleanly via official OWA API (reachable tanks only)
+    for (const nodeId of connectivity.reachableNodeIds) {
+      const node = network.nodes[nodeId];
+      if (!node || node.enabled === false) continue;
       if (node.type === 'tank' && node.canOverflow) {
         try {
           const nIdx = project.getNodeIndex(node.id);
@@ -126,74 +309,128 @@ export async function runEpanetWasmCore(
     }
 
     // Step through hydraulics so EPS progress updates cleanly and Stop interrupts immediately
-    project.openH();
-    hydOpened = true;
-    project.initH(InitHydOption.SaveAndInit);
-
     const stepStats: Array<{ iterations: number; maxHeadError: number }> = [];
-    let tstep = 1;
-    let stepIdx = 0;
+    try {
+      project.openH();
+      hydOpened = true;
+      project.initH(InitHydOption.SaveAndInit);
 
-    do {
-      checkAbort();
-      const tSec = project.runH();
-      let iters = 0;
-      let errH = 0;
-      try {
-        iters = Math.round(project.getStatistic(AnalysisStatistic.Iterations));
-        errH = project.getStatistic(AnalysisStatistic.MaxHeadError);
-      } catch {
-        // ignore if stat unavailable
-      }
-      stepStats.push({ iterations: iters, maxHeadError: errH });
+      let tstep = 1;
+      let stepIdx = 0;
 
-      tstep = project.nextH();
-      stepIdx++;
-      const pct = Math.min(74, 16 + Math.round((stepIdx / totalSteps) * 58));
-      opts?.onProgress?.(pct, `EPANET 2.2 · ${formatHourLabel(tSec / 3600)}`);
-
-      if (tstep > 0 && opts?.yieldBetweenSteps !== false) {
-        await new Promise((r) => setTimeout(r, 1));
-      }
-    } while (tstep > 0);
-
-    project.saveH();
-    project.closeH();
-    hydOpened = false;
-
-    // Water Quality Simulation (AGE / CHEMICAL / TRACE)
-    if (network.options.qualityType !== 'NONE') {
-      opts?.onProgress?.(
-        78,
-        lang === 'en'
-          ? `Running water quality (${network.options.qualityType})...`
-          : `Simulasi kualitas air (${network.options.qualityType})...`
-      );
-      project.openQ();
-      qualOpened = true;
-      project.initQ(InitHydOption.Save);
-      let qstep = 1;
-      let qIter = 0;
       do {
         checkAbort();
-        project.runQ();
-        qstep = project.nextQ();
-        qIter++;
-        if (qIter % 8 === 0 && opts?.yieldBetweenSteps !== false) {
+        const tSec = project.runH();
+        let iters = 0;
+        let errH = 0;
+        try {
+          iters = Math.round(project.getStatistic(AnalysisStatistic.Iterations));
+          errH = project.getStatistic(AnalysisStatistic.MaxHeadError);
+        } catch {
+          // ignore if stat unavailable
+        }
+        stepStats.push({ iterations: iters, maxHeadError: errH });
+
+        tstep = project.nextH();
+        stepIdx++;
+        if (stepIdx > maxHydraulicSteps) {
+          break;
+        }
+        const pct = Math.min(74, 16 + Math.round((stepIdx / totalSteps) * 58));
+        emitProgress(pct, `EPANET 2.2 · ${formatHourLabel(tSec / 3600)}`);
+
+        if (tstep > 0 && opts?.yieldBetweenSteps !== false) {
           await new Promise((r) => setTimeout(r, 1));
         }
-      } while (qstep > 0);
-      project.closeQ();
-      qualOpened = false;
+      } while (tstep > 0);
+
+      project.saveH();
+      project.closeH();
+      hydOpened = false;
+    } catch (hydErr) {
+      if (hydErr instanceof Error && hydErr.name === 'AbortError') {
+        throw hydErr;
+      }
+      // Close hydraulics & project first so EPANET flushes the full .rpt error/warning buffer
+      try {
+        if (hydOpened) {
+          project.closeH();
+          hydOpened = false;
+        }
+      } catch {
+        // ignore
+      }
+      try {
+        if (!projClosed) {
+          project.close();
+          projClosed = true;
+        }
+      } catch {
+        // ignore
+      }
+      const fullRpt = readFullRptText(ws, rptName);
+      const rptDetails = extractRptInputErrors(ws, rptName);
+      resetEpanetWorkspaceCache();
+      const baseMsg = cleanEpanetErrorMessage(
+        hydErr instanceof Error ? hydErr.message : String(hydErr)
+      );
+      if (rptDetails.length > 0) {
+        throw new EpanetSimulationError(`${baseMsg} — ${rptDetails.join(' | ')}`, fullRpt || undefined);
+      }
+      if (/Error\s+110\b/i.test(baseMsg)) {
+        throw new EpanetSimulationError(
+          lang === 'en'
+            ? `${baseMsg}. Check for closed valves/pumps isolating demands, invalid pump curves, or conflicting PRV/FCV controls.`
+            : `${baseMsg}. Periksa pipa/katup/pompa tertutup yang memutus suplai, kurva pompa tidak valid, atau konflik pengaturan katup (PRV/FCV).`,
+          fullRpt || undefined
+        );
+      }
+      throw new EpanetSimulationError(baseMsg, fullRpt || undefined);
     }
 
-    opts?.onProgress?.(92, lang === 'en' ? 'Reading binary results...' : 'Membaca hasil biner EPANET 2.2...');
+    // Binary Result & Water Quality Pass:
+    // In OWA EPANET 2.2, openQ/initQ(Save)/runQ/nextQ/closeQ writes all EPS hydraulic
+    // reporting periods into the binary output file even when Quality is NONE.
+    emitProgress(
+      78,
+      network.options.qualityType !== 'NONE'
+        ? lang === 'en'
+          ? `Running water quality (${network.options.qualityType})...`
+          : `Simulasi kualitas air (${network.options.qualityType})...`
+        : lang === 'en'
+          ? 'Writing EPS hydraulic timesteps...'
+          : 'Menyusun hasil langkah waktu EPS...',
+      true
+    );
+    project.openQ();
+    qualOpened = true;
+    project.initQ(InitHydOption.Save);
+    let qstep = 1;
+    let qIter = 0;
+    do {
+      checkAbort();
+      project.runQ();
+      qstep = project.nextQ();
+      qIter++;
+      if (qIter > maxQualitySteps) break;
+      if (qIter % 8 === 0 && opts?.yieldBetweenSteps !== false) {
+        await new Promise((r) => setTimeout(r, 1));
+      }
+    } while (qstep > 0);
+    project.closeQ();
+    qualOpened = false;
+
+    emitProgress(
+      92,
+      lang === 'en' ? 'Reading binary results...' : 'Membaca hasil biner EPANET 2.2...',
+      true
+    );
     project.report();
     project.close();
-    projOpened = false;
+    projClosed = true;
 
     const rawBin = ws.readFile(binName, 'binary');
-    const reportText = String(ws.readFile(rptName) ?? '');
+    const rawReportText = String(ws.readFile(rptName) ?? '');
     const parsed = readBinary(rawBin);
 
     const periods = parsed.prolog.reportingPeriods;
@@ -341,12 +578,63 @@ export async function runEpanetWasmCore(
     }
 
     const negArr = Array.from(negNodes);
+    const reportNoteLines: string[] = [];
     const { diagnostics, warnings, hasErrors } = analyzeEpanetReport(
-      reportText,
+      rawReportText,
       negArr,
       network,
       lang
     );
+
+    if (
+      connectivity.disconnectedNodeIds.length > 0 ||
+      connectivity.disconnectedLinkIds.length > 0
+    ) {
+      const sampleNodes = connectivity.disconnectedNodeIds.slice(0, 8).join(', ');
+      const extraNodes =
+        connectivity.disconnectedNodeIds.length > 8
+          ? ` (+${connectivity.disconnectedNodeIds.length - 8})`
+          : '';
+      const discMsg =
+        lang === 'en'
+          ? `${connectivity.disconnectedNodeIds.length} node(s) and ${connectivity.disconnectedLinkIds.length} link(s) are not connected to any Reservoir/Tank (${sampleNodes}${extraNodes}). Excluded automatically so the connected network could be solved without EPANET Error 110/233.`
+          : `${connectivity.disconnectedNodeIds.length} node dan ${connectivity.disconnectedLinkIds.length} pipa/link tidak terhubung ke Reservoir/Tangki mana pun (${sampleNodes}${extraNodes}). Elemen terisolasi dilewati otomatis agar jaringan utama tetap tersimulasi tanpa EPANET Error 110/233.`;
+      diagnostics.unshift({
+        code: 'WARN-DISCONNECTED',
+        severity: 'warning',
+        title: tr.errors.disconnectedTitle,
+        message: discMsg,
+        suggestion: tr.errors.disconnectedFix,
+        assetIds: connectivity.disconnectedNodeIds.slice(0, 50),
+      });
+      warnings.unshift(`${tr.errors.disconnectedTitle}: ${discMsg}`);
+      reportNoteLines.push(`INDOPANET NOTICE: ${discMsg}`);
+    }
+
+    if (connectivity.selfLoopLinkIds.length > 0) {
+      const loopMsg =
+        lang === 'en'
+          ? `${connectivity.selfLoopLinkIds.length} self-loop link(s) (${connectivity.selfLoopLinkIds.slice(0, 6).join(', ')}) have identical start and end nodes and were skipped.`
+          : `${connectivity.selfLoopLinkIds.length} link self-loop (${connectivity.selfLoopLinkIds.slice(0, 6).join(', ')}) memiliki node awal dan akhir yang sama sehingga dilewati otomatis.`;
+      diagnostics.push({
+        code: 'WARN-SELF-LOOP',
+        severity: 'warning',
+        title: lang === 'en' ? 'Self-Loop Link Skipped' : 'Link Self-Loop Dilewati',
+        message: loopMsg,
+        suggestion:
+          lang === 'en'
+            ? 'Delete or reconnect the self-loop pipe to two distinct nodes.'
+            : 'Hapus atau sambungkan ulang pipa self-loop ke dua node yang berbeda.',
+        assetIds: connectivity.selfLoopLinkIds.slice(0, 20),
+      });
+      warnings.push(loopMsg);
+      reportNoteLines.push(`INDOPANET NOTICE: ${loopMsg}`);
+    }
+
+    const reportText =
+      reportNoteLines.length > 0
+        ? `${reportNoteLines.join('\n')}\n\n${rawReportText}`
+        : rawReportText;
 
     const summary: SimulationSummary = {
       minPressure: globalMinP === Infinity ? 0 : globalMinP,
@@ -362,7 +650,7 @@ export async function runEpanetWasmCore(
       convergedAllSteps: !hasErrors,
     };
 
-    opts?.onProgress?.(100, tr.completed);
+    emitProgress(100, tr.completed, true);
     return {
       timesteps,
       summary,
@@ -373,6 +661,11 @@ export async function runEpanetWasmCore(
       hasErrors,
       reportText,
     };
+  } catch (err) {
+    if (!(err instanceof Error && err.name === 'AbortError')) {
+      resetEpanetWorkspaceCache();
+    }
+    throw err;
   } finally {
     try {
       if (hydOpened) project.closeH();
@@ -385,7 +678,7 @@ export async function runEpanetWasmCore(
       // ignore
     }
     try {
-      if (projOpened) project.close();
+      if (!projClosed) project.close();
     } catch {
       // ignore
     }
@@ -414,17 +707,24 @@ export async function runFireFlowViaEpanetWasm(
   const baseTs = baseSim.timesteps[0];
   if (!baseTs) return [];
 
+  const connectivity = analyzeHydraulicConnectivity(snapshotNet);
   const ws = await getEpanetWorkspace();
-  const baseInp = exportToInp(snapshotNet, { forSimulation: true });
+  const baseInp = exportToInp(snapshotNet, {
+    forSimulation: true,
+    reachableNodeIds: connectivity.reachableNodeIds,
+    reachableLinkIds: connectivity.reachableLinkIds,
+  });
   const junctionIds = Object.keys(network.nodes).filter(
-    (id) => network.nodes[id].type === 'junction' && network.nodes[id].enabled !== false
+    (id) =>
+      network.nodes[id].type === 'junction' &&
+      network.nodes[id].enabled !== false &&
+      connectivity.reachableNodeIds.has(id)
   );
 
   const solveSingleFireDemand = (targetJunctionId: string, extraFlow: number) => {
-    const runId = `ff_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
-    const inpName = `${runId}.inp`;
-    const rptName = `${runId}.rpt`;
-    const binName = `${runId}.bin`;
+    const inpName = 'ff_active.inp';
+    const rptName = 'ff_active.rpt';
+    const binName = 'ff_active.bin';
     ws.writeFile(inpName, baseInp);
     const proj = new Project(ws);
     try {

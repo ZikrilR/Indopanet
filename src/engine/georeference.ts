@@ -139,6 +139,7 @@ export function applyPanScaleRotate(
   const nextZones = network.zones?.map((z) => ({
     ...z,
     coordinates: z.coordinates.map((c) => xf(c.lat, c.lng)),
+    ...(z.rings ? { rings: z.rings.map((ring) => ring.map((c) => xf(c.lat, c.lng))) } : {}),
   }));
 
   return finalizeTransformedNetwork(
@@ -251,6 +252,7 @@ export function applyTwoPointAffineFit(
   const nextZones = network.zones?.map((z) => ({
     ...z,
     coordinates: z.coordinates.map((c) => xf(c.lat, c.lng)),
+    ...(z.rings ? { rings: z.rings.map((ring) => ring.map((c) => xf(c.lat, c.lng))) } : {}),
   }));
 
   return finalizeTransformedNetwork(

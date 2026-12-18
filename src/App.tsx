@@ -9,6 +9,7 @@ import {
   CustomMapLayer,
   CustomerPoint,
   ElevationSourceId,
+  ElevationUnit,
   HydraulicNetwork,
   LatLngPoint,
   LinkColorBy,
@@ -37,20 +38,27 @@ import {
   TraceMode,
   UserDemLayerConfig,
   ValveCriticalityResult,
+  ZoneColorBy,
+  ZoneLabelBy,
+  ZonePaletteId,
+  ZonePolygon,
 } from './engine/types';
-import { buildEmptyNetwork } from './engine/pipeLibraryPresets';
+import { buildEmptyNetwork, sanitizeLoadedNetwork } from './engine/pipeLibraryPresets';
 import {
   findHydraulicPath,
   runHydraulicSimulationAsync,
 } from './engine/solver';
+import { EpanetSimulationError } from './engine/epanetRunnerCore';
+import { analyzeEpanetReport } from './engine/reportDiagnostics';
 import { I18nProvider } from './i18n/I18nContext';
 import { parseInpFile, validateCoordinateBounds } from './engine/inpParser';
 import { exportResultsCSV, exportToGeoJSON, exportToInp } from './engine/inpExporter';
 import { exportResultsXlsx } from './engine/xlsxExporter';
 import { applyUtmZoneConversion } from './engine/georeference';
-import { getUtmZoneInfo } from './engine/utmProjection';
+import { getUtmZoneInfo, resolveProjectionSync } from './engine/utmProjection';
 import { parseZipArchive } from './utils/zipBuilder';
 import { calculatePolylineLengthMeters, getUnitConversion } from './engine/units';
+import { getLocalizedShortcutGroups } from './data/keyboardShortcuts';
 import {
   allocateCustomerPoints,
   deleteAssetsFromNetwork,
@@ -65,11 +73,30 @@ import {
   traceNetwork,
 } from './engine/reviewAndTools';
 import {
+  ProfileSamplePoint,
+  replaceSplitPipeInProfileIds,
+} from './engine/elevationProfile';
+import {
+  ConnectivitySubnetwork,
+  connectCustomerPointToTarget,
+  CustomerConnectTarget,
+  mergeNodeIntoTarget,
+  snapNodeOntoPipe,
+} from './engine/nodeSnapTopology';
+import {
+  deletePipeVertex,
+  insertPipeVertexAtPoint,
+  movePipeVertex,
+} from './engine/vertexEditing';
+import {
   ELEVATION_SOURCES,
   fetchBatchElevationsMeters,
   isWithinIndonesiaBounds,
   parseUserDemFile,
+  removeDemSourceOption,
+  restoreAllDemSourceIds,
   sampleActiveDemElevationMeters,
+  validateIndonesiaCoordinates,
 } from './services/elevationService';
 import {
   buildIndopanetProjectPayload,
@@ -90,6 +117,8 @@ import { GisNetworkCanvas, LinkEditMode } from './components/GisNetworkCanvas';
 import { RightSidePanel } from './components/RightSidePanel';
 import { BottomPanelTab, BottomWorkspacePanel } from './components/BottomWorkspacePanel';
 import { StatusBar } from './components/StatusBar';
+import { ScriptExecutionModal } from './components/ScriptExecutionModal';
+import { DemandsModal } from './components/DemandsModal';
 import {
   AboutLicenseModal,
   AssetSearchModal,
@@ -101,11 +130,17 @@ import {
 } from './components/EpanetModals';
 import { GeoreferenceModal } from './components/GeoreferenceModal';
 import { LocalProjectsModal } from './components/LocalProjectsModal';
-import { DesktopExeModal } from './components/DesktopExeModal';
+import { PwaInstallModal } from './components/PwaInstallModal';
+import { usePWAInstall } from './hooks/usePWAInstall';
 import { AssetDetailModal, DetailModalTarget } from './components/AssetDetailModal';
 import { CustomerPointWizardModal } from './components/CustomerPointWizardModal';
 import { CustomerAllocationModal } from './components/CustomerAllocationModal';
+import { ZoneImportSummary, ZoneImportWizardModal } from './components/ZoneImportWizardModal';
 import { ModelBuilderModal } from './components/ModelBuilderModal';
+import {
+  computeZonesBoundingBox,
+  tagNetworkAssetsWithZones,
+} from './engine/zoneImporters';
 import type { BuildNetworkOutput } from './engine/gisModelBuilder';
 import { isDesktopAppRuntime } from './utils/runtimeEnv';
 import {
@@ -114,19 +149,45 @@ import {
 } from './services/agentTools';
 import { IndopanetAgentDrawer } from './components/IndopanetAgentDrawer';
 import { HelpIndopanetModal } from './components/HelpIndopanetModal';
+import { DonateModal } from './components/DonateModal';
+import { FeedbackModal } from './components/FeedbackModal';
+import { DemoSimulationModal } from './components/DemoSimulationModal';
+import { ElevationProfileModal } from './components/ElevationProfileModal';
+import { AppLoadingScreen } from './components/AppLoadingScreen';
+import { NotificationCenter } from './components/NotificationCenter';
+import {
+  classifyNotificationTone,
+  getNotificationDurationMs,
+  NotificationItem,
+} from './engine/notificationClassifier';
+import { shouldShowWelcomeOnStartup } from './engine/startupState';
+import { DemoSimulationScenario } from './engine/demoNetworks';
 
 const THEME_KEY = 'indopanet_dark_mode';
 const SYMBOLOGY_THEMES_KEY = 'indopanet_symbology_themes_v1';
 const AUTOSAVE_NETWORK_KEY = 'indopanet_autosave_v1';
 const LANG_STORAGE_KEY = 'indopanet_lang_v1';
+const BASEMAP_STORAGE_KEY = 'indopanet_basemap_v1';
+const DISPLAY_UNIT_STORAGE_KEY = 'indopanet_display_unit_v1';
+
+const VALID_BASEMAP_STYLES: ReadonlySet<BasemapStyle> = new Set([
+  'carto-light',
+  'carto-dark',
+  'osm',
+  'satellite',
+  'satellite-hybrid',
+  'topo',
+  'cad-grid',
+]);
 
 function loadInitialNetwork(): HydraulicNetwork {
   try {
     const raw = localStorage.getItem(AUTOSAVE_NETWORK_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as HydraulicNetwork;
-      if (parsed && parsed.nodes && parsed.links && parsed.options) {
-        return parsed;
+      const parsed: unknown = JSON.parse(raw);
+      const sanitized = sanitizeLoadedNetwork(parsed);
+      if (sanitized) {
+        return sanitized;
       }
     }
   } catch {
@@ -156,20 +217,6 @@ const FULL_SR_COLUMNS: SrColumnKey[] = [
   'coords',
 ];
 
-function pointInRing(lat: number, lng: number, ring: number[][]): boolean {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i][0];
-    const yi = ring[i][1];
-    const xj = ring[j][0];
-    const yj = ring[j][1];
-    const intersect =
-      yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi + 1e-12) + xi;
-    if (intersect) inside = !inside;
-  }
-  return inside;
-}
-
 function generateNextId(prefix: string, existingMap: Record<string, unknown>): string {
   let n = Object.keys(existingMap).length + 1;
   while (existingMap[`${prefix}-${n}`]) {
@@ -183,7 +230,11 @@ export default function App() {
   const networkRef = useRef<HydraulicNetwork>(network);
   networkRef.current = network;
   const [past, setPast] = useState<HydraulicNetwork[]>([]);
+  const pastRef = useRef<HydraulicNetwork[]>(past);
+  pastRef.current = past;
   const [future, setFuture] = useState<HydraulicNetwork[]>([]);
+  const futureRef = useRef<HydraulicNetwork[]>(future);
+  futureRef.current = future;
   const [isDirty, setIsDirty] = useState(false);
 
   const [simResult, setSimResult] = useState<SimulationResult | null>(null);
@@ -209,13 +260,59 @@ export default function App() {
   });
 
   // Map & Symbology states
-  const [basemap, setBasemap] = useState<BasemapStyle>('carto-light');
+  const [basemap, setBasemap] = useState<BasemapStyle>(() => {
+    try {
+      const saved = localStorage.getItem(BASEMAP_STORAGE_KEY) as BasemapStyle | null;
+      if (saved && VALID_BASEMAP_STYLES.has(saved)) return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'carto-light';
+  });
   const [basemapVisible, setBasemapVisible] = useState(true);
   const [activeTool, setActiveTool] = useState<MapTool>('select');
   const [areaSelectionMode, setAreaSelectionMode] = useState<AreaSelectionMode>('rectangle');
   const [traceMode, setTraceMode] = useState<TraceMode>('boundary');
   const [linkEditMode, setLinkEditMode] = useState<LinkEditMode | null>(null);
+  const [connectingCustomerId, setConnectingCustomerId] = useState<string | null>(null);
+  const [defaultPipeDiameter, setDefaultPipeDiameter] = useState<number>(() =>
+    getUnitConversion(network.options.flowUnits).isSI ? 200 : 8
+  );
+  const [defaultPipeRoughness, setDefaultPipeRoughness] = useState<number>(() =>
+    network.options.headlossFormula === 'H-W'
+      ? 130
+      : network.options.headlossFormula === 'C-M'
+        ? 0.013
+        : 0.1
+  );
+  const prevUnitIsSIRef = useRef<boolean>(getUnitConversion(network.options.flowUnits).isSI);
+  const prevHeadlossFormulaRef = useRef<string>(network.options.headlossFormula);
+  useEffect(() => {
+    const isSI = getUnitConversion(network.options.flowUnits).isSI;
+    if (prevUnitIsSIRef.current !== isSI) {
+      prevUnitIsSIRef.current = isSI;
+      setDefaultPipeDiameter(isSI ? 200 : 8);
+    }
+    const formula = network.options.headlossFormula;
+    if (prevHeadlossFormulaRef.current !== formula) {
+      prevHeadlossFormulaRef.current = formula;
+      setDefaultPipeRoughness(formula === 'H-W' ? 130 : formula === 'C-M' ? 0.013 : 0.1);
+    }
+  }, [network.options.flowUnits, network.options.headlossFormula]);
   const [selectedAssets, setSelectedAssets] = useState<AssetSelectionItem[]>([]);
+  useEffect(() => {
+    if (!connectingCustomerId) return;
+    if (
+      activeTool !== 'select' ||
+      linkEditMode !== null ||
+      !network.customerPoints?.[connectingCustomerId] ||
+      selectedAssets.length !== 1 ||
+      selectedAssets[0]?.kind !== 'customer' ||
+      selectedAssets[0]?.id !== connectingCustomerId
+    ) {
+      setConnectingCustomerId(null);
+    }
+  }, [connectingCustomerId, activeTool, linkEditMode, network.customerPoints, selectedAssets]);
   const [nodeColorBy, setNodeColorBy] = useState<NodeColorBy>('pressure');
   const [nodeRangeMode, setNodeRangeMode] = useState<SymbologyRangeMode>('pretty');
   const [nodeRamp, setNodeRamp] = useState<ColorRampId>('yl-gn-bu');
@@ -241,27 +338,56 @@ export default function App() {
   const [savedThemes, setSavedThemes] = useState<SymbologyTheme[]>(() => {
     try {
       const raw = localStorage.getItem(SYMBOLOGY_THEMES_KEY);
-      return raw ? (JSON.parse(raw) as SymbologyTheme[]) : [];
+      if (!raw) return [];
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(
+        (item): item is SymbologyTheme =>
+          typeof item === 'object' &&
+          item !== null &&
+          typeof (item as SymbologyTheme).id === 'string' &&
+          typeof (item as SymbologyTheme).name === 'string'
+      );
     } catch {
       return [];
     }
   });
   const [activeThemeId, setActiveThemeId] = useState<string>('new-theme');
   const [showZones, setShowZones] = useState(false);
+  const [zoneColorBy, setZoneColorBy] = useState<ZoneColorBy>('label');
+  const [zonePalette, setZonePalette] = useState<ZonePaletteId>('spectrum-10');
+  const [zoneLabelBy, setZoneLabelBy] = useState<ZoneLabelBy>('none');
+  const [defaultZoneColor, setDefaultZoneColor] = useState<string>('#8b5cf6');
   const [showCustomerPoints, setShowCustomerPoints] = useState(true);
   const [showFlowArrows, setShowFlowArrows] = useState(true);
   const [gisOverlay, setGisOverlay] = useState<GeoJSON.FeatureCollection | null>(null);
   const [gisOverlayRaw, setGisOverlayRaw] = useState<string | undefined>(undefined);
   const [customMapLayers, setCustomMapLayers] = useState<CustomMapLayer[]>([]);
   const [elevationSource, setElevationSource] = useState<ElevationSourceId>('srtm-regional');
+  const [visibleDemSourceIds, setVisibleDemSourceIds] = useState<ElevationSourceId[]>(() =>
+    restoreAllDemSourceIds()
+  );
   const [autoSrtmElevation, setAutoSrtmElevation] = useState<boolean>(true);
   const [datumOffsetM, setDatumOffsetM] = useState<number>(0);
   const [userDem, setUserDem] = useState<UserDemLayerConfig | null>(null);
+  const [displayLengthUnit, setDisplayLengthUnit] = useState<ElevationUnit>(() => {
+    try {
+      const saved = localStorage.getItem(DISPLAY_UNIT_STORAGE_KEY);
+      if (saved === 'm' || saved === 'ft') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return getUnitConversion(network.options.flowUnits).isSI ? 'm' : 'ft';
+  });
+  const handleToggleDisplayLengthUnit = useCallback(() => {
+    setDisplayLengthUnit((prev) => (prev === 'm' ? 'ft' : 'm'));
+  }, []);
   const [sensorObservations, setSensorObservations] = useState<SensorObservation[]>([]);
   const [focusTarget, setFocusTarget] = useState<{
     lat: number;
     lng: number;
     zoom?: number;
+    bounds?: [[number, number], [number, number]];
     ts: number;
   } | null>(null);
   const [currentViewport, setCurrentViewport] = useState<{
@@ -273,30 +399,60 @@ export default function App() {
   // Panels visibility & active tabs
   const [leftPanelOpen, setLeftPanelOpen] = useState(false);
   const [leftTab, setLeftTab] = useState<LeftActivityTab>('review');
+  const [reviewRefreshNonce, setReviewRefreshNonce] = useState(0);
   const [rightPanelOpen, setRightPanelOpen] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 900 : true
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
   const [rightTab, setRightTab] = useState<'asset' | 'map'>('asset');
   const [bottomPanelOpen, setBottomPanelOpen] = useState(false);
   const [bottomTab, setBottomTab] = useState<BottomPanelTab>('tables');
   const [srVisibleColumns, setSrVisibleColumns] = useState<SrColumnKey[]>(COMPACT_SR_COLUMNS);
 
+  // Initial branded loading splash (can be skipped via ?autostart=1)
+  const isAutostartSkip = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('autostart') === '1';
+  }, []);
+  const [showBootSplash, setShowBootSplash] = useState<boolean>(() => !isAutostartSkip);
+  const handleBootSplashComplete = useCallback(() => {
+    setShowBootSplash(false);
+  }, []);
+
   // Modals & Detail state
-  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  // Show WelcomeModal immediately after loading if no project work exists yet;
+  // otherwise resume directly into the active project workspace.
+  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(() =>
+    shouldShowWelcomeOnStartup(network, isAutostartSkip)
+  );
   const [simSettingsOpen, setSimSettingsOpen] = useState(false);
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [aboutModalOpen, setAboutModalOpen] = useState(false);
-  const [desktopExeModalOpen, setDesktopExeModalOpen] = useState(false);
+  const [pwaInstallModalOpen, setPwaInstallModalOpen] = useState(false);
+  const {
+    isInstallable: isPwaInstallable,
+    isInstalled: isPwaInstalled,
+    isIOS: isPwaIOS,
+    install: triggerPwaInstall,
+  } = usePWAInstall();
   const [georefOpen, setGeorefOpen] = useState(false);
   const [exportGeoJsonOpen, setExportGeoJsonOpen] = useState(false);
   const [operationalModalTab, setOperationalModalTab] = useState<OperationalTab | null>(null);
   const [projectsModalOpen, setProjectsModalOpen] = useState(false);
   const [customerWizardOpen, setCustomerWizardOpen] = useState(false);
+  const [zoneImportOpen, setZoneImportOpen] = useState(false);
   const [customerAllocOpen, setCustomerAllocOpen] = useState(false);
   const [modelBuilderOpen, setModelBuilderOpen] = useState(false);
   const [helpIndopanetOpen, setHelpIndopanetOpen] = useState(false);
+  const [donateModalOpen, setDonateModalOpen] = useState(false);
+  const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
+  const [demoModalOpen, setDemoModalOpen] = useState(false);
+  const [elevationProfileLinkIds, setElevationProfileLinkIds] = useState<string[]>([]);
+  const [elevationProfileScrubPoint, setElevationProfileScrubPoint] =
+    useState<ProfileSamplePoint | null>(null);
+  const [elevationProfilePeakPoint, setElevationProfilePeakPoint] =
+    useState<ProfileSamplePoint | null>(null);
   const isDesktopRuntime = useMemo(() => isDesktopAppRuntime(), []);
   const [aiAgentOpen, setAiAgentOpen] = useState(false);
   const [detailTarget, setDetailTarget] = useState<DetailModalTarget | null>(null);
@@ -313,6 +469,9 @@ export default function App() {
   // Scripts & Scenarios
   const [scriptCode, setScriptCode] = useState<string>(EPANETJS_EXAMPLE_SCRIPTS[1].code);
   const [scriptOutput, setScriptOutput] = useState<ScriptExecutionResult | null>(null);
+  const [scriptModalOpen, setScriptModalOpen] = useState(false);
+  const [demandsModalOpen, setDemandsModalOpen] = useState(false);
+  const [activeScriptTitle, setActiveScriptTitle] = useState<string | null>(null);
   const [scenariosEnabled, setScenariosEnabled] = useState(false);
   const [scenarios, setScenarios] = useState<ScenarioRecord[]>([]);
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
@@ -325,11 +484,21 @@ export default function App() {
   const activeFileHandleRef = useRef<LocalFileHandle | null>(null);
   const fallbackFileInputRef = useRef<HTMLInputElement | null>(null);
   const calibrationSensorRef = useRef<HTMLInputElement | null>(null);
+  const datumSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const moveNodeDemTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isFetchingDem, setIsFetchingDem] = useState(false);
 
-  const [bannerMessage, setBannerMessage] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const lastToastRef = useRef<{ msg: string; ts: number } | null>(null);
 
-  // Auto-save active network locally & run initial WASM solve if restoring a saved non-empty network
+  useEffect(() => {
+    return () => {
+      if (moveNodeDemTimerRef.current) clearTimeout(moveNodeDemTimerRef.current);
+      if (datumSyncTimerRef.current) clearTimeout(datumSyncTimerRef.current);
+    };
+  }, []);
+
+  // Persist user UI preferences locally
   useEffect(() => {
     try {
       localStorage.setItem(LANG_STORAGE_KEY, lang);
@@ -339,14 +508,86 @@ export default function App() {
   }, [lang]);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
+    try {
+      localStorage.setItem(BASEMAP_STORAGE_KEY, basemap);
+    } catch {
+      // ignore
+    }
+  }, [basemap]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DISPLAY_UNIT_STORAGE_KEY, displayLengthUnit);
+    } catch {
+      // ignore
+    }
+  }, [displayLengthUnit]);
+
+  useEffect(() => {
+    let idleId: number | null = null;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const writeAutosave = () => {
       try {
-        localStorage.setItem(AUTOSAVE_NETWORK_KEY, JSON.stringify(network));
+        const nodeCount = Object.keys(network.nodes).length;
+        if (nodeCount > 3500) return;
+        const payload =
+          network.coordinateBounds?.rawProjectedCoords && nodeCount > 500
+            ? {
+                ...network,
+                coordinateBounds: {
+                  ...network.coordinateBounds,
+                  rawProjectedCoords: undefined,
+                },
+              }
+            : network;
+        localStorage.setItem(AUTOSAVE_NETWORK_KEY, JSON.stringify(payload));
       } catch {
         // ignore quota errors
       }
-    }, 350);
-    return () => clearTimeout(timer);
+    };
+    const timer = setTimeout(() => {
+      if (typeof win.requestIdleCallback === 'function') {
+        idleId = win.requestIdleCallback(writeAutosave, { timeout: 1000 });
+      } else {
+        writeAutosave();
+      }
+    }, 1200);
+    const flushAutosaveNow = () => {
+      const current = networkRef.current;
+      try {
+        const nodeCount = Object.keys(current.nodes).length;
+        if (nodeCount > 3500) return;
+        const payload =
+          current.coordinateBounds?.rawProjectedCoords && nodeCount > 500
+            ? {
+                ...current,
+                coordinateBounds: {
+                  ...current.coordinateBounds,
+                  rawProjectedCoords: undefined,
+                },
+              }
+            : current;
+        localStorage.setItem(AUTOSAVE_NETWORK_KEY, JSON.stringify(payload));
+      } catch {
+        // ignore quota errors
+      }
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushAutosaveNow();
+    };
+    window.addEventListener('beforeunload', flushAutosaveNow);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      clearTimeout(timer);
+      if (idleId !== null && typeof win.cancelIdleCallback === 'function') {
+        win.cancelIdleCallback(idleId);
+      }
+      window.removeEventListener('beforeunload', flushAutosaveNow);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, [network]);
 
   useEffect(() => {
@@ -371,7 +612,7 @@ export default function App() {
 
   useEffect(() => {
     const onResize = () => {
-      if (window.innerWidth < 768) {
+      if (window.innerWidth < 1024) {
         setRightPanelOpen(false);
         setLeftPanelOpen(false);
       }
@@ -392,7 +633,30 @@ export default function App() {
   }, [darkMode]);
 
   const showToast = useCallback((msg: string) => {
-    setBannerMessage(msg);
+    const trimmed = msg.trim();
+    if (!trimmed) return;
+    const now = Date.now();
+    if (
+      lastToastRef.current &&
+      lastToastRef.current.msg === trimmed &&
+      now - lastToastRef.current.ts < 450
+    ) {
+      return;
+    }
+    lastToastRef.current = { msg: trimmed, ts: now };
+    const tone = classifyNotificationTone(trimmed);
+    const item: NotificationItem = {
+      id: `ntf_${now}_${Math.random().toString(36).slice(2, 7)}`,
+      message: trimmed,
+      tone,
+      createdAt: now,
+      durationMs: getNotificationDurationMs(tone),
+    };
+    setNotifications((prev) => [...prev.slice(-2), item]);
+  }, []);
+
+  const handleDismissNotification = useCallback((id: string) => {
+    setNotifications((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
   // EPS playback timer
@@ -405,44 +669,61 @@ export default function App() {
     return () => clearInterval(timer);
   }, [isPlayingEps, playSpeed, simResult]);
 
-  // Network mutation helper with Undo/Redo history
+  // Network mutation helper with Undo/Redo history (ref-backed to avoid nested setState updaters)
+  const resetHistory = useCallback(() => {
+    pastRef.current = [];
+    futureRef.current = [];
+    setPast([]);
+    setFuture([]);
+  }, []);
+
   const commitNetwork = useCallback((updater: (prev: HydraulicNetwork) => HydraulicNetwork) => {
     userTouchedModelRef.current = true;
-    setNetwork((prev) => {
-      const next = updater(prev);
-      setPast((p) => [...p.slice(-39), prev]);
-      setFuture([]);
-      return next;
-    });
+    const prev = networkRef.current;
+    const next = updater(prev);
+    if (next === prev) return;
+    const nextPast = [...pastRef.current.slice(-39), prev];
+    pastRef.current = nextPast;
+    futureRef.current = [];
+    networkRef.current = next;
+    setPast(nextPast);
+    setFuture([]);
+    setNetwork(next);
     setIsDirty(true);
   }, []);
 
   const handleUndo = useCallback(() => {
     userTouchedModelRef.current = true;
-    setPast((p) => {
-      if (p.length === 0) return p;
-      const previous = p[p.length - 1];
-      setNetwork((curr) => {
-        setFuture((f) => [curr, ...f]);
-        return previous;
-      });
-      setIsDirty(true);
-      return p.slice(0, -1);
-    });
+    const p = pastRef.current;
+    if (p.length === 0) return;
+    const previous = p[p.length - 1];
+    const curr = networkRef.current;
+    const nextPast = p.slice(0, -1);
+    const nextFuture = [curr, ...futureRef.current];
+    pastRef.current = nextPast;
+    futureRef.current = nextFuture;
+    networkRef.current = previous;
+    setPast(nextPast);
+    setFuture(nextFuture);
+    setNetwork(previous);
+    setIsDirty(true);
   }, []);
 
   const handleRedo = useCallback(() => {
     userTouchedModelRef.current = true;
-    setFuture((f) => {
-      if (f.length === 0) return f;
-      const next = f[0];
-      setNetwork((curr) => {
-        setPast((p) => [...p, curr]);
-        return next;
-      });
-      setIsDirty(true);
-      return f.slice(1);
-    });
+    const f = futureRef.current;
+    if (f.length === 0) return;
+    const next = f[0];
+    const curr = networkRef.current;
+    const nextPast = [...pastRef.current, curr];
+    const nextFuture = f.slice(1);
+    pastRef.current = nextPast;
+    futureRef.current = nextFuture;
+    networkRef.current = next;
+    setPast(nextPast);
+    setFuture(nextFuture);
+    setNetwork(next);
+    setIsDirty(true);
   }, []);
 
   const handleSelectAssets = useCallback((items: AssetSelectionItem[]) => {
@@ -457,7 +738,7 @@ export default function App() {
       handleSelectAssets([{ kind, id }]);
       if (kind === 'node') {
         const n = network.nodes[id];
-        if (n) setFocusTarget({ lat: n.lat, lng: n.lng, zoom: 16, ts: Date.now() });
+        if (n) setFocusTarget({ lat: n.lat, lng: n.lng, zoom: 17, ts: Date.now() });
       } else if (kind === 'link') {
         const l = network.links[id];
         const n1 = l ? network.nodes[l.fromNode] : undefined;
@@ -466,7 +747,7 @@ export default function App() {
           setFocusTarget({
             lat: (n1.lat + n2.lat) / 2,
             lng: (n1.lng + n2.lng) / 2,
-            zoom: 16,
+            zoom: 17,
             ts: Date.now(),
           });
         }
@@ -474,7 +755,8 @@ export default function App() {
         const cp = network.customerPoints?.[id];
         if (cp) setFocusTarget({ lat: cp.lat, lng: cp.lng, zoom: 17, ts: Date.now() });
       }
-      if (window.innerWidth >= 900) setRightPanelOpen(true);
+      setRightTab('asset');
+      if (window.innerWidth >= 768) setRightPanelOpen(true);
     },
     [network.nodes, network.links, network.customerPoints, handleSelectAssets]
   );
@@ -489,17 +771,19 @@ export default function App() {
   );
 
   const handleRunSimulation = useCallback(
-    async (openModal = true) => {
+    async (openModal = true, overrideNetwork?: HydraulicNetwork) => {
+      const targetNetwork = overrideNetwork ?? network;
+      const shouldOpenModal = typeof openModal === 'boolean' ? openModal : true;
       userTouchedModelRef.current = true;
       simAbortRef.current?.abort();
       const ctrl = new AbortController();
       simAbortRef.current = ctrl;
       setIsSimulating(true);
       setSimProgressPct(8);
-      setSimProgressLabel('Menyiapkan EPANET 2.2 WASM...');
+      setSimProgressLabel(lang === 'en' ? 'Preparing EPANET 2.2 WASM...' : 'Menyiapkan EPANET 2.2 WASM...');
 
       try {
-        const res = await runHydraulicSimulationAsync(network, {
+        const res = await runHydraulicSimulationAsync(targetNetwork, {
           signal: ctrl.signal,
           lang,
           onProgress: (pct, label) => {
@@ -513,19 +797,48 @@ export default function App() {
         }
         setTimestepIndex(0);
         setIsPlayingEps(false);
-        setBannerMessage(null);
-        if (openModal) setReportModalOpen(true);
+        setNotifications((prev) => prev.filter((n) => n.tone !== 'error'));
+        if (shouldOpenModal) setReportModalOpen(true);
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') {
           showToast(lang === 'en' ? 'Simulation aborted by user.' : 'Simulasi dihentikan oleh pengguna.');
         } else {
-          showToast(
+          const errMessage =
             err instanceof Error
               ? err.message
               : lang === 'en'
                 ? 'Simulation failed to run.'
-                : 'Simulasi gagal dijalankan.'
-          );
+                : 'Simulasi gagal dijalankan.';
+          const rawRpt =
+            err instanceof EpanetSimulationError && err.reportText
+              ? err.reportText
+              : errMessage;
+          const diag = analyzeEpanetReport(rawRpt, [], targetNetwork, lang);
+          const failedResult: SimulationResult = {
+            timesteps: [],
+            summary: {
+              minPressure: 0,
+              minPressureNodeId: '-',
+              maxPressure: 0,
+              maxPressureNodeId: '-',
+              maxVelocity: 0,
+              maxVelocityLinkId: '-',
+              totalDemandPeak: 0,
+              totalPumpEnergyKwh: 0,
+              dailyEnergyCost: 0,
+              negativePressureNodes: [],
+              convergedAllSteps: false,
+            },
+            warnings: diag.warnings.length > 0 ? diag.warnings : [errMessage],
+            diagnostics: diag.diagnostics,
+            computeTimeMs: 0,
+            engineUsed: 'epanet-wasm',
+            hasErrors: true,
+            reportText: rawRpt,
+          };
+          setSimResult(failedResult);
+          showToast(errMessage);
+          if (openModal) setReportModalOpen(true);
         }
       } finally {
         if (simAbortRef.current === ctrl) {
@@ -549,6 +862,14 @@ export default function App() {
     const outcome = deleteAssetsFromNetwork(network, selectedAssets);
     commitNetwork(() => outcome.network);
     setSelectedAssets([]);
+    setElevationProfileLinkIds((prev) => {
+      const remaining = prev.filter((id) => Boolean(outcome.network.links[id]));
+      if (remaining.length === 0 && prev.length > 0) {
+        setElevationProfileScrubPoint(null);
+        setElevationProfilePeakPoint(null);
+      }
+      return remaining;
+    });
     if (outcome.disconnectedCustomerCount > 0) {
       showToast(
         lang === 'en'
@@ -623,20 +944,26 @@ export default function App() {
 
   // CRUD handlers with NKRI Indonesia Bounds Validation & Auto-SRTM Elevation
   const handleCreateNode = useCallback(
-    (type: 'junction' | 'reservoir' | 'tank', lat: number, lng: number) => {
+    (
+      type: 'junction' | 'reservoir' | 'tank',
+      lat: number,
+      lng: number,
+      options?: { select?: boolean; silent?: boolean }
+    ): string | null => {
       if (!isSchematicMode && !isWithinIndonesiaBounds(lat, lng)) {
         showToast(
           lang === 'en'
             ? 'Coordinates are outside Indonesia (NKRI: 94.5°–141.5° E, -11.5°–6.5° S).'
             : 'Koordinat di luar wilayah Indonesia (NKRI: 94.5°–141.5° BT, -11.5°–6.5° LS).'
         );
-        return;
+        return null;
       }
 
+      const curNet = networkRef.current;
       const prefix = type === 'junction' ? 'J' : type === 'reservoir' ? 'R' : 'T';
-      const newId = generateNextId(prefix, network.nodes);
-      const firstNodeElev = Object.values(network.nodes)[0]?.elevation ?? 100;
-      const conv = getUnitConversion(network.options.flowUnits);
+      const newId = generateNextId(prefix, curNet.nodes);
+      const firstNodeElev = Object.values(curNet.nodes)[0]?.elevation ?? 100;
+      const conv = getUnitConversion(curNet.options.flowUnits);
       const srtmElevM =
         autoSrtmElevation && isWithinIndonesiaBounds(lat, lng)
           ? sampleActiveDemElevationMeters({ lat, lng }, elevationSource, datumOffsetM, userDem)
@@ -685,12 +1012,16 @@ export default function App() {
         ...prev,
         nodes: { ...prev.nodes, [newId]: newNode },
       }));
-      handleSelectAssets([{ kind: 'node', id: newId }]);
-      showToast(
-        lang === 'en'
-          ? `${type.toUpperCase()} ${newId} added${srtmElevM !== null ? ` (DEM ${baseElev} ${conv.lengthLabel})` : ''}.`
-          : `${type.toUpperCase()} ${newId} ditambahkan${srtmElevM !== null ? ` (DEM ${baseElev} ${conv.lengthLabel})` : ''}.`
-      );
+      if (options?.select !== false) {
+        handleSelectAssets([{ kind: 'node', id: newId }]);
+      }
+      if (!options?.silent) {
+        showToast(
+          lang === 'en'
+            ? `${type.toUpperCase()} ${newId} added${srtmElevM !== null ? ` (DEM ${baseElev} ${conv.lengthLabel})` : ''}.`
+            : `${type.toUpperCase()} ${newId} ditambahkan${srtmElevM !== null ? ` (DEM ${baseElev} ${conv.lengthLabel})` : ''}.`
+        );
+      }
 
       // Optional Copernicus online refinement when enabled & reachable
       if (
@@ -725,11 +1056,11 @@ export default function App() {
             // Keep deterministic SRTM elevation
           });
       }
+
+      return newId;
     },
     [
       isSchematicMode,
-      network.nodes,
-      network.options.flowUnits,
       autoSrtmElevation,
       datumOffsetM,
       elevationSource,
@@ -752,32 +1083,31 @@ export default function App() {
         return;
       }
 
-      const existing = network.customerPoints ?? {};
+      const curNet = networkRef.current;
+      const existing = curNet.customerPoints ?? {};
       const newId = generateNextId('SR', existing);
       const draftCp: CustomerPoint = {
         id: newId,
-        label: `Pelanggan ${newId}`,
+        label: newId,
         lat,
         lng,
         baseDemand: 0.25,
       };
-      const nextNet: HydraulicNetwork = {
-        ...network,
-        customerPoints: { ...existing, [newId]: draftCp },
-      };
-      const { updated } = allocateCustomerPoints(nextNet, 350);
       commitNetwork((prev) => ({
         ...prev,
-        customerPoints: updated,
+        customerPoints: { ...(prev.customerPoints ?? {}), [newId]: draftCp },
       }));
-      const alloc = updated[newId];
+      handleSelectAssets([{ kind: 'customer', id: newId }]);
+      if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+        setRightPanelOpen(true);
+      }
       showToast(
-        alloc?.allocatedNodeId
-          ? `${newId} ditambahkan & dialokasikan ke ${alloc.allocatedNodeId}.`
-          : `${newId} ditambahkan.`
+        lang === 'en'
+          ? `Customer point ${newId} added. Connect it to a pipe or node from the inspector.`
+          : `Titik pelanggan ${newId} ditambahkan. Klik ikon hubung di panel kanan untuk sambungkan ke pipa/node.`
       );
     },
-    [isSchematicMode, network, commitNetwork, showToast]
+    [isSchematicMode, commitNetwork, handleSelectAssets, lang, showToast]
   );
 
   const handleMoveNode = useCallback(
@@ -786,14 +1116,36 @@ export default function App() {
         return;
       }
       userTouchedModelRef.current = true;
-      setIsDirty(true);
-      setNetwork((prev) => {
+      commitNetwork((prev) => {
         const target = prev.nodes[nodeId];
         if (!target) return prev;
         const conv = getUnitConversion(prev.options.flowUnits);
+        let nextElev = target.elevation;
+        let nextHead = target.type === 'reservoir' ? target.head : undefined;
+        if (autoSrtmElevation && !isSchematicMode && isWithinIndonesiaBounds(lat, lng)) {
+          const sampled = sampleActiveDemElevationMeters(
+            { lat, lng },
+            elevationSource,
+            datumOffsetM,
+            userDem
+          ).elevationM;
+          if (sampled !== null && Number.isFinite(sampled)) {
+            nextElev = Math.round(sampled * conv.mToLength * 10) / 10;
+            if (target.type === 'reservoir') {
+              const headOffset = Math.max(conv.isSI ? 5 : 16, target.head - target.elevation);
+              nextHead = Math.round((nextElev + headOffset) * 10) / 10;
+            }
+          }
+        }
         const nextNodes = {
           ...prev.nodes,
-          [nodeId]: { ...target, lat, lng },
+          [nodeId]: {
+            ...target,
+            lat,
+            lng,
+            elevation: nextElev,
+            ...(target.type === 'reservoir' && nextHead !== undefined ? { head: nextHead } : {}),
+          } as NetworkNode,
         };
         const nextLinks = { ...prev.links };
         for (const link of Object.values(prev.links)) {
@@ -815,8 +1167,183 @@ export default function App() {
         }
         return { ...prev, nodes: nextNodes, links: nextLinks };
       });
+
+      if (
+        autoSrtmElevation &&
+        !isSchematicMode &&
+        elevationSource === 'copernicus-open-meteo' &&
+        isWithinIndonesiaBounds(lat, lng)
+      ) {
+        if (moveNodeDemTimerRef.current) clearTimeout(moveNodeDemTimerRef.current);
+        moveNodeDemTimerRef.current = setTimeout(() => {
+          moveNodeDemTimerRef.current = null;
+          fetchBatchElevationsMeters([{ lat, lng }], elevationSource, datumOffsetM, userDem)
+            .then(([refinedM]) => {
+              if (!Number.isFinite(refinedM)) return;
+              setNetwork((prev) => {
+                const cur = prev.nodes[nodeId];
+                if (!cur) return prev;
+                const conv = getUnitConversion(prev.options.flowUnits);
+                const refinedUser = Math.round(refinedM * conv.mToLength * 10) / 10;
+                if (Math.abs(refinedUser - cur.elevation) < 0.05) return prev;
+                if (cur.type === 'reservoir') {
+                  const headOffset = Math.max(conv.isSI ? 5 : 16, cur.head - cur.elevation);
+                  return {
+                    ...prev,
+                    nodes: {
+                      ...prev.nodes,
+                      [nodeId]: {
+                        ...cur,
+                        elevation: refinedUser,
+                        head: Math.round((refinedUser + headOffset) * 10) / 10,
+                      },
+                    },
+                  };
+                }
+                return {
+                  ...prev,
+                  nodes: {
+                    ...prev.nodes,
+                    [nodeId]: { ...cur, elevation: refinedUser },
+                  },
+                };
+              });
+            })
+            .catch(() => {
+              // Keep synchronous fallback already applied
+            });
+        }, 250);
+      }
     },
-    [isSchematicMode]
+    [commitNetwork, isSchematicMode, autoSrtmElevation, elevationSource, datumOffsetM, userDem]
+  );
+
+  const handleSnapNodeToPipe = useCallback(
+    (nodeId: string, targetPipeId: string, lat: number, lng: number) => {
+      if (!isSchematicMode && !isWithinIndonesiaBounds(lat, lng)) {
+        return;
+      }
+      userTouchedModelRef.current = true;
+      let splitInfo: { newPipeIds: [string, string]; lat: number; lng: number } | null = null;
+
+      commitNetwork((prev) => {
+        const conv = getUnitConversion(prev.options.flowUnits);
+        let elevationOverride: number | undefined;
+        if (autoSrtmElevation && !isSchematicMode && isWithinIndonesiaBounds(lat, lng)) {
+          const sampled = sampleActiveDemElevationMeters(
+            { lat, lng },
+            elevationSource,
+            datumOffsetM,
+            userDem
+          ).elevationM;
+          if (sampled !== null && Number.isFinite(sampled)) {
+            elevationOverride = Math.round(sampled * conv.mToLength * 10) / 10;
+          }
+        }
+        const res = snapNodeOntoPipe(prev, nodeId, targetPipeId, { lat, lng }, {
+          elevationOverride,
+        });
+        if (!res) return prev;
+        splitInfo = { newPipeIds: res.newPipeIds, lat: res.lat, lng: res.lng };
+        return res.network;
+      });
+
+      if (!splitInfo) {
+        handleMoveNode(nodeId, lat, lng);
+        return;
+      }
+
+      const finalSplit = splitInfo as { newPipeIds: [string, string]; lat: number; lng: number };
+      setElevationProfileLinkIds((prevIds) =>
+        replaceSplitPipeInProfileIds(prevIds, targetPipeId, finalSplit.newPipeIds)
+      );
+      handleSelectAssets([{ kind: 'node', id: nodeId }]);
+      showToast(
+        lang === 'en'
+          ? `Node ${nodeId} connected & split ${targetPipeId} → ${finalSplit.newPipeIds[0]}, ${finalSplit.newPipeIds[1]}`
+          : `Node ${nodeId} tersambung & membelah ${targetPipeId} → ${finalSplit.newPipeIds[0]}, ${finalSplit.newPipeIds[1]}`
+      );
+
+      if (
+        autoSrtmElevation &&
+        !isSchematicMode &&
+        elevationSource === 'copernicus-open-meteo' &&
+        isWithinIndonesiaBounds(finalSplit.lat, finalSplit.lng)
+      ) {
+        fetchBatchElevationsMeters(
+          [{ lat: finalSplit.lat, lng: finalSplit.lng }],
+          elevationSource,
+          datumOffsetM,
+          userDem
+        )
+          .then(([refinedM]) => {
+            if (!Number.isFinite(refinedM)) return;
+            setNetwork((prev) => {
+              const cur = prev.nodes[nodeId];
+              if (!cur) return prev;
+              const conv = getUnitConversion(prev.options.flowUnits);
+              const refinedUser = Math.round(refinedM * conv.mToLength * 10) / 10;
+              if (Math.abs(refinedUser - cur.elevation) < 0.05) return prev;
+              return {
+                ...prev,
+                nodes: {
+                  ...prev.nodes,
+                  [nodeId]:
+                    cur.type === 'reservoir'
+                      ? {
+                          ...cur,
+                          elevation: refinedUser,
+                          head:
+                            Math.round(
+                              (refinedUser + Math.max(conv.isSI ? 5 : 16, cur.head - cur.elevation)) *
+                                10
+                            ) / 10,
+                        }
+                      : { ...cur, elevation: refinedUser },
+                },
+              };
+            });
+          })
+          .catch(() => {
+            // Keep synchronous DEM elevation already applied
+          });
+      }
+    },
+    [
+      isSchematicMode,
+      commitNetwork,
+      autoSrtmElevation,
+      elevationSource,
+      datumOffsetM,
+      userDem,
+      handleMoveNode,
+      handleSelectAssets,
+      showToast,
+      lang,
+    ]
+  );
+
+  const handleMergeNodes = useCallback(
+    (sourceNodeId: string, targetNodeId: string) => {
+      if (sourceNodeId === targetNodeId) return;
+      userTouchedModelRef.current = true;
+      let merged = false;
+      commitNetwork((prev) => {
+        const res = mergeNodeIntoTarget(prev, sourceNodeId, targetNodeId);
+        if (!res) return prev;
+        merged = true;
+        return res.network;
+      });
+      if (merged) {
+        handleSelectAssets([{ kind: 'node', id: targetNodeId }]);
+        showToast(
+          lang === 'en'
+            ? `Node ${sourceNodeId} merged into ${targetNodeId}.`
+            : `Node ${sourceNodeId} digabungkan ke ${targetNodeId}.`
+        );
+      }
+    },
+    [commitNetwork, handleSelectAssets, showToast, lang]
   );
 
   const handleCreateLink = useCallback(
@@ -826,19 +1353,43 @@ export default function App() {
       toNode: string,
       vertices: LatLngPoint[]
     ) => {
-      const n1 = network.nodes[fromNode];
-      const n2 = network.nodes[toNode];
+      const curNet = networkRef.current;
+      const n1 = curNet.nodes[fromNode];
+      const n2 = curNet.nodes[toNode];
       if (!n1 || !n2) return;
 
-      const conv = getUnitConversion(network.options.flowUnits);
+      const conv = getUnitConversion(curNet.options.flowUnits);
       const distM = calculatePolylineLengthMeters([
         { lat: n1.lat, lng: n1.lng },
         ...vertices,
         { lat: n2.lat, lng: n2.lng },
       ]);
       const prefix = type === 'pipe' ? 'P' : type === 'pump' ? 'PMP' : 'V';
-      const newId = generateNextId(prefix, network.links);
-      const firstCurve = Object.keys(network.curves)[0];
+      const newId = generateNextId(prefix, curNet.links);
+      const firstPumpCurve = Object.values(curNet.curves).find((c) => {
+        if (c.curveType !== 'PUMP' || !c.points || c.points.length === 0) return false;
+        if (c.points.length === 1) return c.points[0].x > 0 && c.points[0].y > 0;
+        const sorted = [...c.points].sort((a, b) => a.x - b.x);
+        for (let i = 1; i < sorted.length; i++) {
+          if (sorted[i].x <= sorted[i - 1].x || sorted[i].y >= sorted[i - 1].y) return false;
+        }
+        return true;
+      })?.id;
+
+      const pipeDiam =
+        Number.isFinite(defaultPipeDiameter) && defaultPipeDiameter > 0
+          ? defaultPipeDiameter
+          : conv.isSI
+            ? 200
+            : 8;
+      const pipeRough =
+        Number.isFinite(defaultPipeRoughness) && defaultPipeRoughness > 0
+          ? defaultPipeRoughness
+          : curNet.options.headlossFormula === 'H-W'
+            ? 130
+            : curNet.options.headlossFormula === 'C-M'
+              ? 0.013
+              : 0.1;
 
       const newLink: NetworkLink =
         type === 'pipe'
@@ -849,8 +1400,8 @@ export default function App() {
               toNode,
               vertices,
               length: Math.round(distM * conv.mToLength * 10) / 10,
-              diameter: conv.isSI ? 200 : 8,
-              roughness: network.options.headlossFormula === 'H-W' ? 130 : 0.1,
+              diameter: pipeDiam,
+              roughness: pipeRough,
               minorLoss: 0,
               status: 'Open',
             }
@@ -861,8 +1412,9 @@ export default function App() {
                 fromNode,
                 toNode,
                 vertices,
-                curveId: firstCurve,
-                power: firstCurve ? undefined : 30,
+                pumpType: firstPumpCurve ? 'custom-curve' : 'constant-power',
+                curveId: firstPumpCurve,
+                power: firstPumpCurve ? undefined : 30,
                 speed: 1,
                 status: 'Open',
                 efficiency: 75,
@@ -885,15 +1437,18 @@ export default function App() {
         links: { ...prev.links, [newId]: newLink },
       }));
       handleSelectAssets([{ kind: 'link', id: newId }]);
-      showToast(`${type.toUpperCase()} ${newId} dibuat (${fromNode} → ${toNode}).`);
+      showToast(
+        lang === 'en'
+          ? `${type.toUpperCase()} ${newId} created (${fromNode} → ${toNode}).`
+          : `${type.toUpperCase()} ${newId} dibuat (${fromNode} → ${toNode}).`
+      );
     },
     [
-      network.nodes,
-      network.links,
-      network.curves,
-      network.options,
+      defaultPipeDiameter,
+      defaultPipeRoughness,
       commitNetwork,
       handleSelectAssets,
+      lang,
       showToast,
     ]
   );
@@ -957,44 +1512,235 @@ export default function App() {
 
   const handleSplitPipe = useCallback(
     (pipeId: string) => {
-      const res = splitPipeAtPoint(networkRef.current, pipeId);
+      const curNet = networkRef.current;
+      const pipe = curNet.links[pipeId];
+      if (!pipe || pipe.type !== 'pipe') return;
+      const nFrom = curNet.nodes[pipe.fromNode];
+      const nTo = curNet.nodes[pipe.toNode];
+      if (!nFrom || !nTo) return;
+      const poly: LatLngPoint[] = [
+        { lat: nFrom.lat, lng: nFrom.lng },
+        ...pipe.vertices,
+        { lat: nTo.lat, lng: nTo.lng },
+      ];
+      const midIdx = Math.max(0, Math.floor((poly.length - 1) / 2));
+      const a = poly[midIdx];
+      const b = poly[midIdx + 1] ?? a;
+      const midPt: LatLngPoint = { lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 };
+
+      const conv = getUnitConversion(curNet.options.flowUnits, curNet.options.specificGravity);
+      let elevOverrideModelUnit: number | undefined;
+      if (autoSrtmElevation && !isSchematicMode && isWithinIndonesiaBounds(midPt.lat, midPt.lng)) {
+        const sampledM = sampleActiveDemElevationMeters(
+          midPt,
+          elevationSource,
+          datumOffsetM,
+          userDem
+        ).elevationM;
+        if (sampledM !== null && Number.isFinite(sampledM)) {
+          elevOverrideModelUnit = Number((sampledM * conv.mToLength).toFixed(2));
+        }
+      }
+
+      const res = splitPipeAtPoint(curNet, pipeId, midPt, {
+        elevationOverride: elevOverrideModelUnit,
+      });
       if (!res) return;
-      networkRef.current = res.network;
       commitNetwork(() => res.network);
+      setElevationProfileLinkIds((prev) =>
+        prev.includes(pipeId)
+          ? replaceSplitPipeInProfileIds(prev, pipeId, res.newPipeIds)
+          : prev
+      );
       handleSelectAssets([{ kind: 'node', id: res.newJunctionId }]);
       showToast(
         lang === 'en'
           ? `Pipe ${pipeId} split at junction ${res.newJunctionId}.`
           : `Pipa ${pipeId} dipotong dengan junction baru ${res.newJunctionId}.`
       );
+
+      if (
+        autoSrtmElevation &&
+        !isSchematicMode &&
+        elevationSource === 'copernicus-open-meteo' &&
+        isWithinIndonesiaBounds(midPt.lat, midPt.lng)
+      ) {
+        const createdId = res.newJunctionId;
+        fetchBatchElevationsMeters([midPt], elevationSource, datumOffsetM, userDem)
+          .then(([refinedM]) => {
+            if (!Number.isFinite(refinedM)) return;
+            setNetwork((prev) => {
+              const cur = prev.nodes[createdId];
+              if (!cur) return prev;
+              const refinedUser = Number((refinedM * conv.mToLength).toFixed(2));
+              if (Math.abs(refinedUser - cur.elevation) < 0.05) return prev;
+              return {
+                ...prev,
+                nodes: {
+                  ...prev.nodes,
+                  [createdId]: { ...cur, elevation: refinedUser },
+                },
+              };
+            });
+          })
+          .catch(() => {
+            // Keep synchronous fallback
+          });
+      }
     },
-    [commitNetwork, handleSelectAssets, lang, showToast]
+    [
+      autoSrtmElevation,
+      commitNetwork,
+      datumOffsetM,
+      elevationSource,
+      handleSelectAssets,
+      isSchematicMode,
+      lang,
+      showToast,
+      userDem,
+    ]
   );
 
   const handleAutoSplitPipe = useCallback(
-    (pipeId: string, splitLatLng: LatLngPoint, silent?: boolean): string | null => {
-      const res = splitPipeAtPoint(networkRef.current, pipeId, splitLatLng);
+    (
+      pipeId: string,
+      splitLatLng: LatLngPoint,
+      silent?: boolean,
+      options?: {
+        elevationOverrideMeters?: number;
+        nodeType?: 'junction' | 'reservoir' | 'tank';
+      }
+    ): string | null => {
+      const curNet = networkRef.current;
+      const targetPipe = curNet.links[pipeId];
+      if (!targetPipe || targetPipe.type !== 'pipe') return null;
+      const nFrom = curNet.nodes[targetPipe.fromNode];
+      const nTo = curNet.nodes[targetPipe.toNode];
+      if (nFrom && nTo) {
+        const dFrom = calculatePolylineLengthMeters([
+          { lat: nFrom.lat, lng: nFrom.lng },
+          splitLatLng,
+        ]);
+        const dTo = calculatePolylineLengthMeters([
+          { lat: nTo.lat, lng: nTo.lng },
+          splitLatLng,
+        ]);
+        if (dFrom < 1.2 || dTo < 1.2) {
+          if (!silent) {
+            showToast(
+              lang === 'en'
+                ? 'Position is too close to an existing endpoint node (< 1.2 m).'
+                : 'Posisi terlalu dekat dengan node ujung yang sudah ada (< 1,2 m).'
+            );
+          }
+          return null;
+        }
+      }
+
+      const conv = getUnitConversion(curNet.options.flowUnits, curNet.options.specificGravity);
+      let elevOverrideModelUnit: number | undefined;
+      const sampledMeters =
+        options?.elevationOverrideMeters !== undefined &&
+        Number.isFinite(options.elevationOverrideMeters)
+          ? options.elevationOverrideMeters
+          : autoSrtmElevation &&
+              !isSchematicMode &&
+              isWithinIndonesiaBounds(splitLatLng.lat, splitLatLng.lng)
+            ? sampleActiveDemElevationMeters(splitLatLng, elevationSource, datumOffsetM, userDem)
+                .elevationM
+            : null;
+      if (sampledMeters !== null && Number.isFinite(sampledMeters)) {
+        elevOverrideModelUnit = Number((sampledMeters * conv.mToLength).toFixed(2));
+      }
+
+      const res = splitPipeAtPoint(curNet, pipeId, splitLatLng, {
+        elevationOverride: elevOverrideModelUnit,
+        nodeType: options?.nodeType,
+      });
       if (!res) return null;
-      networkRef.current = res.network;
       commitNetwork(() => res.network);
+      setElevationProfileLinkIds((prev) =>
+        prev.includes(pipeId)
+          ? replaceSplitPipeInProfileIds(prev, pipeId, res.newPipeIds)
+          : prev
+      );
       if (!silent) {
         handleSelectAssets([{ kind: 'node', id: res.newJunctionId }]);
         showToast(
           lang === 'en'
-            ? `Pipe ${pipeId} auto-split at junction ${res.newJunctionId}.`
-            : `Pipa ${pipeId} otomatis terpotong di junction ${res.newJunctionId}.`
+            ? `Pipe ${pipeId} split at ${res.newJunctionId}.`
+            : `Pipa ${pipeId} terpotong dengan node baru ${res.newJunctionId}.`
         );
+      }
+
+      if (
+        autoSrtmElevation &&
+        !isSchematicMode &&
+        elevationSource === 'copernicus-open-meteo' &&
+        isWithinIndonesiaBounds(splitLatLng.lat, splitLatLng.lng)
+      ) {
+        const createdId = res.newJunctionId;
+        const createdNode = res.network.nodes[createdId];
+        if (createdNode) {
+          fetchBatchElevationsMeters(
+            [{ lat: createdNode.lat, lng: createdNode.lng }],
+            elevationSource,
+            datumOffsetM,
+            userDem
+          )
+            .then(([refinedM]) => {
+              if (!Number.isFinite(refinedM)) return;
+              setNetwork((prev) => {
+                const cur = prev.nodes[createdId];
+                if (!cur) return prev;
+                const refinedUser = Number((refinedM * conv.mToLength).toFixed(2));
+                if (Math.abs(refinedUser - cur.elevation) < 0.05) return prev;
+                if (cur.type === 'reservoir') {
+                  const headOffset = Math.max(conv.isSI ? 5 : 16, cur.head - cur.elevation);
+                  return {
+                    ...prev,
+                    nodes: {
+                      ...prev.nodes,
+                      [createdId]: {
+                        ...cur,
+                        elevation: refinedUser,
+                        head: Math.round((refinedUser + headOffset) * 10) / 10,
+                      },
+                    },
+                  };
+                }
+                return {
+                  ...prev,
+                  nodes: {
+                    ...prev.nodes,
+                    [createdId]: { ...cur, elevation: refinedUser },
+                  },
+                };
+              });
+            })
+            .catch(() => {
+              // Keep synchronous elevation
+            });
+        }
       }
       return res.newJunctionId;
     },
-    [commitNetwork, handleSelectAssets, lang, showToast]
+    [
+      autoSrtmElevation,
+      commitNetwork,
+      datumOffsetM,
+      elevationSource,
+      handleSelectAssets,
+      isSchematicMode,
+      lang,
+      showToast,
+      userDem,
+    ]
   );
 
   const handleReconnectLinkEndpoints = useCallback(
     (linkId: string, newFromNodeId: string, newToNodeId: string) => {
-      const next = reconnectLinkEndpoints(networkRef.current, linkId, newFromNodeId, newToNodeId);
-      networkRef.current = next;
-      commitNetwork(() => next);
+      commitNetwork((prev) => reconnectLinkEndpoints(prev, linkId, newFromNodeId, newToNodeId));
       showToast(
         lang === 'en'
           ? `Link ${linkId} reconnected (${newFromNodeId} → ${newToNodeId}).`
@@ -1006,15 +1752,7 @@ export default function App() {
 
   const handleRedrawLinkGeometry = useCallback(
     (linkId: string, newFromNodeId: string, newToNodeId: string, vertices: LatLngPoint[]) => {
-      const next = redrawLinkGeometry(
-        networkRef.current,
-        linkId,
-        newFromNodeId,
-        newToNodeId,
-        vertices
-      );
-      networkRef.current = next;
-      commitNetwork(() => next);
+      commitNetwork((prev) => redrawLinkGeometry(prev, linkId, newFromNodeId, newToNodeId, vertices));
       showToast(
         lang === 'en'
           ? `Pipe ${linkId} geometry redrawn.`
@@ -1022,6 +1760,38 @@ export default function App() {
       );
     },
     [commitNetwork, lang, showToast]
+  );
+
+  const handleInsertPipeVertex = useCallback(
+    (
+      linkId: string,
+      point: LatLngPoint,
+      options?: { snapToSegment?: boolean }
+    ): number | null => {
+      let insertedIdx: number | null = null;
+      commitNetwork((prev) => {
+        const res = insertPipeVertexAtPoint(prev, linkId, point, options);
+        if (!res) return prev;
+        insertedIdx = res.insertedIndex;
+        return res.network;
+      });
+      return insertedIdx;
+    },
+    [commitNetwork]
+  );
+
+  const handleMovePipeVertex = useCallback(
+    (linkId: string, vertexIndex: number, nextPos: LatLngPoint) => {
+      commitNetwork((prev) => movePipeVertex(prev, linkId, vertexIndex, nextPos) ?? prev);
+    },
+    [commitNetwork]
+  );
+
+  const handleDeletePipeVertex = useCallback(
+    (linkId: string, vertexIndex: number) => {
+      commitNetwork((prev) => deletePipeVertex(prev, linkId, vertexIndex)?.network ?? prev);
+    },
+    [commitNetwork]
   );
 
   const handleMergeTwoJunctions = useCallback(
@@ -1039,37 +1809,40 @@ export default function App() {
     [network, commitNetwork, handleSelectAssets, lang, showToast]
   );
 
-  const handleConnectCustomerPoint = useCallback(
-    (cpId: string, pipeId: string) => {
+  const handleConnectCustomerTarget = useCallback(
+    (cpId: string, target: CustomerConnectTarget) => {
+      let connectedPipeId: string | undefined;
+      let connectedNodeId: string | undefined;
+      let didConnect = false;
       commitNetwork((prev) => {
-        const cp = prev.customerPoints?.[cpId];
-        const pipe = prev.links[pipeId];
-        if (!cp || !pipe) return prev;
-        const nA = prev.nodes[pipe.fromNode];
-        const nB = prev.nodes[pipe.toNode];
-        let targetNodeId = pipe.fromNode;
-        if (nA && nB) {
-          const dA = calculatePolylineLengthMeters([cp, nA]);
-          const dB = calculatePolylineLengthMeters([cp, nB]);
-          if (nA.type === 'junction' && nB.type !== 'junction') targetNodeId = nA.id;
-          else if (nB.type === 'junction' && nA.type !== 'junction') targetNodeId = nB.id;
-          else targetNodeId = dA <= dB ? nA.id : nB.id;
-        }
-        return {
-          ...prev,
-          customerPoints: {
-            ...(prev.customerPoints ?? {}),
-            [cpId]: { ...cp, allocatedPipeId: pipeId, allocatedNodeId: targetNodeId },
-          },
-        };
+        const res = connectCustomerPointToTarget(prev, cpId, target);
+        if (!res) return prev;
+        didConnect = true;
+        connectedPipeId = res.allocatedPipeId;
+        connectedNodeId = res.allocatedNodeId;
+        return res.network;
       });
+      setConnectingCustomerId(null);
+      if (!didConnect) return;
+      handleSelectAssets([{ kind: 'customer', id: cpId }]);
       showToast(
         lang === 'en'
-          ? `Customer point ${cpId} connected to pipe ${pipeId}.`
-          : `Titik pelanggan ${cpId} dihubungkan ke pipa ${pipeId}.`
+          ? connectedPipeId
+            ? `Customer point ${cpId} connected to pipe ${connectedPipeId} (junction ${connectedNodeId ?? '-'}).`
+            : `Customer point ${cpId} connected to node ${connectedNodeId ?? '-'}.`
+          : connectedPipeId
+            ? `Titik pelanggan ${cpId} terhubung ke pipa ${connectedPipeId} (node ${connectedNodeId ?? '-'}).`
+            : `Titik pelanggan ${cpId} terhubung ke node ${connectedNodeId ?? '-'}.`
       );
     },
-    [commitNetwork, lang, showToast]
+    [commitNetwork, handleSelectAssets, lang, showToast]
+  );
+
+  const handleConnectCustomerPoint = useCallback(
+    (cpId: string, pipeId: string) => {
+      handleConnectCustomerTarget(cpId, { kind: 'pipe', pipeId });
+    },
+    [handleConnectCustomerTarget]
   );
 
   const handleDisconnectCustomerPoint = useCallback(
@@ -1216,32 +1989,215 @@ export default function App() {
     setCustomerAllocOpen(true);
   }, []);
 
+  const syncNodesToActiveDem = useCallback(
+    async (
+      src: ElevationSourceId,
+      offsetM: number,
+      dem: UserDemLayerConfig | null,
+      opts?: { showSyncToast?: boolean }
+    ) => {
+      const curNet = networkRef.current;
+      if (curNet.coordinateBounds?.isSchematic) return;
+      const inBoundsNodes = Object.values(curNet.nodes).filter((n) =>
+        isWithinIndonesiaBounds(n.lat, n.lng)
+      );
+      if (inBoundsNodes.length === 0) return;
+
+      const conv = getUnitConversion(curNet.options.flowUnits);
+      setNetwork((prev) => {
+        const nextNodes = { ...prev.nodes };
+        let changed = false;
+        for (const n of Object.values(prev.nodes)) {
+          if (!isWithinIndonesiaBounds(n.lat, n.lng)) continue;
+          const sampledM = sampleActiveDemElevationMeters(
+            { lat: n.lat, lng: n.lng },
+            src,
+            offsetM,
+            dem
+          ).elevationM;
+          if (sampledM === null || !Number.isFinite(sampledM)) continue;
+          const nextElev = Math.round(sampledM * conv.mToLength * 10) / 10;
+          if (Math.abs(nextElev - n.elevation) < 0.05) continue;
+          changed = true;
+          if (n.type === 'reservoir') {
+            const headOffset = Math.max(conv.isSI ? 5 : 16, n.head - n.elevation);
+            nextNodes[n.id] = {
+              ...n,
+              elevation: nextElev,
+              head: Math.round((nextElev + headOffset) * 10) / 10,
+            };
+          } else {
+            nextNodes[n.id] = { ...n, elevation: nextElev };
+          }
+        }
+        return changed ? { ...prev, nodes: nextNodes } : prev;
+      });
+
+      if (src === 'copernicus-open-meteo') {
+        try {
+          const refinedMeters = await fetchBatchElevationsMeters(
+            inBoundsNodes.map((n) => ({ lat: n.lat, lng: n.lng })),
+            src,
+            offsetM,
+            dem
+          );
+          setNetwork((prev) => {
+            const nextNodes = { ...prev.nodes };
+            let changed = false;
+            inBoundsNodes.forEach((orig, idx) => {
+              const cur = nextNodes[orig.id];
+              const m = refinedMeters[idx];
+              if (!cur || !Number.isFinite(m)) return;
+              const nextElev = Math.round(m * conv.mToLength * 10) / 10;
+              if (Math.abs(nextElev - cur.elevation) < 0.05) return;
+              changed = true;
+              if (cur.type === 'reservoir') {
+                const headOffset = Math.max(conv.isSI ? 5 : 16, cur.head - cur.elevation);
+                nextNodes[cur.id] = {
+                  ...cur,
+                  elevation: nextElev,
+                  head: Math.round((nextElev + headOffset) * 10) / 10,
+                };
+              } else {
+                nextNodes[cur.id] = { ...cur, elevation: nextElev };
+              }
+            });
+            return changed ? { ...prev, nodes: nextNodes } : prev;
+          });
+        } catch {
+          // Keep synchronous regional fallback
+        }
+      }
+
+      if (opts?.showSyncToast) {
+        const srcLabel = ELEVATION_SOURCES.find((s) => s.id === src)?.label || src;
+        showToast(
+          lang === 'en'
+            ? `Elevations synced with ${srcLabel}.`
+            : `Elevasi semua node & pipa disinkronkan dengan ${srcLabel}.`
+        );
+      }
+    },
+    [lang, showToast]
+  );
+
+  const handleChangeElevationSource = useCallback(
+    (nextSrc: ElevationSourceId) => {
+      setElevationSource(nextSrc);
+      if (autoSrtmElevation) {
+        void syncNodesToActiveDem(nextSrc, datumOffsetM, userDem, { showSyncToast: true });
+      }
+    },
+    [autoSrtmElevation, datumOffsetM, syncNodesToActiveDem, userDem]
+  );
+
+  const handleChangeDatumOffsetM = useCallback(
+    (nextOffsetM: number) => {
+      setDatumOffsetM(nextOffsetM);
+      if (datumSyncTimerRef.current) clearTimeout(datumSyncTimerRef.current);
+      if (autoSrtmElevation) {
+        datumSyncTimerRef.current = setTimeout(() => {
+          void syncNodesToActiveDem(elevationSource, nextOffsetM, userDem);
+        }, 220);
+      }
+    },
+    [autoSrtmElevation, elevationSource, syncNodesToActiveDem, userDem]
+  );
+
+  const handleUpdateUserDem = useCallback(
+    (patch: Partial<UserDemLayerConfig>) => {
+      setUserDem((prev) => {
+        if (!prev) return prev;
+        const nextDem = { ...prev, ...patch };
+        if (autoSrtmElevation && elevationSource === 'user-dem') {
+          void syncNodesToActiveDem('user-dem', datumOffsetM, nextDem);
+        }
+        return nextDem;
+      });
+    },
+    [autoSrtmElevation, datumOffsetM, elevationSource, syncNodesToActiveDem]
+  );
+
   const handleUploadUserDemFile = useCallback(
     async (file: File) => {
       try {
         const conv = getUnitConversion(network.options.flowUnits);
         const dem = await parseUserDemFile(file, conv.isSI ? 'm' : 'ft', 0);
         setUserDem(dem);
+        setVisibleDemSourceIds((prev) => (prev.includes('user-dem') ? prev : [...prev, 'user-dem']));
         setElevationSource('user-dem');
+        if (autoSrtmElevation) {
+          void syncNodesToActiveDem('user-dem', datumOffsetM, dem);
+        }
         showToast(
           lang === 'en'
             ? `User DEM "${file.name}" loaded (${dem.width ?? 0}×${dem.height ?? 0}).`
             : `DEM pengguna "${file.name}" dimuat (${dem.width ?? 0}×${dem.height ?? 0} sel).`
         );
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Gagal membaca berkas DEM.');
+        showToast(
+          err instanceof Error
+            ? err.message
+            : lang === 'en'
+              ? 'Failed to read DEM file.'
+              : 'Gagal membaca berkas DEM.'
+        );
       }
     },
-    [network.options.flowUnits, lang, showToast]
+    [
+      autoSrtmElevation,
+      datumOffsetM,
+      lang,
+      network.options.flowUnits,
+      showToast,
+      syncNodesToActiveDem,
+    ]
   );
 
+  const handleDeleteDemSource = useCallback(
+    (targetId: ElevationSourceId) => {
+      const targetLabel = ELEVATION_SOURCES.find((s) => s.id === targetId)?.label || targetId;
+      if (targetId === 'user-dem' && userDem) {
+        setUserDem(null);
+      }
+      const res = removeDemSourceOption(visibleDemSourceIds, targetId, elevationSource);
+      if (!res.removed) {
+        showToast(
+          lang === 'en'
+            ? 'At least one DEM source must remain in the list.'
+            : 'Minimal 1 sumber DEM harus tersisa di daftar.'
+        );
+        return;
+      }
+      setVisibleDemSourceIds(res.visibleIds);
+      if (res.nextActiveId !== elevationSource) {
+        handleChangeElevationSource(res.nextActiveId);
+      }
+      showToast(
+        lang === 'en'
+          ? `DEM "${targetLabel}" removed from list.`
+          : `DEM "${targetLabel}" dihapus dari daftar.`
+      );
+    },
+    [elevationSource, handleChangeElevationSource, lang, showToast, userDem, visibleDemSourceIds]
+  );
+
+  const handleRestoreDemSources = useCallback(() => {
+    setVisibleDemSourceIds(restoreAllDemSourceIds());
+    showToast(
+      lang === 'en' ? 'Default DEM source list restored.' : 'Daftar sumber DEM dipulihkan.'
+    );
+  }, [lang, showToast]);
+
   const handleFetchDemElevation = useCallback(
-    async (singleNodeId?: string) => {
-      const targetNodes = singleNodeId
-        ? network.nodes[singleNodeId]
-          ? [network.nodes[singleNodeId]]
-          : []
-        : Object.values(network.nodes);
+    async (target?: string | string[]) => {
+      const targetNodes = Array.isArray(target)
+        ? target.map((id) => network.nodes[id]).filter((n): n is NetworkNode => Boolean(n))
+        : target
+          ? network.nodes[target]
+            ? [network.nodes[target]]
+            : []
+          : Object.values(network.nodes);
       if (targetNodes.length === 0) return;
 
       setIsFetchingDem(true);
@@ -1259,23 +2215,31 @@ export default function App() {
             const cur = nextNodes[n.id];
             if (!cur) return;
             const elevUser = Math.round(elevationsM[idx] * conv.mToLength * 10) / 10;
-            nextNodes[n.id] =
-              cur.type === 'reservoir'
-                ? { ...cur, elevation: elevUser, head: elevUser + 5 }
-                : { ...cur, elevation: elevUser };
+            if (cur.type === 'reservoir') {
+              const headOffset = Math.max(conv.isSI ? 5 : 16, cur.head - cur.elevation);
+              nextNodes[n.id] = {
+                ...cur,
+                elevation: elevUser,
+                head: Math.round((elevUser + headOffset) * 10) / 10,
+              };
+            } else {
+              nextNodes[n.id] = { ...cur, elevation: elevUser };
+            }
           });
           return { ...prev, nodes: nextNodes };
         });
         const srcLabel =
           ELEVATION_SOURCES.find((s) => s.id === elevationSource)?.label || elevationSource;
         showToast(
-          `Elevasi ${srcLabel}${datumOffsetM !== 0 ? ` (offset ${datumOffsetM >= 0 ? '+' : ''}${datumOffsetM} m)` : ''} disinkronkan untuk ${targetNodes.length} node.`
+          lang === 'en'
+            ? `${srcLabel}${datumOffsetM !== 0 ? ` (offset ${datumOffsetM >= 0 ? '+' : ''}${datumOffsetM} m)` : ''} elevation synced for ${targetNodes.length} node(s).`
+            : `Elevasi ${srcLabel}${datumOffsetM !== 0 ? ` (offset ${datumOffsetM >= 0 ? '+' : ''}${datumOffsetM} m)` : ''} disinkronkan untuk ${targetNodes.length} node.`
         );
       } finally {
         setIsFetchingDem(false);
       }
     },
-    [network.nodes, network.options.flowUnits, elevationSource, datumOffsetM, userDem, commitNetwork, showToast]
+    [network.nodes, network.options.flowUnits, elevationSource, datumOffsetM, userDem, commitNetwork, lang, showToast]
   );
 
   // File Import & Export handlers
@@ -1296,10 +2260,11 @@ export default function App() {
             projectionNote: coordGuard.note,
           };
         }
+        networkRef.current = parsed;
         setNetwork(parsed);
+        setDisplayLengthUnit(getUnitConversion(parsed.options.flowUnits).isSI ? 'm' : 'ft');
         setActiveLocalFileName(file.name);
-        setPast([]);
-        setFuture([]);
+        resetHistory();
         setSelectedAssets([]);
         setScenarios([]);
         setActiveScenarioId(null);
@@ -1307,20 +2272,80 @@ export default function App() {
         if (parsed.coordinateBounds?.isSchematic) {
           setBasemap('cad-grid');
         }
-        const res = await runHydraulicSimulationAsync(parsed, { lang });
-        setSimResult(res);
-        setBaseSummary(res.summary);
+        setSimResult(null);
+        setBaseSummary(null);
         setTimestepIndex(0);
         setLocalProjects(upsertLocalRecentProject(parsed, basemap, gisOverlayRaw, file.name));
+
+        const nodeCount = Object.keys(parsed.nodes).length;
+        const linkCount = Object.keys(parsed.links).length;
         const note =
           parsed.coordinateBounds?.isSchematic && parsed.coordinateBounds?.projectionNote
             ? ` — ${parsed.coordinateBounds.projectionNote}`
             : '';
-        showToast(
-          `Berhasil membuka ${file.name} (${Object.keys(parsed.nodes).length} node, ${Object.keys(parsed.links).length} link)${note}`
-        );
+
+        // Run hydraulic simulation with live cancellable progress without failing the file import itself
+        simAbortRef.current?.abort();
+        const ctrl = new AbortController();
+        simAbortRef.current = ctrl;
+        setIsSimulating(true);
+        setSimProgressPct(8);
+        setSimProgressLabel(lang === 'en' ? 'Preparing EPANET 2.2 WASM...' : 'Menyiapkan EPANET 2.2 WASM...');
+
+        try {
+          const res = await runHydraulicSimulationAsync(parsed, {
+            signal: ctrl.signal,
+            lang,
+            onProgress: (pct, label) => {
+              setSimProgressPct(pct);
+              setSimProgressLabel(label);
+            },
+          });
+          if (!ctrl.signal.aborted) {
+            setSimResult(res);
+            setBaseSummary(res.summary);
+            setTimestepIndex(0);
+            showToast(
+              lang === 'en'
+                ? `Opened ${file.name} (${nodeCount} nodes, ${linkCount} links)${note}`
+                : `Berhasil membuka ${file.name} (${nodeCount} node, ${linkCount} link)${note}`
+            );
+          }
+        } catch (simErr) {
+          const isAbort = simErr instanceof Error && simErr.name === 'AbortError';
+          if (isAbort) {
+            showToast(
+              lang === 'en'
+                ? `Opened ${file.name} (${nodeCount} nodes, ${linkCount} links). Initial simulation aborted.`
+                : `Berhasil membuka ${file.name} (${nodeCount} node, ${linkCount} link). Simulasi awal dihentikan.`
+            );
+          } else {
+            const detail =
+              simErr instanceof Error
+                ? simErr.message
+                : lang === 'en'
+                  ? 'Initial simulation failed.'
+                  : 'Simulasi awal gagal.';
+            showToast(
+              lang === 'en'
+                ? `Opened ${file.name} (${nodeCount} nodes, ${linkCount} links), but simulation failed: ${detail}`
+                : `Berhasil membuka ${file.name} (${nodeCount} node, ${linkCount} link), namun simulasi gagal: ${detail}`
+            );
+          }
+        } finally {
+          if (simAbortRef.current === ctrl) {
+            simAbortRef.current = null;
+            setIsSimulating(false);
+          }
+        }
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Gagal membaca berkas .INP');
+        showToast(
+          err instanceof Error
+            ? err.message
+            : lang === 'en'
+              ? 'Failed to read .INP file.'
+              : 'Gagal membaca berkas .INP'
+        );
       }
     },
     [basemap, gisOverlayRaw, lang, network.coordinateBounds?.preferredUtmZone, showToast]
@@ -1374,6 +2399,42 @@ export default function App() {
     [commitNetwork, lang, network, showToast]
   );
 
+  const handleSyncProjectionUtm = useCallback(() => {
+    const nodeList = Object.values(network.nodes);
+    const sync = resolveProjectionSync(nodeList, currentViewport);
+    if (network.coordinateBounds?.rawProjectedCoords) {
+      const preferred = network.coordinateBounds.preferredUtmZone;
+      const targetZoneId =
+        preferred && preferred !== 'auto' && getUtmZoneInfo(preferred)
+          ? preferred
+          : sync.preferredUtmZone;
+      handleConvertRawProjectedToUtm(targetZoneId);
+      return;
+    }
+
+    const check = validateIndonesiaCoordinates(nodeList, sync.preferredUtmZone);
+    setNetwork((prev) => {
+      const cur = prev.coordinateBounds ?? { isSchematic: false, projectionStatus: 'wgs84' as const };
+      return {
+        ...prev,
+        coordinateBounds: {
+          ...cur,
+          isSchematic: false,
+          preferredUtmZone: sync.preferredUtmZone,
+          displayCrs: sync.displayCrs,
+          projectionStatus: cur.projectionStatus === 'schematic-grid' ? 'wgs84' : cur.projectionStatus,
+          projectionNote: check.note,
+        },
+      };
+    });
+    setIsDirty(true);
+    showToast(
+      lang === 'en'
+        ? `Projection & UTM synced to UTM ${sync.zone.id} (EPSG:${sync.zone.epsg}) — ${sync.zone.regionShort}.`
+        : `Proyeksi & Zona UTM disinkronkan ke UTM ${sync.zone.id} (EPSG:${sync.zone.epsg}) — ${sync.zone.regionShort}.`
+    );
+  }, [currentViewport, handleConvertRawProjectedToUtm, lang, network.coordinateBounds, network.nodes, showToast]);
+
   const handleImportGeoJsonFile = useCallback(
     async (file: File) => {
       userTouchedModelRef.current = true;
@@ -1388,10 +2449,10 @@ export default function App() {
               : null;
 
         if (loadedNet) {
+          networkRef.current = loadedNet;
           setNetwork(loadedNet);
           setActiveLocalFileName(file.name);
-          setPast([]);
-          setFuture([]);
+          resetHistory();
           setSelectedAssets([]);
           setScenarios([]);
           setActiveScenarioId(null);
@@ -1406,7 +2467,11 @@ export default function App() {
             setBaseSummary(null);
           }
           setLocalProjects(upsertLocalRecentProject(loadedNet, basemap, gisOverlayRaw, file.name));
-          showToast(`Proyek lokal "${loadedNet.name}" (${file.name}) dimuat.`);
+          showToast(
+            lang === 'en'
+              ? `Local project "${loadedNet.name}" (${file.name}) loaded.`
+              : `Proyek lokal "${loadedNet.name}" (${file.name}) dimuat.`
+          );
           return;
         }
 
@@ -1425,12 +2490,26 @@ export default function App() {
             },
           ]);
           setGisOverlayRaw(text.slice(0, 150000));
-          showToast(`Layer GIS "${file.name}" ditambahkan (${fc.features.length} fitur).`);
+          showToast(
+            lang === 'en'
+              ? `GIS layer "${file.name}" added (${fc.features.length} feature(s)).`
+              : `Layer GIS "${file.name}" ditambahkan (${fc.features.length} fitur).`
+          );
           return;
         }
-        throw new Error('Berkas harus berupa proyek Indopanet (.indopanet.json/.ejsdb) atau GeoJSON.');
+        throw new Error(
+          lang === 'en'
+            ? 'File must be an Indopanet project (.idpnet.json/.indopanet.json/.ejsdb) or GeoJSON.'
+            : 'Berkas harus berupa proyek Indopanet (.idpnet.json/.indopanet.json/.ejsdb) atau GeoJSON.'
+        );
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Berkas proyek/GIS tidak valid.');
+        showToast(
+          err instanceof Error
+            ? err.message
+            : lang === 'en'
+              ? 'Invalid project or GIS file.'
+              : 'Berkas proyek/GIS tidak valid.'
+        );
       }
     },
     [basemap, gisOverlayRaw, lang, showToast]
@@ -1439,11 +2518,11 @@ export default function App() {
   const handleBuiltGisModel = useCallback(
     async (output: BuildNetworkOutput) => {
       userTouchedModelRef.current = true;
+      networkRef.current = output.network;
       setNetwork(output.network);
       setActiveLocalFileName(null);
       activeFileHandleRef.current = null;
-      setPast([]);
-      setFuture([]);
+      resetHistory();
       setSelectedAssets([]);
       setScenarios([]);
       setActiveScenarioId(null);
@@ -1531,6 +2610,7 @@ export default function App() {
           close: async () => {},
         }),
       };
+      setWelcomeOpen(false);
       if (payload.name.toLowerCase().endsWith('.inp')) {
         await handleImportInpFile(f);
       } else {
@@ -1571,8 +2651,8 @@ export default function App() {
     async (forceSaveAs = false) => {
       const slug = network.name.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'jaringan_indopanet';
       const suggestedName = activeLocalFileName?.endsWith('.json')
-        ? activeLocalFileName
-        : `${slug}.indopanet.json`;
+        ? activeLocalFileName.replace(/\.indopanet\.json$/i, '.idpnet.json')
+        : `${slug}.idpnet.json`;
       const payload = buildIndopanetProjectPayload(network);
       const outcome = await saveToLocalDisk({
         suggestedName,
@@ -1588,59 +2668,49 @@ export default function App() {
       setIsDirty(false);
       showToast(
         outcome.method === 'fs-access'
-          ? `Disimpan langsung ke disk lokal "${outcome.savedName}".`
-          : `Proyek diunduh ke disk lokal sebagai "${outcome.savedName}".`
+          ? lang === 'en'
+            ? `Saved directly to local disk "${outcome.savedName}".`
+            : `Disimpan langsung ke disk lokal "${outcome.savedName}".`
+          : lang === 'en'
+            ? `Project downloaded to local disk as "${outcome.savedName}".`
+            : `Proyek diunduh ke disk lokal sebagai "${outcome.savedName}".`
       );
     },
-    [network, activeLocalFileName, basemap, gisOverlayRaw, showToast]
+    [network, activeLocalFileName, basemap, gisOverlayRaw, lang, showToast]
   );
 
-  const handleImportZonesFile = useCallback(
-    async (file: File) => {
-      try {
-        const text = await file.text();
-        const parsed = JSON.parse(text);
-        if (parsed?.type !== 'FeatureCollection' || !Array.isArray(parsed.features)) {
-          throw new Error('Berkas zona harus berupa GeoJSON FeatureCollection.');
-        }
-        const fc = parsed as GeoJSON.FeatureCollection;
-        setGisOverlay(fc);
-        setGisOverlayRaw(text.slice(0, 150000));
-        setShowZones(true);
+  const handleCompleteZoneImport = useCallback(
+    (zones: ZonePolygon[]): ZoneImportSummary => {
+      const result = tagNetworkAssetsWithZones(networkRef.current, zones);
+      commitNetwork(() => result.network);
+      setShowZones(true);
+      setZoneColorBy('label');
+      setBasemap((prev) => (prev === 'cad-grid' ? 'carto-light' : prev));
 
-        let taggedCount = 0;
-        commitNetwork((prev) => {
-          const nextNodes = { ...prev.nodes };
-          for (const node of Object.values(nextNodes)) {
-            for (const feat of fc.features) {
-              if (!feat.geometry) continue;
-              const props = (feat.properties || {}) as Record<string, unknown>;
-              const zName = String(
-                props.name || props.zone || props.zona || props.dma || file.name.replace(/\.[^.]+$/, '')
-              );
-              const rings: number[][][] =
-                feat.geometry.type === 'Polygon'
-                  ? feat.geometry.coordinates
-                  : feat.geometry.type === 'MultiPolygon'
-                    ? feat.geometry.coordinates.flat()
-                    : [];
-              if (rings.some((ring) => pointInRing(node.lat, node.lng, ring))) {
-                nextNodes[node.id] = { ...node, tag: zName };
-                taggedCount++;
-                break;
-              }
-            }
-          }
-          return { ...prev, nodes: nextNodes };
+      const bbox = computeZonesBoundingBox(zones);
+      if (bbox && (Object.keys(result.network.nodes).length === 0 || result.taggedNodes === 0)) {
+        setFocusTarget({
+          lat: (bbox[0][0] + bbox[1][0]) * 0.5,
+          lng: (bbox[0][1] + bbox[1][1]) * 0.5,
+          bounds: bbox,
+          ts: Date.now(),
         });
-        showToast(
-          `Zona "${file.name}" dimuat (${fc.features.length} poligon, ${taggedCount} node ditandai).`
-        );
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Gagal membaca berkas zona GeoJSON.');
       }
+
+      showToast(
+        lang === 'en'
+          ? `Imported ${zones.length} zone(s) (${result.taggedNodes} nodes, ${result.taggedCustomers} customers tagged).`
+          : `Diimpor ${zones.length} zona (${result.taggedNodes} node, ${result.taggedCustomers} pelanggan ditandai).`
+      );
+
+      return {
+        zoneCount: zones.length,
+        taggedNodes: result.taggedNodes,
+        taggedLinks: result.taggedLinks,
+        taggedCustomers: result.taggedCustomers,
+      };
     },
-    [commitNetwork, showToast]
+    [commitNetwork, lang, showToast]
   );
 
   const handleImportSensorFiles = useCallback(
@@ -1756,7 +2826,13 @@ export default function App() {
             : `${parsedObs.length} rekaman sensor dimuat dari ${files.length} berkas (${matched} aset cocok${maeText}).`
         );
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Gagal membaca berkas data sensor.');
+        showToast(
+          err instanceof Error
+            ? err.message
+            : lang === 'en'
+              ? 'Failed to read sensor data file.'
+              : 'Gagal membaca berkas data sensor.'
+        );
       }
     },
     [network.links, simResult, timestepIndex, lang, showToast]
@@ -1880,7 +2956,7 @@ export default function App() {
         lang === 'en' ? `Navigated to bookmark "${bm.name}".` : `Menuju bookmark "${bm.name}".`
       );
     },
-    [showToast]
+    [lang, showToast]
   );
 
   const handleDeleteBookmark = useCallback(
@@ -1929,7 +3005,11 @@ export default function App() {
         return next;
       });
       setActiveThemeId(theme.id);
-      showToast(`Tema simbologi "${name}" disimpan lokal.`);
+      showToast(
+        lang === 'en'
+          ? `Symbology theme "${name}" saved locally.`
+          : `Tema simbologi "${name}" disimpan lokal.`
+      );
     },
     [
       nodeColorBy,
@@ -1951,6 +3031,7 @@ export default function App() {
       linkManualBreaks,
       linkManualColors,
       linkLabelBy,
+      lang,
       showToast,
     ]
   );
@@ -1980,10 +3061,12 @@ export default function App() {
         setLinkManualBreaks(found.linkManualBreaks ?? []);
         setLinkManualColors(found.linkManualColors ?? []);
         setLinkLabelBy(found.linkLabelBy);
-        showToast(`Tema "${found.name}" diterapkan.`);
+        showToast(
+          lang === 'en' ? `Theme "${found.name}" applied.` : `Tema "${found.name}" diterapkan.`
+        );
       }
     },
-    [savedThemes, showToast]
+    [savedThemes, lang, showToast]
   );
 
   const handleClearSymbologyTheme = useCallback(() => {
@@ -1998,8 +3081,8 @@ export default function App() {
     setNodeManualColors([]);
     setLinkManualBreaks([]);
     setLinkManualColors([]);
-    showToast('Simbologi tema dibersihkan.');
-  }, [showToast]);
+    showToast(lang === 'en' ? 'Symbology theme cleared.' : 'Simbologi tema dibersihkan.');
+  }, [lang, showToast]);
 
   const handleLoadProjectRecord = useCallback(
     (record: LocalProjectRecord) => {
@@ -2011,7 +3094,9 @@ export default function App() {
         parsed.description = record.description;
         activeFileHandleRef.current = null;
         setActiveLocalFileName(record.fileName || null);
+        networkRef.current = parsed;
         setNetwork(parsed);
+        setDisplayLengthUnit(getUnitConversion(parsed.options.flowUnits).isSI ? 'm' : 'ft');
         setBasemap(record.basemap);
         if (record.gisOverlayGeoJson) {
           try {
@@ -2021,8 +3106,7 @@ export default function App() {
             setGisOverlay(null);
           }
         }
-        setPast([]);
-        setFuture([]);
+        resetHistory();
         setSelectedAssets([]);
         setScenarios([]);
         setActiveScenarioId(null);
@@ -2037,12 +3121,16 @@ export default function App() {
             setSimResult(null);
             setBaseSummary(null);
           });
-        showToast(`Draf lokal "${record.name}" dimuat.`);
+        showToast(
+          lang === 'en'
+            ? `Local draft "${record.name}" loaded.`
+            : `Draf lokal "${record.name}" dimuat.`
+        );
       } catch {
-        showToast('Gagal memuat draf proyek.');
+        showToast(lang === 'en' ? 'Failed to load project draft.' : 'Gagal memuat draf proyek.');
       }
     },
-    [lang, showToast]
+    [lang, resetHistory, showToast]
   );
 
   const handleStartNewEmptyProject = useCallback(() => {
@@ -2050,9 +3138,10 @@ export default function App() {
     const fresh = buildEmptyNetwork(lang === 'en' ? 'New Indopanet Project' : 'Proyek Baru Indopanet');
     activeFileHandleRef.current = null;
     setActiveLocalFileName(null);
+    networkRef.current = fresh;
     setNetwork(fresh);
-    setPast([]);
-    setFuture([]);
+    setDisplayLengthUnit(getUnitConversion(fresh.options.flowUnits).isSI ? 'm' : 'ft');
+    resetHistory();
     setSelectedAssets([]);
     setSimResult(null);
     setBaseSummary(null);
@@ -2066,9 +3155,119 @@ export default function App() {
     );
   }, [lang, showToast]);
 
-  // Scripts Execution (16 Pro Example Scripts + Custom Editor)
+  const handleLoadDemoScenario = useCallback(
+    (scenario: DemoSimulationScenario, autoSimulate: boolean) => {
+      userTouchedModelRef.current = true;
+      if (simAbortRef.current) {
+        simAbortRef.current.abort();
+        simAbortRef.current = null;
+      }
+      const demoNet = scenario.buildNetwork();
+      activeFileHandleRef.current = null;
+      setActiveLocalFileName(null);
+      networkRef.current = demoNet;
+      setNetwork(demoNet);
+      setDisplayLengthUnit(getUnitConversion(demoNet.options.flowUnits).isSI ? 'm' : 'ft');
+      resetHistory();
+      setSelectedAssets([]);
+      setElevationProfileLinkIds([]);
+      setScenarios([]);
+      setActiveScenarioId(null);
+      setIsPlayingEps(false);
+      setTimestepIndex(0);
+      setIsDirty(false);
+
+      // Automatically match node symbology for water quality / water age demos
+      if (demoNet.options.qualityType === 'CHEMICAL') {
+        setNodeColorBy('quality');
+        setNodeLabelBy('quality');
+      } else if (demoNet.options.qualityType === 'AGE') {
+        setNodeColorBy('waterAge');
+        setNodeLabelBy('waterAge');
+      } else {
+        setNodeColorBy('pressure');
+        setNodeLabelBy('pressure');
+      }
+      setLinkColorBy('flow');
+      setLinkLabelBy('flow');
+
+      // Fit map viewport directly onto the demo's real Indonesian coordinates
+      const demoNodes = Object.values(demoNet.nodes);
+      if (demoNodes.length > 0) {
+        let minLat = demoNodes[0].lat;
+        let maxLat = demoNodes[0].lat;
+        let minLng = demoNodes[0].lng;
+        let maxLng = demoNodes[0].lng;
+        for (const n of demoNodes) {
+          if (n.lat < minLat) minLat = n.lat;
+          if (n.lat > maxLat) maxLat = n.lat;
+          if (n.lng < minLng) minLng = n.lng;
+          if (n.lng > maxLng) maxLng = n.lng;
+        }
+        const span = Math.max(maxLat - minLat, maxLng - minLng);
+        const zoom =
+          span > 0.08 ? 13 : span > 0.025 ? 14 : span > 0.01 ? 15 : 16;
+        setFocusTarget({
+          lat: (minLat + maxLat) / 2,
+          lng: (minLng + maxLng) / 2,
+          zoom,
+          ts: Date.now(),
+        });
+      }
+
+      if (!autoSimulate) {
+        setSimResult(null);
+        setBaseSummary(null);
+        showToast(
+          lang === 'en'
+            ? `Demo #${scenario.number} "${scenario.titleEn}" loaded. Click Simulate to run EPANET 2.2.`
+            : `Demo #${scenario.number} "${scenario.titleId}" dimuat. Klik Simulasikan untuk menjalankan EPANET 2.2.`
+        );
+        return;
+      }
+
+      const ctrl = new AbortController();
+      simAbortRef.current = ctrl;
+      setIsSimulating(true);
+      setSimProgressPct(15);
+      setSimProgressLabel(lang === 'en' ? 'Running demo simulation...' : 'Menjalankan simulasi demo...');
+      runHydraulicSimulationAsync(demoNet, {
+        signal: ctrl.signal,
+        lang,
+        onProgress: (pct, label) => {
+          setSimProgressPct(pct);
+          setSimProgressLabel(label);
+        },
+      })
+        .then((res) => {
+          if (ctrl.signal.aborted) return;
+          setSimResult(res);
+          setBaseSummary(res.summary);
+          setTimestepIndex(0);
+          showToast(
+            lang === 'en'
+              ? `Demo #${scenario.number} "${scenario.titleEn}" simulated (${res.timesteps.length} step${res.timesteps.length > 1 ? 's' : ''}).`
+              : `Demo #${scenario.number} "${scenario.titleId}" berhasil disimulasikan (${res.timesteps.length} langkah waktu).`
+          );
+        })
+        .catch(() => {
+          if (!ctrl.signal.aborted) {
+            setSimResult(null);
+            setBaseSummary(null);
+            showToast(lang === 'en' ? 'Failed to run demo simulation.' : 'Gagal menjalankan simulasi demo.');
+          }
+        })
+        .finally(() => {
+          if (simAbortRef.current === ctrl) simAbortRef.current = null;
+          setIsSimulating(false);
+        });
+    },
+    [lang, resetHistory, showToast]
+  );
+
+  // Scripts Execution (17 Example Scripts + Custom Editor)
   const handleRunScript = useCallback(
-    (overrideCode?: string) => {
+    (overrideCode?: string, title?: string) => {
       const code = overrideCode ?? scriptCode;
       const nodeLinkSelection = selectedAssets.filter(
         (s): s is { kind: 'node' | 'link'; id: string } => s.kind === 'node' || s.kind === 'link'
@@ -2081,6 +3280,7 @@ export default function App() {
         nodeLinkSelection,
         (fromId, toId) => findHydraulicPath(network, fromId, toId)
       );
+      setActiveScriptTitle(title ?? (lang === 'en' ? 'Custom JS Script' : 'Skrip JS Kustom'));
       setScriptOutput(result);
       if (result.modifiedNetwork) {
         commitNetwork(() => result.modifiedNetwork!);
@@ -2090,13 +3290,16 @@ export default function App() {
       }
       setBottomTab('scripts');
       setBottomPanelOpen(true);
+      setScriptModalOpen(true);
       if (result.error) {
         showToast(lang === 'en' ? `Script error: ${result.error}` : `Kesalahan skrip: ${result.error}`);
+      } else if (result.toastMessage) {
+        showToast(result.toastMessage);
       } else {
         showToast(
           lang === 'en'
-            ? 'Script executed. Check the Script Output tab below.'
-            : 'Skrip dijalankan. Lihat tab Output Skrip di bawah.'
+            ? 'Script executed successfully.'
+            : 'Skrip berhasil dijalankan.'
         );
       }
     },
@@ -2228,6 +3431,42 @@ export default function App() {
     [handleFocusAsset]
   );
 
+  const handleSelectSubnetwork = useCallback(
+    (subnet: ConnectivitySubnetwork) => {
+      const items: AssetSelectionItem[] = [
+        ...subnet.linkIds.map((id) => ({ kind: 'link' as const, id })),
+        ...subnet.nodeIds.map((id) => ({ kind: 'node' as const, id })),
+      ];
+      handleSelectAssets(items);
+      if (
+        Number.isFinite(subnet.bounds.minLat) &&
+        Number.isFinite(subnet.bounds.maxLat) &&
+        Number.isFinite(subnet.bounds.minLng) &&
+        Number.isFinite(subnet.bounds.maxLng)
+      ) {
+        const centerLat = (subnet.bounds.minLat + subnet.bounds.maxLat) / 2;
+        const centerLng = (subnet.bounds.minLng + subnet.bounds.maxLng) / 2;
+        const latSpan = Math.max(0.0004, subnet.bounds.maxLat - subnet.bounds.minLat);
+        const lngSpan = Math.max(0.0004, subnet.bounds.maxLng - subnet.bounds.minLng);
+        setFocusTarget({
+          lat: centerLat,
+          lng: centerLng,
+          zoom: 18,
+          bounds: [
+            [subnet.bounds.minLat - latSpan * 0.25, subnet.bounds.minLng - lngSpan * 0.25],
+            [subnet.bounds.maxLat + latSpan * 0.25, subnet.bounds.maxLng + lngSpan * 0.25],
+          ],
+          ts: Date.now(),
+        });
+      }
+      setRightTab('asset');
+      if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+        setRightPanelOpen(true);
+      }
+    },
+    [handleSelectAssets]
+  );
+
   const handleSimulateIsolationClose = useCallback(
     async (linkId: string) => {
       const target = network.links[linkId];
@@ -2297,10 +3536,45 @@ export default function App() {
 
   const currentTimestep = simResult?.timesteps[timestepIndex] ?? simResult?.timesteps[0];
 
+  const highlightedCriticalityProp = useMemo(
+    () =>
+      highlightedCriticality
+        ? {
+            targetLinkId: highlightedCriticality.targetLinkId,
+            isolatedNodeIds: highlightedCriticality.isolatedNodeIds,
+            isolatedLinkIds: highlightedCriticality.isolatedLinkIds,
+          }
+        : null,
+    [highlightedCriticality]
+  );
+
+  const handleDismissBanner = useCallback(() => setNotifications([]), []);
+
+  const handleShowElevationProfile = useCallback((linkId: string) => {
+    setElevationProfileScrubPoint(null);
+    setElevationProfileLinkIds([linkId]);
+  }, []);
+
+  const handleCloseElevationProfile = useCallback(() => {
+    setElevationProfileLinkIds([]);
+    setElevationProfileScrubPoint(null);
+    setElevationProfilePeakPoint(null);
+  }, []);
+
+  const handleActivateNodeTool = useCallback(() => setActiveTool('junction'), []);
+
+  const handleToggleDisplayCrs = useCallback(() => {
+    handleChangeCoordinateSettings({
+      displayCrs: networkRef.current.coordinateBounds?.displayCrs === 'UTM' ? 'WGS84' : 'UTM',
+    });
+  }, [handleChangeCoordinateSettings]);
+
   const simResultRef = useRef<SimulationResult | null>(simResult);
   simResultRef.current = simResult;
   const currentViewportRef = useRef(currentViewport);
-  currentViewportRef.current = currentViewport;
+  useEffect(() => {
+    currentViewportRef.current = currentViewport;
+  }, [currentViewport]);
 
   const handleFitToNetwork = useCallback(() => {
     const allNodes = Object.values(networkRef.current.nodes);
@@ -2370,9 +3644,7 @@ export default function App() {
     () => ({
       getNetwork: () => networkRef.current,
       setNetworkState: (updater) => {
-        const next = updater(networkRef.current);
-        networkRef.current = next;
-        commitNetwork(() => next);
+        commitNetwork(updater);
       },
       getSimResult: () => simResultRef.current,
       setSimResultState: (res) => {
@@ -2384,6 +3656,7 @@ export default function App() {
       },
       getViewportCenter: () => currentViewportRef.current,
       flyTo: (lat, lng, zoom) => {
+        currentViewportRef.current = { lat, lng, zoom };
         setFocusTarget({ lat, lng, zoom, ts: Date.now() });
       },
       elevationSource,
@@ -2412,6 +3685,9 @@ export default function App() {
         switch (modal) {
           case 'help':
             setHelpIndopanetOpen(true);
+            break;
+          case 'demands':
+            setDemandsModalOpen(true);
             break;
           case 'simSettings':
             setSimSettingsOpen(true);
@@ -2460,9 +3736,11 @@ export default function App() {
             });
           }
         }
-        if (window.innerWidth >= 900) setRightPanelOpen(true);
+        if (window.innerWidth >= 1024) setRightPanelOpen(true);
       },
-      onUpdateReviewIssues: () => {},
+      onUpdateReviewIssues: () => {
+        setReviewRefreshNonce((n) => n + 1);
+      },
       onToast: showToast,
       lang,
     }),
@@ -2471,12 +3749,13 @@ export default function App() {
 
   return (
     <I18nProvider lang={lang} onChangeLang={setLang}>
-      <div className="h-screen w-screen flex flex-col overflow-hidden bg-sky-50/40 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+      {showBootSplash && <AppLoadingScreen lang={lang} onComplete={handleBootSplashComplete} />}
+      <div className="h-dvh w-full max-w-full flex flex-col overflow-hidden bg-[#F4F7FA] dark:bg-[#070B12] text-slate-900 dark:text-slate-100">
       {/* Hidden input fallback for iframe File Open */}
       <input
         ref={fallbackFileInputRef}
         type="file"
-        accept=".inp,.indopanet.json,.json,.ejsdb"
+        accept=".inp,.idpnet.json,.indopanet.json,.json,.ejsdb"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
@@ -2512,7 +3791,24 @@ export default function App() {
         onToggleDarkMode={() => setDarkMode((d) => !d)}
         onOpenWelcome={() => setWelcomeOpen(true)}
         onOpenLocalProjects={() => setProjectsModalOpen(true)}
-        onOpenDesktopExeModal={() => setDesktopExeModalOpen(true)}
+        isPwaInstalled={isPwaInstalled}
+        onInstallPwa={() => {
+          if (isPwaInstallable) {
+            void triggerPwaInstall().then((outcome) => {
+              if (outcome === 'unavailable') {
+                setPwaInstallModalOpen(true);
+              } else if (outcome === 'accepted') {
+                showToast(
+                  lang === 'en'
+                    ? 'Indopanet installed as a desktop/mobile app.'
+                    : 'Indopanet berhasil diinstal sebagai aplikasi PWA.'
+                );
+              }
+            });
+          } else {
+            setPwaInstallModalOpen(true);
+          }
+        }}
         onOpenHelpIndopanet={() => setHelpIndopanetOpen(true)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         onOpenAbout={() => setAboutModalOpen(true)}
@@ -2550,7 +3846,7 @@ export default function App() {
         onImportGeoJsonFile={handleImportGeoJsonFile}
         onOpenModelBuilder={() => setModelBuilderOpen(true)}
         onOpenCustomerImportWizard={() => setCustomerWizardOpen(true)}
-        onImportZonesFile={handleImportZonesFile}
+        onOpenZoneImportWizard={() => setZoneImportOpen(true)}
         onImportSensorFiles={handleImportSensorFiles}
         onOpenGeoreference={() => setGeorefOpen(true)}
         onExportInp={() => {
@@ -2568,14 +3864,14 @@ export default function App() {
             name: activeSc ? `${network.name} - ${activeSc.name}` : network.name,
           };
           downloadTextFile(
-            `${scSlug}.indopanet.json`,
+            `${scSlug}.idpnet.json`,
             buildIndopanetProjectPayload(standalone),
             'application/json'
           );
           showToast(
             lang === 'en'
-              ? `Scenario exported as standalone project "${scSlug}.indopanet.json".`
-              : `Skenario diekspor sebagai proyek mandiri "${scSlug}.indopanet.json".`
+              ? `Scenario exported as standalone project "${scSlug}.idpnet.json".`
+              : `Skenario diekspor sebagai proyek mandiri "${scSlug}.idpnet.json".`
           );
         }}
         onExportGeoJson={() => setExportGeoJsonOpen(true)}
@@ -2615,6 +3911,7 @@ export default function App() {
           setBottomTab('hgl');
           setBottomPanelOpen(true);
         }}
+        onOpenDemoModal={() => setDemoModalOpen(true)}
         onRunSimulation={() => handleRunSimulation(true)}
         onStopSimulation={handleStopSimulation}
         onOpenSimSettings={() => setSimSettingsOpen(true)}
@@ -2622,6 +3919,8 @@ export default function App() {
         showAiAgent={!isDesktopRuntime}
         aiAgentOpen={aiAgentOpen}
         onToggleAiAgent={() => setAiAgentOpen((v) => !v)}
+        onOpenDonateModal={() => setDonateModalOpen(true)}
+        onOpenFeedbackModal={() => setFeedbackModalOpen(true)}
         onTogglePlayEps={() => setIsPlayingEps((p) => !p)}
         onCyclePlaySpeed={() =>
           setPlaySpeed((s) => (s === 1 ? 2 : s === 2 ? 5 : 1))
@@ -2639,6 +3938,7 @@ export default function App() {
           lang={lang}
           isOpen={leftPanelOpen}
           activeTab={leftTab}
+          externalReviewTrigger={reviewRefreshNonce}
           onChangeTab={setLeftTab}
           onToggleOpen={setLeftPanelOpen}
           network={network}
@@ -2646,7 +3946,10 @@ export default function App() {
           scriptCode={scriptCode}
           onChangeScriptCode={setScriptCode}
           onRunScript={handleRunScript}
+          hasScriptOutput={scriptOutput !== null}
+          onOpenScriptModal={() => setScriptModalOpen(true)}
           onFocusIssue={handleFocusIssue}
+          onSelectSubnetwork={handleSelectSubnetwork}
           onSelectZone={(zoneName) => {
             const matchedNodes = Object.values(network.nodes)
               .filter((n) => ((n.tag || '').trim() || 'DMA Utama') === zoneName)
@@ -2678,86 +3981,140 @@ export default function App() {
 
         <main className="flex-1 flex flex-col min-w-0 min-h-0 relative">
           <div className="flex-1 relative min-h-0 flex">
-            <GisNetworkCanvas
-              lang={lang}
-              network={network}
-              timestep={currentTimestep}
-              allTimesteps={simResult?.timesteps}
-              symScaleScope={symScaleScope}
-              basemap={basemap}
-              basemapVisible={basemapVisible}
-              basemapLabelsVisible={true}
-              onChangeBasemap={setBasemap}
-              activeTool={activeTool}
-              onChangeTool={setActiveTool}
-              areaSelectionMode={areaSelectionMode}
-              onChangeAreaSelectionMode={setAreaSelectionMode}
-              traceMode={traceMode}
-              onChangeTraceMode={setTraceMode}
-              selectedAssets={selectedAssets}
-              onSelectAssets={handleSelectAssets}
-              onTraceFromAsset={(kind, id, mode) => handleTraceFromAsset(kind, id, mode)}
-              nodeColorBy={nodeColorBy}
-              nodeRangeMode={nodeRangeMode}
-              nodeRamp={nodeRamp}
-              nodeClasses={nodeClasses}
-              nodePaletteMode={nodePaletteMode}
-              nodeReversed={nodeReversed}
-              nodeManualBreaks={nodeManualBreaks}
-              nodeManualColors={nodeManualColors}
-              nodeSizeMode={nodeSizeMode}
-              linkColorBy={linkColorBy}
-              linkRangeMode={linkRangeMode}
-              linkRamp={linkRamp}
-              linkClasses={linkClasses}
-              linkPaletteMode={linkPaletteMode}
-              linkReversed={linkReversed}
-              linkManualBreaks={linkManualBreaks}
-              linkManualColors={linkManualColors}
-              nodeLabelBy={nodeLabelBy}
-              linkLabelBy={linkLabelBy}
-              defaultNodeColor={defaultNodeColor}
-              defaultLinkColor={defaultLinkColor}
-              showZones={showZones}
-              showCustomerPoints={showCustomerPoints}
-              showFlowArrows={showFlowArrows}
-              elevationSource={elevationSource}
-              datumOffsetM={datumOffsetM}
-              userDem={userDem}
-              gisOverlay={gisOverlay}
-              customMapLayers={customMapLayers}
-              sensorObservations={sensorObservations}
-              highlightedCriticality={
-                highlightedCriticality
-                  ? {
-                      targetLinkId: highlightedCriticality.targetLinkId,
-                      isolatedNodeIds: highlightedCriticality.isolatedNodeIds,
-                      isolatedLinkIds: highlightedCriticality.isolatedLinkIds,
-                    }
-                  : null
-              }
-              focusTarget={focusTarget}
-              onViewportChange={setCurrentViewport}
-              onToggleDisplayCrs={() =>
-                handleChangeCoordinateSettings({
-                  displayCrs:
-                    network.coordinateBounds?.displayCrs === 'UTM' ? 'WGS84' : 'UTM',
-                })
-              }
-              linkEditMode={linkEditMode}
-              onUpdateLinkEditMode={setLinkEditMode}
-              onCreateNode={handleCreateNode}
-              onAutoSplitPipe={handleAutoSplitPipe}
-              onCreateCustomerPoint={handleCreateCustomerPoint}
-              onMoveNode={handleMoveNode}
-              onCreateLink={handleCreateLink}
-              onReconnectLinkEndpoints={handleReconnectLinkEndpoints}
-              onRedrawLinkGeometry={handleRedrawLinkGeometry}
-              onStatusToast={showToast}
-              bannerMessage={bannerMessage}
-              onDismissBanner={() => setBannerMessage(null)}
-              darkMode={darkMode}
-            />
+            <div className="relative flex-1 h-full min-w-0 flex">
+              <GisNetworkCanvas
+                lang={lang}
+                network={network}
+                timestep={currentTimestep}
+                allTimesteps={simResult?.timesteps}
+                symScaleScope={symScaleScope}
+                basemap={basemap}
+                basemapVisible={basemapVisible}
+                basemapLabelsVisible={true}
+                onChangeBasemap={setBasemap}
+                activeTool={activeTool}
+                onChangeTool={setActiveTool}
+                areaSelectionMode={areaSelectionMode}
+                onChangeAreaSelectionMode={setAreaSelectionMode}
+                traceMode={traceMode}
+                onChangeTraceMode={setTraceMode}
+                selectedAssets={selectedAssets}
+                onSelectAssets={handleSelectAssets}
+                onTraceFromAsset={handleTraceFromAsset}
+                nodeColorBy={nodeColorBy}
+                nodeRangeMode={nodeRangeMode}
+                nodeRamp={nodeRamp}
+                nodeClasses={nodeClasses}
+                nodePaletteMode={nodePaletteMode}
+                nodeReversed={nodeReversed}
+                nodeManualBreaks={nodeManualBreaks}
+                nodeManualColors={nodeManualColors}
+                nodeSizeMode={nodeSizeMode}
+                linkColorBy={linkColorBy}
+                linkRangeMode={linkRangeMode}
+                linkRamp={linkRamp}
+                linkClasses={linkClasses}
+                linkPaletteMode={linkPaletteMode}
+                linkReversed={linkReversed}
+                linkManualBreaks={linkManualBreaks}
+                linkManualColors={linkManualColors}
+                nodeLabelBy={nodeLabelBy}
+                linkLabelBy={linkLabelBy}
+                defaultNodeColor={defaultNodeColor}
+                defaultLinkColor={defaultLinkColor}
+                showZones={showZones}
+                zoneColorBy={zoneColorBy}
+                zonePalette={zonePalette}
+                zoneLabelBy={zoneLabelBy}
+                defaultZoneColor={defaultZoneColor}
+                showCustomerPoints={showCustomerPoints}
+                showFlowArrows={showFlowArrows}
+                elevationSource={elevationSource}
+                datumOffsetM={datumOffsetM}
+                userDem={userDem}
+                gisOverlay={gisOverlay}
+                customMapLayers={customMapLayers}
+                sensorObservations={sensorObservations}
+                highlightedCriticality={highlightedCriticalityProp}
+                focusTarget={focusTarget}
+                onViewportChange={setCurrentViewport}
+                onToggleDisplayCrs={handleToggleDisplayCrs}
+                linkEditMode={linkEditMode}
+                onUpdateLinkEditMode={setLinkEditMode}
+                onCreateNode={handleCreateNode}
+                onAutoSplitPipe={handleAutoSplitPipe}
+                onCreateCustomerPoint={handleCreateCustomerPoint}
+                onMoveNode={handleMoveNode}
+                onSnapNodeToPipe={handleSnapNodeToPipe}
+                onMergeNodes={handleMergeNodes}
+                onCreateLink={handleCreateLink}
+                defaultPipeDiameter={defaultPipeDiameter}
+                defaultPipeRoughness={defaultPipeRoughness}
+                onChangeDefaultPipeDiameter={setDefaultPipeDiameter}
+                onChangeDefaultPipeRoughness={setDefaultPipeRoughness}
+                connectingCustomerId={connectingCustomerId}
+                onConnectCustomerTarget={handleConnectCustomerTarget}
+                onCancelCustomerConnect={() => setConnectingCustomerId(null)}
+                onReconnectLinkEndpoints={handleReconnectLinkEndpoints}
+                onRedrawLinkGeometry={handleRedrawLinkGeometry}
+                onInsertPipeVertex={handleInsertPipeVertex}
+                onMovePipeVertex={handleMovePipeVertex}
+                onDeletePipeVertex={handleDeletePipeVertex}
+                onStatusToast={showToast}
+                bannerMessage={null}
+                onDismissBanner={handleDismissBanner}
+                onShowElevationProfile={handleShowElevationProfile}
+                activeElevationProfileLinkIds={elevationProfileLinkIds}
+                elevationProfileScrubPoint={elevationProfileScrubPoint}
+                elevationProfilePeakPoint={elevationProfilePeakPoint}
+                displayLengthUnit={displayLengthUnit}
+                onToggleDisplayLengthUnit={handleToggleDisplayLengthUnit}
+                darkMode={darkMode}
+              />
+
+              {/* Modern Stacked Notification Center — Top-Right of Map Canvas */}
+              <NotificationCenter
+                items={notifications}
+                lang={lang}
+                onDismiss={handleDismissNotification}
+              />
+
+              <ElevationProfileModal
+                isOpen={elevationProfileLinkIds.length > 0}
+                linkIds={elevationProfileLinkIds}
+                network={network}
+                lang={lang}
+                activeTool={activeTool}
+                displayLengthUnit={displayLengthUnit}
+                elevationSource={elevationSource}
+                datumOffsetM={datumOffsetM}
+                userDem={userDem}
+                preferredUtmZone={network.coordinateBounds?.preferredUtmZone}
+                displayCrs={network.coordinateBounds?.displayCrs}
+                isSyncingDem={isFetchingDem}
+                onClose={handleCloseElevationProfile}
+                onFocusPoint={setElevationProfileScrubPoint}
+                onPeakChange={setElevationProfilePeakPoint}
+                onActivateNodeTool={handleActivateNodeTool}
+                onSelectProfileTool={setActiveTool}
+                onSnapNode={(linkId, pt, elevMeters) => {
+                  const nodeType =
+                    activeTool === 'reservoir' || activeTool === 'tank' ? activeTool : 'junction';
+                  handleAutoSplitPipe(linkId, pt, false, {
+                    elevationOverrideMeters: elevMeters,
+                    nodeType,
+                  });
+                }}
+                onSyncNodesDem={(nodeIds) => handleFetchDemElevation(nodeIds)}
+                onSyncUtmZone={(zoneId) =>
+                  handleChangeCoordinateSettings({
+                    preferredUtmZone: zoneId,
+                    displayCrs: 'UTM',
+                  })
+                }
+                onToggleDisplayCrs={handleToggleDisplayCrs}
+              />
+            </div>
           </div>
 
           <BottomWorkspacePanel
@@ -2804,19 +4161,28 @@ export default function App() {
               const parsed = parseInpFile(sc.inpContent, `${network.name} - ${sc.name}`);
               const slug = `${network.name}_${sc.name}`.toLowerCase().replace(/[^a-z0-9]+/g, '_');
               downloadTextFile(
-                `${slug}.indopanet.json`,
+                `${slug}.idpnet.json`,
                 buildIndopanetProjectPayload(parsed),
                 'application/json'
               );
               showToast(
                 lang === 'en'
-                  ? `Scenario exported as standalone project "${slug}.indopanet.json".`
-                  : `Skenario diekspor sebagai proyek mandiri "${slug}.indopanet.json".`
+                  ? `Scenario exported as standalone project "${slug}.idpnet.json".`
+                  : `Skenario diekspor sebagai proyek mandiri "${slug}.idpnet.json".`
               );
             }}
             elevationSource={elevationSource}
             datumOffsetM={datumOffsetM}
             userDem={userDem}
+            displayLengthUnit={displayLengthUnit}
+            onUpdateNode={handleUpdateNode}
+            onUpdateLink={handleUpdateLink}
+            onUpdateCustomer={handleUpdateCustomer}
+            canUndo={past.length > 0}
+            canRedo={future.length > 0}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+            onOpenScriptModal={() => setScriptModalOpen(true)}
           />
         </main>
 
@@ -2825,8 +4191,10 @@ export default function App() {
           isOpen={rightPanelOpen}
           activeTab={rightTab}
           onChangeTab={setRightTab}
+          onClose={() => setRightPanelOpen(false)}
           network={network}
           timestep={currentTimestep}
+          allTimesteps={simResult?.timesteps}
           selectedAssets={selectedAssets}
           onSelectAssets={handleSelectAssets}
           onUpdateNode={handleUpdateNode}
@@ -2841,6 +4209,13 @@ export default function App() {
           onMergeTwoJunctions={handleMergeTwoJunctions}
           onConnectCustomerPoint={handleConnectCustomerPoint}
           onDisconnectCustomerPoint={handleDisconnectCustomerPoint}
+          connectingCustomerId={connectingCustomerId}
+          onStartCustomerConnect={(cpId) => {
+            setActiveTool('select');
+            setLinkEditMode(null);
+            setConnectingCustomerId(cpId);
+          }}
+          onCancelCustomerConnect={() => setConnectingCustomerId(null)}
           onRedrawPipe={(pipeId) => {
             setActiveTool('select');
             setLinkEditMode({ kind: 'redraw', linkId: pipeId });
@@ -2904,27 +4279,55 @@ export default function App() {
           onClearTheme={handleClearSymbologyTheme}
           showZones={showZones}
           onToggleShowZones={() => setShowZones((v) => !v)}
+          zoneColorBy={zoneColorBy}
+          onChangeZoneColorBy={setZoneColorBy}
+          zonePalette={zonePalette}
+          onChangeZonePalette={setZonePalette}
+          zoneLabelBy={zoneLabelBy}
+          onChangeZoneLabelBy={setZoneLabelBy}
+          defaultZoneColor={defaultZoneColor}
+          onChangeDefaultZoneColor={setDefaultZoneColor}
           showCustomerPoints={showCustomerPoints}
           onToggleShowCustomerPoints={() => setShowCustomerPoints((v) => !v)}
           showFlowArrows={showFlowArrows}
           onToggleShowFlowArrows={() => setShowFlowArrows((v) => !v)}
           onFetchDemSingle={(nodeId) => handleFetchDemElevation(nodeId)}
           onFetchDemAll={() => handleFetchDemElevation()}
+          onFetchDemNodes={(nodeIds) => handleFetchDemElevation(nodeIds)}
+          onShowElevationProfile={(linkId) => {
+            setElevationProfileScrubPoint(null);
+            setElevationProfileLinkIds([linkId]);
+          }}
           isFetchingDem={isFetchingDem}
           elevationSource={elevationSource}
-          onChangeElevationSource={setElevationSource}
+          visibleDemSourceIds={visibleDemSourceIds}
+          onChangeElevationSource={handleChangeElevationSource}
+          onDeleteDemSource={handleDeleteDemSource}
+          onRestoreDemSources={handleRestoreDemSources}
           autoSrtmElevation={autoSrtmElevation}
-          onToggleAutoSrtmElevation={() => setAutoSrtmElevation((v) => !v)}
+          onToggleAutoSrtmElevation={() => {
+            setAutoSrtmElevation((v) => {
+              const next = !v;
+              if (next) {
+                void syncNodesToActiveDem(elevationSource, datumOffsetM, userDem, {
+                  showSyncToast: true,
+                });
+              }
+              return next;
+            });
+          }}
           datumOffsetM={datumOffsetM}
-          onChangeDatumOffsetM={setDatumOffsetM}
+          onChangeDatumOffsetM={handleChangeDatumOffsetM}
           userDem={userDem}
           onUploadUserDemFile={handleUploadUserDemFile}
-          onUpdateUserDem={(patch) =>
-            setUserDem((prev) => (prev ? { ...prev, ...patch } : prev))
-          }
+          onUpdateUserDem={handleUpdateUserDem}
           onClearUserDem={() => {
             setUserDem(null);
-            if (elevationSource === 'user-dem') setElevationSource('srtm-regional');
+            if (elevationSource === 'user-dem') {
+              handleChangeElevationSource(
+                visibleDemSourceIds.find((id) => id !== 'user-dem') ?? 'srtm-regional'
+              );
+            }
             showToast(lang === 'en' ? 'User DEM layer removed.' : 'Layer DEM pengguna dihapus.');
           }}
           onImportGeoJsonFile={handleImportGeoJsonFile}
@@ -2966,6 +4369,9 @@ export default function App() {
           currentViewport={currentViewport}
           onChangeCoordinateSettings={handleChangeCoordinateSettings}
           onConvertRawProjectedToUtm={handleConvertRawProjectedToUtm}
+          onSyncProjectionUtm={handleSyncProjectionUtm}
+          displayLengthUnit={displayLengthUnit}
+          onToggleDisplayLengthUnit={handleToggleDisplayLengthUnit}
         />
       </div>
 
@@ -2973,6 +4379,7 @@ export default function App() {
       <StatusBar
         lang={lang}
         options={network.options}
+        demandScenarios={network.demandScenarios}
         coordinateBounds={network.coordinateBounds}
         simResult={simResult}
         scenariosEnabled={scenariosEnabled}
@@ -2995,6 +4402,8 @@ export default function App() {
           setBottomPanelOpen(true);
         }}
         onOpenSimSettings={() => setSimSettingsOpen(true)}
+        onOpenDemandsModal={() => setDemandsModalOpen(true)}
+        onOpenSimReport={() => setReportModalOpen(true)}
         onOpenProjection={() => {
           setRightTab('map');
           setRightPanelOpen(true);
@@ -3004,6 +4413,8 @@ export default function App() {
           setBottomPanelOpen(true);
         }}
         onOpenAbout={() => setAboutModalOpen(true)}
+        displayLengthUnit={displayLengthUnit}
+        onToggleDisplayLengthUnit={handleToggleDisplayLengthUnit}
       />
 
       {/* Modals */}
@@ -3042,7 +4453,12 @@ export default function App() {
         nodeIds={Object.keys(network.nodes)}
         onClose={() => setSimSettingsOpen(false)}
         onSave={(opts: SimulationOptions) => {
+          const prevIsSI = getUnitConversion(network.options.flowUnits).isSI;
+          const nextIsSI = getUnitConversion(opts.flowUnits).isSI;
           commitNetwork((prev) => ({ ...prev, options: opts }));
+          if (prevIsSI !== nextIsSI) {
+            setDisplayLengthUnit(nextIsSI ? 'm' : 'ft');
+          }
           showToast(
             lang === 'en'
               ? 'Simulation settings saved. Click Simulate to update.'
@@ -3082,6 +4498,20 @@ export default function App() {
         }}
       />
 
+      <ZoneImportWizardModal
+        isOpen={zoneImportOpen}
+        lang={lang}
+        defaultUtmZone={
+          network.coordinateBounds?.preferredUtmZone &&
+          network.coordinateBounds.preferredUtmZone !== 'auto'
+            ? network.coordinateBounds.preferredUtmZone
+            : resolveProjectionSync(Object.values(network.nodes), currentViewport).preferredUtmZone
+        }
+        activePaletteId={zonePalette}
+        onClose={() => setZoneImportOpen(false)}
+        onImportComplete={handleCompleteZoneImport}
+      />
+
       <CustomerAllocationModal
         isOpen={customerAllocOpen}
         network={network}
@@ -3106,12 +4536,14 @@ export default function App() {
         lang={lang}
         simResult={simResult}
         network={network}
+        displayLengthUnit={displayLengthUnit}
         onClose={() => setReportModalOpen(false)}
         onOpenTables={() => {
           setBottomTab('tables');
           setBottomPanelOpen(true);
         }}
         onSelectAsset={handleFocusAsset}
+        onOpenOperational={(tab) => setOperationalModalTab(tab)}
       />
 
       <AssetSearchModal
@@ -3128,6 +4560,7 @@ export default function App() {
         network={network}
         timestep={currentTimestep}
         darkMode={darkMode}
+        displayLengthUnit={displayLengthUnit}
         onClose={() => setDetailTarget(null)}
         onFocusMainMap={(lat, lng, assetKind, assetId) => {
           if (assetKind && assetId) {
@@ -3164,11 +4597,24 @@ export default function App() {
         onImportInpClick={() => setWelcomeOpen(true)}
       />
 
-      <DesktopExeModal
-        isOpen={desktopExeModalOpen}
+      <PwaInstallModal
+        isOpen={pwaInstallModalOpen}
         lang={lang}
-        onClose={() => setDesktopExeModalOpen(false)}
-        onToast={showToast}
+        isInstallable={isPwaInstallable}
+        isIOS={isPwaIOS}
+        onTriggerNativeInstall={() => {
+          void triggerPwaInstall().then((outcome) => {
+            if (outcome === 'accepted') {
+              setPwaInstallModalOpen(false);
+              showToast(
+                lang === 'en'
+                  ? 'Indopanet installed as a standalone app.'
+                  : 'Indopanet berhasil diinstal sebagai aplikasi PWA.'
+              );
+            }
+          });
+        }}
+        onClose={() => setPwaInstallModalOpen(false)}
       />
 
       <GeoreferenceModal
@@ -3236,6 +4682,100 @@ export default function App() {
         onClose={() => setHelpIndopanetOpen(false)}
       />
 
+      <DonateModal
+        isOpen={donateModalOpen}
+        lang={lang}
+        onClose={() => setDonateModalOpen(false)}
+      />
+
+      <FeedbackModal
+        isOpen={feedbackModalOpen}
+        lang={lang}
+        onClose={() => setFeedbackModalOpen(false)}
+      />
+
+      <DemoSimulationModal
+        isOpen={demoModalOpen}
+        lang={lang}
+        onClose={() => setDemoModalOpen(false)}
+        onSelectDemo={handleLoadDemoScenario}
+      />
+
+      <DemandsModal
+        isOpen={demandsModalOpen}
+        lang={lang}
+        network={network}
+        onClose={() => setDemandsModalOpen(false)}
+        onApplyNetwork={(nextNet, runSim) => {
+          commitNetwork(() => nextNet);
+          if (runSim) {
+            void handleRunSimulation(false, nextNet);
+            showToast(
+              lang === 'en'
+                ? 'Demand scenario applied & simulated.'
+                : 'Skenario kebutuhan diterapkan & disimulasikan.'
+            );
+          } else {
+            showToast(
+              lang === 'en'
+                ? 'Demand scenario updated. Click Simulate to recalculate.'
+                : 'Skenario kebutuhan diperbarui. Klik Simulasikan untuk menghitung ulang.'
+            );
+          }
+        }}
+      />
+
+      <ScriptExecutionModal
+        isOpen={scriptModalOpen}
+        lang={lang}
+        scriptTitle={activeScriptTitle}
+        scriptOutput={scriptOutput}
+        network={network}
+        onClose={() => setScriptModalOpen(false)}
+        onRerun={() => handleRunScript(scriptOutput?.code ?? scriptCode, activeScriptTitle ?? undefined)}
+        onMinimizeToPanel={() => {
+          setScriptModalOpen(false);
+          setBottomTab('scripts');
+          setBottomPanelOpen(true);
+        }}
+        onFocusAsset={(kind, id) => {
+          handleFocusAsset(kind, id);
+        }}
+        onZoomToSelection={() => {
+          const coords: Array<{ lat: number; lng: number }> = [];
+          selectedAssets.forEach((s) => {
+            if (s.kind === 'node') {
+              const n = network.nodes[s.id];
+              if (n) coords.push({ lat: n.lat, lng: n.lng });
+            } else if (s.kind === 'link') {
+              const l = network.links[s.id];
+              if (l) {
+                const a = network.nodes[l.fromNode];
+                const b = network.nodes[l.toNode];
+                if (a) coords.push({ lat: a.lat, lng: a.lng });
+                if (b) coords.push({ lat: b.lat, lng: b.lng });
+              }
+            }
+          });
+          if (coords.length > 0) {
+            const minLat = Math.min(...coords.map((c) => c.lat));
+            const maxLat = Math.max(...coords.map((c) => c.lat));
+            const minLng = Math.min(...coords.map((c) => c.lng));
+            const maxLng = Math.max(...coords.map((c) => c.lng));
+            const span = Math.max(maxLat - minLat, maxLng - minLng);
+            const zoom = span > 0.08 ? 13 : span > 0.025 ? 14 : span > 0.01 ? 15 : 16;
+            setFocusTarget({
+              lat: (minLat + maxLat) / 2,
+              lng: (minLng + maxLng) / 2,
+              zoom,
+              ts: Date.now(),
+            });
+          }
+        }}
+        onUndo={handleUndo}
+        canUndo={past.length > 0}
+      />
+
       {!isDesktopRuntime && (
         <IndopanetAgentDrawer
           isOpen={aiAgentOpen}
@@ -3254,53 +4794,39 @@ export default function App() {
           aria-label={lang === 'id' ? 'Pintasan Keyboard' : 'Keyboard shortcuts'}
           className="fixed inset-0 z-[920] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden text-xs">
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+          <div className="bg-white dark:bg-[#0D131F] border border-slate-200 dark:border-slate-800 rounded-xl shadow-[0_24px_56px_-16px_rgba(15,23,42,0.35)] w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden text-xs">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#090E17] flex items-center justify-between shrink-0">
+              <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100 tracking-tight">
                 {lang === 'id' ? 'Pintasan Keyboard' : 'Keyboard shortcuts'}
               </h2>
               <button
                 type="button"
                 onClick={() => setShortcutsOpen(false)}
                 aria-label={lang === 'id' ? 'Tutup' : 'Close'}
-                className="text-slate-400 hover:text-slate-700"
+                className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 grid grid-cols-2 gap-y-2 gap-x-4">
-              {(lang === 'en'
-                ? [
-                    ['1', 'Select tool'],
-                    ['M', 'Select area'],
-                    ['B', 'Selection trace'],
-                    ['2 / 3 / 4', 'Junction / Reservoir / Tank'],
-                    ['5 / 6 / 7', 'Pipe / Pump / Valve'],
-                    ['8', 'Customer point'],
-                    ['Ctrl + K', 'Search assets'],
-                    ['Ctrl + Z / Y', 'Undo / Redo'],
-                    ['F5', 'Run Simulation'],
-                    ['Delete', 'Delete selected assets'],
-                  ]
-                : [
-                    ['1', 'Alat Pilih'],
-                    ['M', 'Pilih area'],
-                    ['B', 'Telusur seleksi'],
-                    ['2 / 3 / 4', 'Junction / Reservoir / Tank'],
-                    ['5 / 6 / 7', 'Pipa / Pompa / Katup'],
-                    ['8', 'Titik pelanggan'],
-                    ['Ctrl + K', 'Cari aset'],
-                    ['Ctrl + Z / Y', 'Urungkan / Ulangi'],
-                    ['F5', 'Jalankan Simulasi'],
-                    ['Delete', 'Hapus aset terpilih'],
-                  ]
-              ).map(([k, desc]) => (
-                <React.Fragment key={k}>
-                  <kbd className="px-2 py-0.5 font-mono text-[11px] bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded w-fit">
-                    {k}
-                  </kbd>
-                  <span className="text-slate-700 dark:text-slate-300 self-center">{desc}</span>
-                </React.Fragment>
+            <div className="p-4 overflow-y-auto space-y-4">
+              {getLocalizedShortcutGroups(lang).map((group) => (
+                <div key={group.id} className="space-y-2">
+                  <h3 className="text-[10.5px] font-semibold uppercase tracking-wider text-[#0E7490] dark:text-cyan-400">
+                    {group.title}
+                  </h3>
+                  <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-y-2 gap-x-3 items-start">
+                    {group.items.map((item) => (
+                      <React.Fragment key={item.id}>
+                        <kbd className="inline-flex items-center justify-center px-2 py-0.5 font-mono text-[11px] bg-slate-100 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-md w-full text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                          {item.key}
+                        </kbd>
+                        <span className="text-slate-700 dark:text-slate-300 leading-snug pt-0.5">
+                          {item.description}
+                        </span>
+                      </React.Fragment>
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
           </div>

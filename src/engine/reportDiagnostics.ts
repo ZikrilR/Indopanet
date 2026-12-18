@@ -1,5 +1,6 @@
 import { HydraulicNetwork, SimulationDiagnosticItem } from './types';
 import { getTranslations, Language } from '../i18n/translations';
+import { extractMatchedAssetIds } from './reportTokenizer';
 
 /**
  * Parses official EPANET 2.2 .rpt report text & simulation negative pressures into
@@ -20,35 +21,49 @@ export function analyzeEpanetReport(
   const lines = reportText.split(/\r?\n/);
 
   const pushUnique = (item: SimulationDiagnosticItem) => {
-    const key = `${item.code}:${item.assetIds.join(',')}`;
+    const key = `${item.code}:${item.assetIds.join(',')}:${item.rawLine ?? ''}`;
     if (seenKeys.has(key)) return;
     seenKeys.add(key);
     diagnostics.push(item);
     warnings.push(`${item.title}: ${item.message}`);
   };
 
-  for (const raw of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
     const line = raw.trim();
     if (!line) continue;
 
-    // Detect EPANET Input / Runtime Errors (e.g., "Input Error 200:", "Error 110:", etc.)
-    const errMatch = line.match(/(?:Input\s+)?Error\s+(\d+)\s*:?(.*)/i);
+    // Detect EPANET Input / Runtime Errors (anchored so project titles or notices never false-trigger)
+    const errMatch = line.match(/^(?:Input\s+)?Error\s+(\d+)\s*:\s*(.*)$/i);
     if (errMatch) {
       hasErrors = true;
       const code = `ERR-${errMatch[1]}`;
-      const detail = errMatch[2]?.trim() || line;
+      let detail = errMatch[2]?.trim() || line;
+      // EPANET prints the offending line right below errors ending with ":" (e.g. Error 201 in [CONTROLS]:)
+      const nextLine = (lines[i + 1] ?? '').trim();
+      const hasFollowupDetail =
+        detail.endsWith(':') &&
+        nextLine.length > 0 &&
+        !/^(?:Input\s+)?Error\s+\d+/i.test(nextLine) &&
+        !/^WARNING\b/i.test(nextLine);
+      const combinedSnippet = hasFollowupDetail ? `${line}\n${nextLine}` : line;
+      if (hasFollowupDetail) {
+        detail = `${detail} ${nextLine}`;
+      }
+      const matchedAssets = extractMatchedAssetIds(combinedSnippet, network);
       const lower = detail.toLowerCase();
 
       if (lower.includes('disconnected') || errMatch[1] === '233' || errMatch[1] === '110') {
         const assetMatch = line.match(/\bNode\s+(\S+)/i);
+        const ids = matchedAssets.length > 0 ? matchedAssets : assetMatch ? [assetMatch[1]] : [];
         pushUnique({
           code,
           severity: 'error',
           title: t.disconnectedTitle,
           message: detail,
           suggestion: t.disconnectedFix,
-          assetIds: assetMatch ? [assetMatch[1]] : [],
-          rawLine: line,
+          assetIds: ids,
+          rawLine: combinedSnippet,
         });
       } else if (lower.includes('curve') || errMatch[1] === '226' || errMatch[1] === '227') {
         pushUnique({
@@ -57,18 +72,18 @@ export function analyzeEpanetReport(
           title: t.invalidCurveTitle,
           message: detail,
           suggestion: t.invalidCurveFix,
-          assetIds: [],
-          rawLine: line,
+          assetIds: matchedAssets,
+          rawLine: combinedSnippet,
         });
       } else {
         pushUnique({
           code,
           severity: 'error',
-          title: `${t.genericWarnTitle} (${code})`,
+          title: lang === 'id' ? `Error Simulasi EPANET (${code})` : `EPANET Simulation Error (${code})`,
           message: detail,
           suggestion: t.genericWarnFix,
-          assetIds: [],
-          rawLine: line,
+          assetIds: matchedAssets,
+          rawLine: combinedSnippet,
         });
       }
       continue;
