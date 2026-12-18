@@ -1,0 +1,247 @@
+<div align="center">
+  <img
+    src="public/assets/aistudio/Gemini_Generated_Image_spnpykspnpykspnp_cb552498.png"
+    alt="Logo Indopanet"
+    width="112"
+  />
+
+  <h1>Indopanet</h1>
+
+  <p>
+    <strong>Platform Pemodelan &amp; Simulasi Hidrolika Jaringan Air Minum Indonesia</strong><br />
+    Berbasis <strong>EPANET 2.2 WebAssembly (WASM)</strong> · DEM SRTM Indonesia · UTM 46N–54S · <em>100% Local-First</em>
+  </p>
+
+  <p>
+    <a href="#fitur-utama">Fitur Utama</a> ·
+    <a href="#tangkapan-layar">Tangkapan Layar</a> ·
+    <a href="#tutorial-singkat">Tutorial Singkat</a> ·
+    <a href="#instalasi--pengembangan-lokal">Instalasi Lokal</a> ·
+    <a href="#pelaporan-bug--saran">Lapor &amp; Saran</a>
+  </p>
+
+  <p>
+    <img src="https://img.shields.io/badge/EPANET-2.2_WASM-0E7490?style=flat-square" alt="EPANET 2.2 WASM" />
+    <img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=0A0A0A" alt="React 19" />
+    <img src="https://img.shields.io/badge/TypeScript-7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite" />
+    <img src="https://img.shields.io/badge/PWA-Installable-0F766E?style=flat-square" alt="PWA Ready" />
+    <img src="https://img.shields.io/badge/License-MIT-emerald?style=flat-square" alt="MIT License" />
+  </p>
+</div>
+
+---
+
+## Tentang Indopanet
+
+**Indopanet** adalah aplikasi pemodelan jaringan distribusi air minum (*water distribution network*) dan kualitas air berbasis browser yang dirancang khusus untuk kebutuhan engineer, staf teknis PDAM/Perumda Air Minum, konsultan SPAM, mahasiswa, dan operator lapangan di Indonesia.
+
+Seluruh proses perhitungan hidrolika dijalankan langsung di sisi klien menggunakan mesin resmi **EPANET 2.2 WebAssembly (`epanet-js`)** tanpa kewajiban login maupun penyimpanan cloud. Proyek dapat disimpan dan diekspor secara lokal ke format standar industri (`.idpnet.json`, `.inp`, `.geojson`, `.csv`, `.xlsx`) serta dapat dipasang sebagai aplikasi mandiri (**PWA**) melalui tombol **Instal Aplikasi**.
+
+---
+
+## Fitur Utama
+
+### 1. Pemodelan Hidrolika & Kualitas Air (EPANET 2.2 WASM)
+- Mendukung elemen lengkap: **Junction**, **Reservoir**, **Tank**, **Pipe**, **Pump**, **Valve** (`PRV`, `PSV`, `PBV`, `FCV`, `TCV`, `GPV`), dan **Titik Pelanggan (Customer Points)**.
+- Mendukung simulasi *steady-state* maupun *Extended Period Simulation (EPS)* lengkap dengan kontrol waktu (`Play/Pause`, kecepatan `1x/2x/5x`).
+- Pilihan rumus *headloss* (**Hazen-Williams**, **Darcy-Weisbach**, **Chezy-Manning**), model kebutuhan (**DDA** / **PDA**), serta analisis kualitas air (`NONE`, `CHEMICAL`, `AGE`, `TRACE`).
+- Laporan teks resmi **EPANET (`.rpt`)** yang dapat dibaca langsung, disalin, diunduh, dan diklik ID asetnya untuk fokus otomatis di peta.
+
+### 2. GIS, Georeferensi & Konteks Wilayah Indonesia
+- **7 Pilihan Basemap:** *Monochrome (Carto Light)*, *OpenStreetMap*, *Carto Dark*, *Satellite*, *Satellite Hybrid*, *Topo*, dan *CAD Grid*, plus overlay GeoJSON & XYZ tile kustom.
+- **17 Zona UTM Indonesia (46N–54S):** Deteksi otomatis EPSG `32646–32654` dan `32746–32754`, konversi koordinat lokal `.inp` ke WGS84 (*Georeference*).
+- **Pencarian Wilayah BPS Indonesia:** Pencarian cepat **80.500+** Desa/Kelurahan, Kecamatan, dan Kabupaten/Kota di Indonesia.
+- **DEM / Elevasi Otomatis:** Sumber elevasi SRTM/DEMNAS regional offline, Copernicus 30m online, atau unggah DEM lokal (`.asc`, `.xyz`, `.csv`, `.tif`), dilengkapi **Profil Ketinggian Pipa** & deteksi titik puncak (*air-lock*).
+- **Editor Geometri & `[VERTICES]`:** Gambar pipa dengan snap node otomatis, tambah/geser/hapus titik belok (*vertex*) mengikuti jalan yang diekspor ke seksi `[VERTICES]` file `.inp`.
+
+### 3. Analisis, Otomasi & Produktivitas
+- **15 Demo Simulasi Siap Jalan:** Studi kasus bertahap mulai dari jaringan gravitasi cabang, pemompaan, tangki, katup pengatur tekanan hingga kualitas air — lengkap dengan metadata Zona UTM Indonesia & panduan belajar.
+- **Tabel Data Inline Edit:** Ubah elevasi, kebutuhan, diameter, pola waktu, atau zona/tag langsung di dalam tabel dengan dukungan penuh **Undo/Redo**.
+- **Panel Analisis Terpadu:** *Profil HGL*, *Grafik Waktu*, *Aliran Pemadam (Fire Flow)*, *Kekritisan Katup (Valve Criticality)*, *Kalibrasi*, *Tinjauan Jaringan (Network Review)*, dan **Skenario Kebutuhan Air (*Demand Scenarios*)**.
+- **Built-in Scripting Engine:** Sandbox JavaScript terintegrasi untuk otomasi inspeksi dan manipulasi jaringan beserta jendela hasil eksekusi.
+- **Data Operasional Lengkap:** *Pola Waktu (Patterns)*, *Kurva Pompa & Tangki (Curves)*, *Pustaka Pompa*, *Pustaka Pipa* (PVC SNI, HDPE PN10, Ductile Iron, Steel, dll.), `[CONTROLS]`, `[RULES]`, dan *Atribut Kustom*.
+
+### 4. Asisten AI, Tema & Lokalisasi
+- **Indopanet AI Agent (Web):** Asisten khusus hidrolika & GIS Indopanet dengan maskot interaktif dan dukungan multi-provider (Gemini, serta opsi fallback Groq/OpenRouter di sisi server).
+- **Dwibahasa 1:1 (ID / EN):** Seluruh antarmuka, demo, dokumentasi `help.indopanet`, dan pesan status sinkron penuh antara Bahasa Indonesia dan Bahasa Inggris.
+- **Mode Terang & Gelap (Light / Dark):** Desain responsif untuk layar ponsel, tablet, laptop, maupun desktop lebar.
+- **Dokumentasi `help.indopanet`:** 11 modul panduan interaktif langsung di dalam aplikasi.
+
+---
+
+## Tangkapan Layar
+
+| Halaman Selamat Datang | Workspace Simulasi (Mode Terang) |
+| :---: | :---: |
+| <img src="docs/screenshots/01-welcome.png" alt="Halaman Selamat Datang Indopanet" width="100%" /> | <img src="docs/screenshots/02-workspace-light.png" alt="Workspace Simulasi Indopanet Mode Terang" width="100%" /> |
+
+| Tabel Data & Mode Gelap | Perpustakaan 15 Demo Simulasi |
+| :---: | :---: |
+| <img src="docs/screenshots/03-workspace-dark.png" alt="Tabel Data Indopanet Mode Gelap" width="100%" /> | <img src="docs/screenshots/04-demo-library.png" alt="15 Demo Simulasi Indopanet" width="100%" /> |
+
+| Indopanet AI Agent & Maskot | Laporan Resmi EPANET (`.rpt`) |
+| :---: | :---: |
+| <img src="docs/screenshots/05-ai-agent.png" alt="Indopanet AI Agent dan Maskot" width="100%" /> | <img src="docs/screenshots/06-report-rpt.png" alt="Laporan Simulasi EPANET .rpt" width="100%" /> |
+
+---
+
+## Tutorial Singkat
+
+Ikuti 5 langkah sederhana berikut untuk menjalankan simulasi jaringan pertama Anda:
+
+1. **Mulai Proyek atau Muat Demo**
+   - Pada layar selamat datang, pilih **Gambar Jaringan Baru** untuk kanvas kosong, **Impor Berkas .INP** untuk membuka model EPANET yang sudah ada, atau klik **Lanjutkan ke Peta**.
+   - Untuk belajar cepat, klik tombol **Demo** di toolbar atas, pilih salah satu dari **15 contoh simulasi**, lalu tekan **Muat & Simulasikan**.
+
+2. **Cari Lokasi & Tambahkan Aset Jaringan**
+   - Gunakan kotak **Cari Lokasi / Wilayah** di atas peta untuk berpindah ke desa/kecamatan/kota di Indonesia.
+   - Pilih alat gambar pada toolbar peta: **Reservoir (`3`)**, **Junction (`2`)**, **Tangki (`4`)**, **Pipa (`5`)**, **Pompa (`6`)**, **Katup (`7`)**, atau **Titik Pelanggan (`8`)**.
+   - Klik di sepanjang koridor jalan untuk membentuk titik belok (*vertices*) pipa agar geometri sesuai jalur nyata.
+
+3. **Atur Properti & Elevasi**
+   - Klik node atau pipa di peta untuk mengedit parameter pada panel kanan tab **Aset** (elevasi, diameter, kekasaran, kebutuhan dasar, pola waktu, dll.).
+   - Gunakan tombol **Ambil DEM** pada node atau **Sinkronkan Elevasi DEM Semua Node** di tab **Peta** untuk mengisi elevasi tanah secara otomatis.
+   - Untuk edit cepat banyak aset sekaligus, buka **Tabel Data** di panel bawah dan ubah nilainya langsung di sel tabel.
+
+4. **Jalankan Simulasi & Periksa Hasil**
+   - Klik **Simulasikan** (atau tekan **`F5`**).
+   - Amati legenda **Tekanan (m)** dan **Aliran (l/s)** di kiri peta, buka **Laporan Simulasi (`.rpt`)** untuk rincian resmi EPANET, atau buka tab **Profil HGL** dan **Grafik Waktu** di panel bawah.
+   - Jika terdapat anomali, buka tab **Tinjauan Jaringan** di panel kiri untuk memeriksa node terisolasi, konektivitas, atau pipa bersilangan.
+
+5. **Simpan & Ekspor Proyek**
+   - Klik **Simpan** untuk menyimpan proyek secara lokal (`.idpnet.json`).
+   - Buka **Menu Berkas → Ekspor** untuk mengekspor ke **EPANET `.inp`** (lengkap dengan `[VERTICES]`), **GeoJSON**, **CSV**, atau **Excel (`.xlsx`)**.
+
+---
+
+## Pintasan Keyboard
+
+| Pintasan | Fungsi |
+| :---: | :--- |
+| `1` | Pilih & sunting properti aset di peta |
+| `M` | Pilih Area (seleksi banyak aset & edit massal) |
+| `B` | Telusuri jaringan (hulu / hilir / terhubung) |
+| `2` / `3` / `4` | Tambah **Junction** / **Reservoir** / **Tank** |
+| `5` / `6` / `7` | Gambar **Pipe** / **Pump** / **Valve** |
+| `8` | Tambah **Titik Pelanggan** |
+| `F5` | Jalankan simulasi hidrolika EPANET 2.2 |
+| `Ctrl + K` | Pencarian cepat aset berdasarkan ID atau label |
+| `Ctrl + Z` / `Ctrl + Y` | Urungkan (*Undo*) / Ulangi (*Redo*) perubahan |
+| `Del` / `Backspace` | Hapus aset yang dipilih |
+| `Esc` | Batalkan alat gambar, mode vertex, atau tutup popup |
+| `Enter` | Selesaikan seleksi poligon pada mode Pilih Area |
+
+---
+
+## Instalasi & Pengembangan Lokal
+
+### Prasyarat
+- **Node.js** `>= 20`
+- **npm** (atau `bun`)
+
+### Langkah Menjalankan
+
+```bash
+# 1. Clone repositori
+git clone https://github.com/zeecdev/indopanet.git
+cd indopanet
+
+# 2. Pasang dependensi
+npm install
+
+# 3. Salin konfigurasi environment (opsional, hanya diperlukan untuk AI Agent)
+cp .env.example .env
+```
+
+Isi variabel di `.env` jika Anda ingin mengaktifkan **Indopanet AI Agent** di sisi server:
+
+```env
+GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
+APP_URL="http://localhost:3000"
+
+# Opsional: kunci API fallback gratis (server-side)
+# GROQ_API_KEY="YOUR_GROQ_API_KEY"
+# OPENROUTER_API_KEY="YOUR_OPENROUTER_API_KEY"
+```
+
+```bash
+# 4. Jalankan server pengembangan (port 3000)
+npm run dev
+
+# 5. Pemeriksaan tipe TypeScript
+npm run lint
+
+# 6. Build produksi
+npm run build
+```
+
+### Menjalankan Pengujian Unit
+
+```bash
+npx --yes tsx --test src/i18n/translations.test.ts
+npx --yes tsx --test src/services/indopanetAgent.test.ts
+```
+
+### Skrip Tersedia
+
+| Perintah | Deskripsi |
+| :--- | :--- |
+| `npm run dev` | Menjalankan server Express + Vite dev middleware di port `3000` |
+| `npm run build` | Membangun bundle produksi ke direktori `dist/` |
+| `npm run start` | Menjalankan server produksi (`NODE_ENV=production node server.ts`) |
+| `npm run lint` | Menjalankan validasi TypeScript (`tsc --noEmit`) |
+| `npm run preview` | Pratinjau lokal hasil build Vite |
+| `npm run build:exe` | Membangun paket desktop Windows via Electron Builder |
+
+---
+
+## Struktur Proyek
+
+```text
+indopanet/
+├── docs/
+│   └── screenshots/          # Tangkapan layar dokumentasi GitHub
+├── electron/                 # Konfigurasi runtime desktop Electron
+├── public/
+│   ├── assets/               # Logo resmi, maskot, & aset panduan
+│   ├── data/                 # Data pendukung lokal (wilayah BPS, dll.)
+│   ├── icons/                # Ikon PWA
+│   ├── manifest.webmanifest  # Web App Manifest (PWA)
+│   └── sw.js                 # Service Worker
+├── src/
+│   ├── ai/                   # Context & prompt resmi Indopanet AI Agent
+│   ├── components/           # Komponen UI (Canvas GIS, Toolbar, Modal, Tabel, AI)
+│   ├── data/                 # Modul panduan help.indopanet
+│   ├── engine/               # Solver EPANET 2.2 WASM, 15 demo, parser .inp, DEM, review
+│   ├── hooks/                # Custom React hooks (PWA, dll.)
+│   ├── i18n/                 # Kamus lokalisasi EN–ID (paritas 1:1) & unit test
+│   ├── services/             # Router AI, pencarian lokasi BPS, road-network, file lokal
+│   ├── utils/                # Utilitas murni & helper
+│   ├── App.tsx               # Orkestrasi workspace utama
+│   └── main.tsx              # Entry point React
+├── server.ts                 # Backend Express (dev middleware & API AI proxy)
+├── .env.example              # Template variabel environment
+└── package.json
+```
+
+---
+
+## Pelaporan Bug & Saran
+
+Menemukan *bug*, *error*, ketidaksesuaian fitur, atau memiliki saran pengembangan fitur baru?
+
+- Gunakan tombol **Lapor & Saran** tepat di samping tombol **Donasi** pada toolbar aplikasi, **atau**
+- Kirim email langsung ke **[indopanet@gmail.com](mailto:indopanet@gmail.com)** dengan menyertakan tangkapan layar atau langkah kejadian jika tersedia.
+
+---
+
+## Dukung Pengembangan
+
+Indopanet dikembangkan secara mandiri dan terbuka untuk mendukung ekosistem perencanaan air minum di Indonesia. Anda dapat mendukung pengembangan berkelanjutan melalui tombol **Donasi** di dalam aplikasi atau halaman resmi [SocioBuzz Tribe · ZeecDev](https://sociabuzz.com/zeecdev/tribe).
+
+---
+
+## Lisensi
+
+Hak cipta © **ZeecDev**. Dirilis di bawah **Lisensi MIT** — bebas digunakan, dimodifikasi, dan didistribusikan dengan mencantumkan atribusi yang sesuai.
