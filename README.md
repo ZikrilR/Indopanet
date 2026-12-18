@@ -244,4 +244,4 @@ Indopanet dikembangkan secara mandiri dan terbuka untuk mendukung ekosistem pere
 
 ## Lisensi
 
-Hak cipta © **ZeecDev**. Dirilis di bawah **Lisensi MIT** — bebas digunakan, dimodifikasi, dan didistribusikan dengan mencantumkan atribusi yang sesuai.
+Hak cipta © 2025–2026 **ZeecDev**. Dirilis di bawah **[Lisensi MIT](LICENSE)** — bebas digunakan, dimodifikasi, dan didistribusikan dengan mencantumkan pemberitahuan hak cipta dan izin yang sesuai.
