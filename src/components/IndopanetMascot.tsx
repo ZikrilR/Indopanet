@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import type { AgentStatus } from '../ai/freeAiRouter';
+import React, { useEffect, useState } from 'react';
+import type { AgentMood, AgentStatus } from '../ai/freeAiRouter';
+import { getMascotTips, MASCOT_TIPS_INTERVAL_MS } from '../data/mascotTips';
 import { getTranslations } from '../i18n/translations';
 
 export const INDOPANET_MASCOT_ASSETS: Record<AgentStatus, string> = {
@@ -11,74 +12,133 @@ export const INDOPANET_MASCOT_ASSETS: Record<AgentStatus, string> = {
 
 export interface IndopanetMascotProps {
   status: AgentStatus;
+  mood?: AgentMood;
   lang: 'id' | 'en';
   statusLabel?: string;
   lastError?: string | null;
+  moodNote?: string | null;
   onMascotClick?: () => void;
 }
 
+function resolveEffectiveMood(status: AgentStatus, mood?: AgentMood): AgentMood {
+  if (mood) return mood;
+  return status;
+}
+
+function moodToAsset(effectiveMood: AgentMood): string {
+  if (effectiveMood === 'sad' || effectiveMood === 'error') {
+    return INDOPANET_MASCOT_ASSETS.error;
+  }
+  if (effectiveMood === 'thinking' || effectiveMood === 'loading') {
+    return INDOPANET_MASCOT_ASSETS.loading;
+  }
+  if (effectiveMood === 'success') {
+    return INDOPANET_MASCOT_ASSETS.success;
+  }
+  return INDOPANET_MASCOT_ASSETS.idle;
+}
+
 function getSpeechBubbleText(
-  status: AgentStatus,
+  effectiveMood: AgentMood,
   lang: 'id' | 'en',
+  tips: readonly string[],
+  tipIdx: number,
   statusLabel?: string,
   lastError?: string | null,
-  tipIdx = 0
+  moodNote?: string | null
 ): string {
   const m = getTranslations(lang).mascot;
-  if (status === 'loading') {
+  if (effectiveMood === 'loading' || effectiveMood === 'thinking') {
     if (statusLabel?.trim()) return statusLabel.trim();
     return m.loadingDefault;
   }
-  if (status === 'success') {
-    return m.successDefault;
+  if (effectiveMood === 'sad') {
+    if (moodNote?.trim()) return moodNote.trim();
+    return m.sadDefault;
   }
-  if (status === 'error') {
+  if (effectiveMood === 'error') {
     if (lastError?.trim()) {
       const clean = lastError.trim();
-      return clean.length > 96 ? `${clean.slice(0, 93)}...` : clean;
+      return clean.length > 108 ? `${clean.slice(0, 105)}...` : clean;
     }
     return m.errorDefault;
   }
+  if (effectiveMood === 'success') {
+    if (moodNote?.trim()) return moodNote.trim();
+    return tips[tipIdx % tips.length] || m.successDefault;
+  }
 
-  const idleTips = [m.idleTip1, m.idleTip2, m.idleTip3, m.idleTip4];
-  return idleTips[tipIdx % idleTips.length];
+  return tips[tipIdx % tips.length];
 }
 
 export const IndopanetMascot: React.FC<IndopanetMascotProps> = ({
   status,
+  mood,
   lang,
   statusLabel,
   lastError,
+  moodNote,
   onMascotClick,
 }) => {
   const m = getTranslations(lang).mascot;
+  const tips = getMascotTips(lang);
   const [tipIdx, setTipIdx] = useState(0);
+  const effectiveMood = resolveEffectiveMood(status, mood);
 
-  const bubbleText = getSpeechBubbleText(status, lang, statusLabel, lastError, tipIdx);
-  const src = INDOPANET_MASCOT_ASSETS[status];
+  // Rotate through all 50 tips every 10 seconds when idle or after success
+  useEffect(() => {
+    if (effectiveMood !== 'idle' && effectiveMood !== 'success') return undefined;
+    const timer = window.setInterval(() => {
+      setTipIdx((prev) => (prev + 1) % tips.length);
+    }, MASCOT_TIPS_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [effectiveMood, tips.length, tipIdx]);
+
+  const bubbleText = getSpeechBubbleText(
+    effectiveMood,
+    lang,
+    tips,
+    tipIdx,
+    statusLabel,
+    lastError,
+    moodNote
+  );
+  const src = moodToAsset(effectiveMood);
+  const animClass = `mascot-anim-${effectiveMood}`;
 
   const bubbleTone =
-    status === 'error'
-      ? 'border-rose-300 dark:border-rose-800 bg-rose-50/95 dark:bg-rose-950/45 text-rose-800 dark:text-rose-200'
-      : status === 'success'
+    effectiveMood === 'error' || effectiveMood === 'sad'
+      ? 'border-amber-300 dark:border-amber-800 bg-amber-50/95 dark:bg-amber-950/45 text-amber-900 dark:text-amber-100'
+      : effectiveMood === 'success'
         ? 'border-emerald-300/90 dark:border-emerald-800/80 bg-emerald-50/90 dark:bg-emerald-950/35 text-emerald-900 dark:text-emerald-200'
-        : status === 'loading'
+        : effectiveMood === 'loading' || effectiveMood === 'thinking'
           ? 'border-[#0E7490]/40 dark:border-cyan-500/45 bg-sky-50/90 dark:bg-[#102033] text-slate-800 dark:text-cyan-100'
           : 'border-slate-200 dark:border-slate-700/90 bg-white dark:bg-[#111929] text-slate-700 dark:text-slate-200';
 
-  const statusTag =
-    status === 'loading'
+  const badgeText =
+    effectiveMood === 'loading' || effectiveMood === 'thinking'
       ? m.statusWorking
-      : status === 'success'
-        ? m.statusReady
-        : status === 'error'
-          ? m.statusAlert
-          : m.statusIdleTag;
+      : effectiveMood === 'success'
+        ? `${tipIdx + 1}/${tips.length} · ${m.statusReady}`
+        : effectiveMood === 'sad'
+          ? m.statusSad
+          : effectiveMood === 'error'
+            ? m.statusAlert
+            : `${tipIdx + 1}/${tips.length} · ${m.statusIdleTag}`;
+
+  const dotTone =
+    effectiveMood === 'loading' || effectiveMood === 'thinking'
+      ? 'bg-cyan-500'
+      : effectiveMood === 'success'
+        ? 'bg-emerald-500'
+        : effectiveMood === 'sad'
+          ? 'bg-amber-500'
+          : effectiveMood === 'error'
+            ? 'bg-rose-500'
+            : 'bg-[#0E7490] dark:bg-cyan-400';
 
   const handleTrigger = () => {
-    if (status === 'idle') {
-      setTipIdx((v) => v + 1);
-    }
+    setTipIdx((v) => (v + 1) % tips.length);
     onMascotClick?.();
   };
 
@@ -86,6 +146,9 @@ export const IndopanetMascot: React.FC<IndopanetMascotProps> = ({
     <div
       data-testid="indopanet-mascot-widget"
       data-status={status}
+      data-mood={effectiveMood}
+      data-tip-index={tipIdx + 1}
+      data-tip-total={tips.length}
       className="px-3 pt-2 pb-1.5 border-t border-slate-200/90 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#090E17] flex items-end gap-2.5 shrink-0"
     >
       <button
@@ -93,46 +156,42 @@ export const IndopanetMascot: React.FC<IndopanetMascotProps> = ({
         onClick={handleTrigger}
         title={m.widgetTitle}
         aria-label={m.widgetAria}
-        className={`relative w-11 h-11 sm:w-10 sm:h-10 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] p-1 shrink-0 flex items-center justify-center transition-transform duration-150 hover:scale-[1.03] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
-          status === 'loading' ? 'motion-safe:animate-pulse' : ''
-        }`}
+        className="relative w-11 h-11 sm:w-10 sm:h-10 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] p-1 shrink-0 flex items-center justify-center transition-transform duration-150 hover:scale-[1.04] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
       >
         <img
+          key={effectiveMood}
           src={src}
-          alt={`${m.widgetAria} (${status})`}
+          alt={`${m.widgetAria} (${effectiveMood})`}
           draggable={false}
-          className="w-8 h-8 object-contain select-none"
+          className={`w-8 h-8 object-contain select-none ${animClass}`}
         />
         <span
           aria-hidden="true"
-          className={`absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full border border-white dark:border-[#0D131F] ${
-            status === 'loading'
-              ? 'bg-cyan-500'
-              : status === 'success'
-                ? 'bg-emerald-500'
-                : status === 'error'
-                  ? 'bg-rose-500'
-                  : 'bg-[#0E7490] dark:bg-cyan-400'
-          }`}
+          className={`absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full border border-white dark:border-[#0D131F] ${dotTone}`}
         />
       </button>
 
-      <div
+      <button
+        type="button"
+        onClick={handleTrigger}
         data-testid="indopanet-mascot-speech"
         role="status"
         aria-live="polite"
-        className={`relative flex-1 min-w-0 rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug transition-colors ${bubbleTone}`}
+        className={`relative flex-1 min-w-0 text-left rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug transition-colors ${bubbleTone}`}
       >
         <div className="flex items-center justify-between gap-2 mb-0.5">
           <span className="font-display font-semibold text-[10.5px] tracking-tight text-[#0E7490] dark:text-cyan-300 truncate">
             {m.name}
           </span>
-          <span className="font-mono text-[9.5px] uppercase tracking-wider opacity-75 shrink-0">
-            {statusTag}
+          <span
+            data-testid="indopanet-mascot-badge"
+            className="font-mono text-[9.5px] uppercase tracking-wider opacity-75 shrink-0"
+          >
+            {badgeText}
           </span>
         </div>
         <p className="line-clamp-2 break-words">{bubbleText}</p>
-      </div>
+      </button>
     </div>
   );
 };

@@ -239,7 +239,7 @@ export const ZoneImportWizardModal: React.FC<ZoneImportWizardModalProps> = ({
           </button>
         </div>
 
-        {/* 3-Step Indicator matching epanet-js */}
+        {/* 3-Step Indicator */}
         <div className="px-3 sm:px-6 py-3 sm:py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-1.5 sm:gap-2 bg-slate-50/40 dark:bg-slate-950/30 overflow-x-auto shrink-0">
           {[
             { num: 1 as const, label: isId ? 'Input data' : 'Input data' },

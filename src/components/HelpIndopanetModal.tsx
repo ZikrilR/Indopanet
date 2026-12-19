@@ -4,6 +4,7 @@ import {
   Bot,
   Compass,
   Cpu,
+  Download,
   Eye,
   EyeOff,
   FileSpreadsheet,
@@ -11,6 +12,7 @@ import {
   Layers,
   Lightbulb,
   ListTree,
+  Loader2,
   MapPin,
   Mountain,
   Search,
@@ -33,6 +35,7 @@ import {
   HelpSlideAnnotation,
 } from '../data/helpIndopanetTypes';
 import { getTranslations } from '../i18n/translations';
+import { generateIndopanetHelpPdf } from '../services/helpPdfGenerator';
 
 type HelpChrome = ReturnType<typeof getTranslations>['helpChrome'];
 
@@ -395,7 +398,30 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [lightboxSlide, setLightboxSlide] = useState<HelpCarouselSlide | null>(null);
   const [lightboxShowMarkers, setLightboxShowMarkers] = useState(true);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfPercent, setPdfPercent] = useState(0);
+  const [pdfNotice, setPdfNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const handleDownloadPdf = async () => {
+    if (pdfBusy) return;
+    setPdfBusy(true);
+    setPdfPercent(0);
+    setPdfNotice(null);
+    try {
+      await generateIndopanetHelpPdf({
+        onProgress: (pct) => setPdfPercent(pct),
+      });
+      setPdfNotice({ kind: 'ok', text: hc.pdfReadyToast });
+      window.setTimeout(() => setPdfNotice(null), 5000);
+    } catch {
+      setPdfNotice({ kind: 'err', text: hc.pdfErrorToast });
+      window.setTimeout(() => setPdfNotice(null), 5000);
+    } finally {
+      setPdfBusy(false);
+      setPdfPercent(0);
+    }
+  };
 
   const filteredModules = useMemo(() => filterHelpModules(searchQuery), [searchQuery]);
 
@@ -475,15 +501,35 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
           <div className="flex items-center gap-2 shrink-0 ml-auto">
             <button
               type="button"
+              data-testid="help-download-pdf-btn"
+              onClick={handleDownloadPdf}
+              disabled={pdfBusy}
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
+                pdfBusy
+                  ? 'bg-[#0E7490]/15 dark:bg-cyan-500/15 border-[#0E7490]/30 dark:border-cyan-400/30 text-[#0E7490] dark:text-cyan-300 cursor-wait'
+                  : 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950 border-transparent hover:bg-[#0c637a] dark:hover:bg-cyan-400'
+              }`}
+            >
+              {pdfBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : (
+                <Download className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>
+                {pdfBusy ? `${hc.downloadingPdf} ${pdfPercent}%` : hc.downloadPdfBtn}
+              </span>
+            </button>
+            <button
+              type="button"
               onClick={() => handleSelectView('toc')}
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border transition-colors ${
                 selectedId === 'toc'
-                  ? 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950 border-transparent font-semibold'
+                  ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 border-transparent font-semibold'
                   : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
               <ListTree className="w-3.5 h-3.5" />
-              <span>{hc.tocButton}</span>
+              <span className="hidden sm:inline">{hc.tocButton}</span>
             </button>
             <button
               type="button"
@@ -495,6 +541,19 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
             </button>
           </div>
         </div>
+        {pdfNotice && (
+          <div
+            role="status"
+            data-testid="help-pdf-notice"
+            className={`px-4 py-2 text-xs font-medium border-b shrink-0 ${
+              pdfNotice.kind === 'ok'
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800'
+                : 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 border-rose-200 dark:border-rose-800'
+            }`}
+          >
+            {pdfNotice.text}
+          </div>
+        )}
 
         {/* Body Layout: Searchable Navigation Sidebar + Reading Canvas */}
         <div className="flex-1 min-h-0 flex flex-col md:flex-row">

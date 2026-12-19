@@ -43,7 +43,7 @@ import {
   sampleActiveDemElevationMeters,
   searchIndonesianRegionsOnline,
 } from '../services/elevationService';
-import { buildStreetBendVertices } from './roadNetworkBuilder';
+import { buildStreetBendVertices, routePipeVerticesViaOsrm } from './roadNetworkBuilder';
 import { INDONESIAN_UTM_ZONES } from '../engine/utmProjection';
 import {
   BUILTIN_ALL_DEMANDS_SCENARIO,
@@ -197,6 +197,8 @@ export function buildWorkspaceContextSummary(deps: AgentWorkspaceSnapshotDeps): 
       })),
     },
     selectedAssets: deps.selectedAssets.slice(0, 20),
+    allNodeIds: Object.keys(network.nodes),
+    allLinkIds: Object.keys(network.links),
     nodes: nodes.slice(0, 80).map((n) => ({
       id: n.id,
       type: n.type,
@@ -358,36 +360,36 @@ export async function executeIndopanetToolCall(
 
       case 'create_junctions': {
         const items = Array.isArray(args.items) ? (args.items as Array<Record<string, unknown>>) : [];
-        const createdIds: string[] = [];
         const center = cb.getViewportCenter();
+        const prev = cb.getNetwork();
+        const nextNodes = { ...prev.nodes };
+        const createdIds: string[] = [];
 
-        cb.setNetworkState((prev) => {
-          const nextNodes = { ...prev.nodes };
-          items.forEach((item, idx) => {
-            const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : nextNodeId(nextNodes, 'J');
-            const coords = resolveNodeCoordinates(item, nextNodes, center, idx);
-            const dem = sampleActiveDemElevationMeters(coords, cb.elevationSource, cb.datumOffsetM, cb.userDem);
-            const elevation = Number.isFinite(Number(item.elevation))
-              ? Number(item.elevation)
-              : dem.elevationM ?? 10;
-            const baseDemand = Number.isFinite(Number(item.baseDemand)) ? Math.max(0, Number(item.baseDemand)) : 1.5;
-            nextNodes[id] = {
-              id,
-              type: 'junction',
-              lat: coords.lat,
-              lng: coords.lng,
-              elevation: Number(elevation.toFixed(2)),
-              baseDemand,
-              patternId: typeof item.patternId === 'string' ? item.patternId : '',
-              emitterCoeff: 0,
-              initQuality: 0,
-              enabled: true,
-              tag: typeof item.tag === 'string' ? item.tag : undefined,
-            };
-            createdIds.push(id);
-          });
-          return { ...prev, nodes: nextNodes };
+        items.forEach((item, idx) => {
+          const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : nextNodeId(nextNodes, 'J');
+          const coords = resolveNodeCoordinates(item, nextNodes, center, idx);
+          const dem = sampleActiveDemElevationMeters(coords, cb.elevationSource, cb.datumOffsetM, cb.userDem);
+          const elevation = Number.isFinite(Number(item.elevation))
+            ? Number(item.elevation)
+            : dem.elevationM ?? 10;
+          const baseDemand = Number.isFinite(Number(item.baseDemand)) ? Math.max(0, Number(item.baseDemand)) : 1.5;
+          nextNodes[id] = {
+            id,
+            type: 'junction',
+            lat: coords.lat,
+            lng: coords.lng,
+            elevation: Number(elevation.toFixed(2)),
+            baseDemand,
+            patternId: typeof item.patternId === 'string' ? item.patternId : '',
+            emitterCoeff: 0,
+            initQuality: 0,
+            enabled: true,
+            tag: typeof item.tag === 'string' ? item.tag : undefined,
+          };
+          createdIds.push(id);
         });
+
+        cb.setNetworkState((cur) => ({ ...cur, nodes: { ...cur.nodes, ...Object.fromEntries(createdIds.map((id) => [id, nextNodes[id]])) } }));
 
         return {
           actionLabel: `+${createdIds.length} Junction`,
@@ -397,36 +399,45 @@ export async function executeIndopanetToolCall(
 
       case 'create_reservoirs': {
         const items = Array.isArray(args.items) ? (args.items as Array<Record<string, unknown>>) : [];
-        const createdIds: string[] = [];
         const center = cb.getViewportCenter();
+        const prev = cb.getNetwork();
+        const nextNodes = { ...prev.nodes };
+        const createdIds: string[] = [];
+        const maxJuncElev = Object.values(prev.nodes)
+          .filter((n) => n.type === 'junction')
+          .reduce((acc, n) => Math.max(acc, n.elevation), -Infinity);
 
-        cb.setNetworkState((prev) => {
-          const nextNodes = { ...prev.nodes };
-          items.forEach((item, idx) => {
-            const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : nextNodeId(nextNodes, 'R');
-            const coords = resolveNodeCoordinates(item, nextNodes, center, idx);
-            const dem = sampleActiveDemElevationMeters(coords, cb.elevationSource, cb.datumOffsetM, cb.userDem);
-            const elevation = Number.isFinite(Number(item.elevation))
-              ? Number(item.elevation)
-              : dem.elevationM ?? 20;
-            const headOffset = Number.isFinite(Number(item.headOffsetMeters)) ? Number(item.headOffsetMeters) : 25;
-            const head = Number.isFinite(Number(item.head)) ? Number(item.head) : Number((elevation + headOffset).toFixed(2));
-            nextNodes[id] = {
-              id,
-              type: 'reservoir',
-              lat: coords.lat,
-              lng: coords.lng,
-              elevation: Number(elevation.toFixed(2)),
-              head,
-              patternId: typeof item.patternId === 'string' ? item.patternId : '',
-              initQuality: 0,
-              enabled: true,
-              tag: typeof item.tag === 'string' ? item.tag : undefined,
-            };
-            createdIds.push(id);
-          });
-          return { ...prev, nodes: nextNodes };
+        items.forEach((item, idx) => {
+          const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : nextNodeId(nextNodes, 'R');
+          const coords = resolveNodeCoordinates(item, nextNodes, center, idx);
+          const dem = sampleActiveDemElevationMeters(coords, cb.elevationSource, cb.datumOffsetM, cb.userDem);
+          const elevation = Number.isFinite(Number(item.elevation))
+            ? Number(item.elevation)
+            : dem.elevationM ?? 20;
+          const headOffset = Number.isFinite(Number(item.headOffsetMeters)) ? Number(item.headOffsetMeters) : 35;
+          const baseElev =
+            Number.isFinite(maxJuncElev) && maxJuncElev > elevation
+              ? maxJuncElev
+              : elevation;
+          const head = Number.isFinite(Number(item.head))
+            ? Number(item.head)
+            : Number((baseElev + headOffset).toFixed(2));
+          nextNodes[id] = {
+            id,
+            type: 'reservoir',
+            lat: coords.lat,
+            lng: coords.lng,
+            elevation: Number(elevation.toFixed(2)),
+            head,
+            patternId: typeof item.patternId === 'string' ? item.patternId : '',
+            initQuality: 0,
+            enabled: true,
+            tag: typeof item.tag === 'string' ? item.tag : undefined,
+          };
+          createdIds.push(id);
         });
+
+        cb.setNetworkState((cur) => ({ ...cur, nodes: { ...cur.nodes, ...Object.fromEntries(createdIds.map((id) => [id, nextNodes[id]])) } }));
 
         return {
           actionLabel: `+${createdIds.length} Reservoir`,
@@ -436,39 +447,39 @@ export async function executeIndopanetToolCall(
 
       case 'create_tanks': {
         const items = Array.isArray(args.items) ? (args.items as Array<Record<string, unknown>>) : [];
-        const createdIds: string[] = [];
         const center = cb.getViewportCenter();
+        const prev = cb.getNetwork();
+        const nextNodes = { ...prev.nodes };
+        const createdIds: string[] = [];
 
-        cb.setNetworkState((prev) => {
-          const nextNodes = { ...prev.nodes };
-          items.forEach((item, idx) => {
-            const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : nextNodeId(nextNodes, 'T');
-            const coords = resolveNodeCoordinates(item, nextNodes, center, idx);
-            const dem = sampleActiveDemElevationMeters(coords, cb.elevationSource, cb.datumOffsetM, cb.userDem);
-            const elevation = Number.isFinite(Number(item.elevation))
-              ? Number(item.elevation)
-              : (dem.elevationM ?? 15) + 15;
-            nextNodes[id] = {
-              id,
-              type: 'tank',
-              lat: coords.lat,
-              lng: coords.lng,
-              elevation: Number(elevation.toFixed(2)),
-              initLevel: Number.isFinite(Number(item.initLevel)) ? Number(item.initLevel) : 4,
-              minLevel: Number.isFinite(Number(item.minLevel)) ? Number(item.minLevel) : 0.5,
-              maxLevel: Number.isFinite(Number(item.maxLevel)) ? Number(item.maxLevel) : 8,
-              diameter: Number.isFinite(Number(item.diameter)) ? Number(item.diameter) : 12,
-              minVolume: 0,
-              canOverflow: Boolean(item.canOverflow),
-              mixingModel: 'MIXED',
-              initQuality: 0,
-              enabled: true,
-              tag: typeof item.tag === 'string' ? item.tag : undefined,
-            };
-            createdIds.push(id);
-          });
-          return { ...prev, nodes: nextNodes };
+        items.forEach((item, idx) => {
+          const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : nextNodeId(nextNodes, 'T');
+          const coords = resolveNodeCoordinates(item, nextNodes, center, idx);
+          const dem = sampleActiveDemElevationMeters(coords, cb.elevationSource, cb.datumOffsetM, cb.userDem);
+          const elevation = Number.isFinite(Number(item.elevation))
+            ? Number(item.elevation)
+            : (dem.elevationM ?? 15) + 15;
+          nextNodes[id] = {
+            id,
+            type: 'tank',
+            lat: coords.lat,
+            lng: coords.lng,
+            elevation: Number(elevation.toFixed(2)),
+            initLevel: Number.isFinite(Number(item.initLevel)) ? Number(item.initLevel) : 4,
+            minLevel: Number.isFinite(Number(item.minLevel)) ? Number(item.minLevel) : 0.5,
+            maxLevel: Number.isFinite(Number(item.maxLevel)) ? Number(item.maxLevel) : 8,
+            diameter: Number.isFinite(Number(item.diameter)) ? Number(item.diameter) : 12,
+            minVolume: 0,
+            canOverflow: Boolean(item.canOverflow),
+            mixingModel: 'MIXED',
+            initQuality: 0,
+            enabled: true,
+            tag: typeof item.tag === 'string' ? item.tag : undefined,
+          };
+          createdIds.push(id);
         });
+
+        cb.setNetworkState((cur) => ({ ...cur, nodes: { ...cur.nodes, ...Object.fromEntries(createdIds.map((id) => [id, nextNodes[id]])) } }));
 
         return {
           actionLabel: `+${createdIds.length} Tank`,
@@ -481,59 +492,89 @@ export async function executeIndopanetToolCall(
         const createdIds: string[] = [];
         const errors: string[] = [];
         let totalVertices = 0;
+        const snapshotNet = cb.getNetwork();
 
-        cb.setNetworkState((prev) => {
-          const nextLinks = { ...prev.links };
-          items.forEach((item) => {
-            const fromNode = String(item.fromNode || '');
-            const toNode = String(item.toNode || '');
-            const n1 = prev.nodes[fromNode];
-            const n2 = prev.nodes[toNode];
-            if (!n1 || !n2 || fromNode === toNode) {
-              errors.push(`Invalid endpoints ${fromNode} -> ${toNode}`);
-              return;
-            }
-            const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : nextLinkId(nextLinks, 'P');
-            const rawVerts = Array.isArray(item.vertices)
-              ? (item.vertices as Array<Record<string, unknown>>)
-                  .map((v) => ({ lat: Number(v?.lat), lng: Number(v?.lng) }))
-                  .filter((v) => Number.isFinite(v.lat) && Number.isFinite(v.lng))
-              : [];
-            const vertices =
-              rawVerts.length > 0
-                ? rawVerts
-                : item.alignToRoad === true
-                  ? buildStreetBendVertices(n1, n2, true)
-                  : [];
-            totalVertices += vertices.length;
-            const geoLen = Math.max(
-              10,
-              Math.round(calculatePolylineLengthMeters([n1, ...vertices, n2]) * 10) / 10
-            );
-            const length = Number.isFinite(Number(item.length)) && Number(item.length) > 0 ? Number(item.length) : geoLen;
-            const diameter = Number.isFinite(Number(item.diameter)) && Number(item.diameter) > 0 ? Number(item.diameter) : 150;
-            const roughness = Number.isFinite(Number(item.roughness)) && Number(item.roughness) > 0 ? Number(item.roughness) : 140;
-            const rawStatus = String(item.status || 'Open');
-            const status: PipeStatus = rawStatus === 'Closed' || rawStatus === 'CV' ? rawStatus : 'Open';
-            nextLinks[id] = {
-              id,
-              type: 'pipe',
-              fromNode,
-              toNode,
-              vertices,
-              length,
-              diameter,
-              roughness,
-              minorLoss: Number.isFinite(Number(item.minorLoss)) ? Number(item.minorLoss) : 0,
-              status,
-              material: typeof item.material === 'string' ? item.material : 'PVC SNI',
-              enabled: true,
-              tag: typeof item.tag === 'string' ? item.tag : undefined,
-            };
-            createdIds.push(id);
-          });
-          return { ...prev, links: nextLinks };
+        // Pre-resolve OSRM road bend vertices when alignToRoad is requested without explicit vertices
+        const precomputedVertices: Array<Array<{ lat: number; lng: number }> | null> =
+          await Promise.all(
+            items.map(async (item) => {
+              const rawVerts = Array.isArray(item.vertices)
+                ? (item.vertices as Array<Record<string, unknown>>)
+                    .map((v) => ({ lat: Number(v?.lat), lng: Number(v?.lng) }))
+                    .filter((v) => Number.isFinite(v.lat) && Number.isFinite(v.lng))
+                : [];
+              if (rawVerts.length > 0) return rawVerts;
+              if (item.alignToRoad !== true) return null;
+              const fromNode = String(item.fromNode || '');
+              const toNode = String(item.toNode || '');
+              const n1 = snapshotNet.nodes[fromNode];
+              const n2 = snapshotNet.nodes[toNode];
+              if (!n1 || !n2 || fromNode === toNode) return null;
+              const osrmVerts = await routePipeVerticesViaOsrm(n1, n2);
+              return osrmVerts && osrmVerts.length > 0 ? osrmVerts : null;
+            })
+          );
+
+        const nextLinks = { ...snapshotNet.links };
+        const addedLinks: Record<string, NetworkLink> = {};
+        const existingPairSet = new Set<string>(
+          Object.values(snapshotNet.links).map((l) =>
+            l.fromNode < l.toNode ? `${l.fromNode}|${l.toNode}` : `${l.toNode}|${l.fromNode}`
+          )
+        );
+        items.forEach((item, idx) => {
+          const fromNode = String(item.fromNode || '');
+          const toNode = String(item.toNode || '');
+          const n1 = snapshotNet.nodes[fromNode];
+          const n2 = snapshotNet.nodes[toNode];
+          if (!n1 || !n2 || fromNode === toNode) {
+            errors.push(`Invalid endpoints ${fromNode} -> ${toNode}`);
+            return;
+          }
+          const pairKey = fromNode < toNode ? `${fromNode}|${toNode}` : `${toNode}|${fromNode}`;
+          if (item.allowParallel !== true && existingPairSet.has(pairKey)) {
+            return;
+          }
+          existingPairSet.add(pairKey);
+          const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : nextLinkId(nextLinks, 'P');
+          const pre = precomputedVertices[idx];
+          const vertices =
+            pre && pre.length > 0
+              ? pre
+              : item.alignToRoad === true
+                ? buildStreetBendVertices(n1, n2, true)
+                : [];
+          totalVertices += vertices.length;
+          const geoLen = Math.max(
+            10,
+            Math.round(calculatePolylineLengthMeters([n1, ...vertices, n2]) * 10) / 10
+          );
+          const length = Number.isFinite(Number(item.length)) && Number(item.length) > 0 ? Number(item.length) : geoLen;
+          const diameter = Number.isFinite(Number(item.diameter)) && Number(item.diameter) > 0 ? Number(item.diameter) : 150;
+          const roughness = Number.isFinite(Number(item.roughness)) && Number(item.roughness) > 0 ? Number(item.roughness) : 140;
+          const rawStatus = String(item.status || 'Open');
+          const status: PipeStatus = rawStatus === 'Closed' || rawStatus === 'CV' ? rawStatus : 'Open';
+          const pipeObj: NetworkLink = {
+            id,
+            type: 'pipe',
+            fromNode,
+            toNode,
+            vertices,
+            length,
+            diameter,
+            roughness,
+            minorLoss: Number.isFinite(Number(item.minorLoss)) ? Number(item.minorLoss) : 0,
+            status,
+            material: typeof item.material === 'string' ? item.material : 'PVC SNI',
+            enabled: true,
+            tag: typeof item.tag === 'string' ? item.tag : undefined,
+          };
+          nextLinks[id] = pipeObj;
+          addedLinks[id] = pipeObj;
+          createdIds.push(id);
         });
+
+        cb.setNetworkState((cur) => ({ ...cur, links: { ...cur.links, ...addedLinks } }));
 
         return {
           actionLabel: `+${createdIds.length} Pipe`,
@@ -573,12 +614,17 @@ export async function executeIndopanetToolCall(
             };
           }
 
+          const rawVerts = Array.isArray(args.vertices)
+            ? (args.vertices as Array<Record<string, unknown>>)
+                .map((v) => ({ lat: Number(v?.lat), lng: Number(v?.lng) }))
+                .filter((v) => Number.isFinite(v.lat) && Number.isFinite(v.lng))
+            : [];
           nextLinks[id] = {
             id,
             type: 'pump',
             fromNode,
             toNode,
-            vertices: [],
+            vertices: rawVerts,
             pumpType,
             power: pumpType === 'constant-power' ? (Number(args.powerKw) || 15) : null,
             curveId,
@@ -616,12 +662,17 @@ export async function executeIndopanetToolCall(
           const st = (['Active', 'Open', 'Closed'].includes(String(args.status))
             ? String(args.status)
             : 'Active') as 'Active' | 'Open' | 'Closed';
+          const rawVerts = Array.isArray(args.vertices)
+            ? (args.vertices as Array<Record<string, unknown>>)
+                .map((v) => ({ lat: Number(v?.lat), lng: Number(v?.lng) }))
+                .filter((v) => Number.isFinite(v.lat) && Number.isFinite(v.lng))
+            : [];
           nextLinks[id] = {
             id,
             type: 'valve',
             fromNode,
             toNode,
-            vertices: [],
+            vertices: rawVerts,
             valveType: vt,
             diameter: Number.isFinite(Number(args.diameter)) ? Number(args.diameter) : 150,
             setting: Number.isFinite(Number(args.setting)) ? Number(args.setting) : 25,
@@ -921,10 +972,149 @@ export async function executeIndopanetToolCall(
         };
       }
 
+      case 'create_customer_points': {
+        const items = Array.isArray(args.items) ? (args.items as Array<Record<string, unknown>>) : [];
+        const autoAllocate = args.autoAllocate !== false;
+        const maxDiameterMm = Number.isFinite(Number(args.maxDiameterMm)) ? Number(args.maxDiameterMm) : 300;
+        const maxDistanceM = Number.isFinite(Number(args.maxDistanceM)) ? Number(args.maxDistanceM) : 80;
+        const prev = cb.getNetwork();
+        const nextCustomers = { ...(prev.customerPoints ?? {}) };
+        const createdIds: string[] = [];
+
+        items.forEach((item, idx) => {
+          const lat = Number(item.lat);
+          const lng = Number(item.lng);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+          let id =
+            typeof item.id === 'string' && item.id.trim()
+              ? item.id.trim()
+              : `SR-${Object.keys(nextCustomers).length + 1}`;
+          while (nextCustomers[id]) {
+            id = `SR-${Object.keys(nextCustomers).length + idx + 2}`;
+          }
+          const label = typeof item.label === 'string' && item.label.trim() ? item.label.trim() : id;
+          const baseDemand =
+            Number.isFinite(Number(item.baseDemand)) && Number(item.baseDemand) >= 0
+              ? Number(item.baseDemand)
+              : 0.1;
+          nextCustomers[id] = {
+            id,
+            label,
+            lat: Number(lat.toFixed(6)),
+            lng: Number(lng.toFixed(6)),
+            enabled: true,
+            baseDemand,
+            zone: typeof item.zone === 'string' ? item.zone : undefined,
+            customerNumber: typeof item.customerNumber === 'string' ? item.customerNumber : id,
+          };
+          createdIds.push(id);
+        });
+
+        const withCustomers: HydraulicNetwork = {
+          ...prev,
+          customerPoints: nextCustomers,
+        };
+
+        let allocatedCount = 0;
+        let unallocatedCount = 0;
+        let finalCustomers = nextCustomers;
+
+        if (autoAllocate && createdIds.length > 0) {
+          // Sequential strict -> relaxed fallback rules so 100% of created SR points link to a real pipe & junction
+          const alloc = allocateCustomerPoints(withCustomers, {
+            scope: 'all',
+            rules: [
+              { id: 'agent-auto-strict', maxDiameterMm, maxDistanceM, enabled: true },
+              { id: 'agent-auto-relaxed', maxDiameterMm: 2000, maxDistanceM: 350, enabled: true },
+            ],
+          });
+          finalCustomers = { ...alloc.updated };
+
+          // Final guaranteed nearest-pipe / nearest-junction link if a network has only pumps/valves or large spans
+          const activeLinks = Object.values(withCustomers.links).filter((l) => l.enabled !== false);
+          const activeJunctions = Object.values(withCustomers.nodes).filter(
+            (n) => n.type === 'junction' && n.enabled !== false
+          );
+          const activeNodes =
+            activeJunctions.length > 0
+              ? activeJunctions
+              : Object.values(withCustomers.nodes).filter((n) => n.enabled !== false);
+
+          for (const cid of createdIds) {
+            const cp = finalCustomers[cid];
+            if (!cp || (cp.allocatedPipeId && cp.allocatedNodeId)) continue;
+            let bestPipeId: string | undefined = cp.allocatedPipeId;
+            let bestNodeId: string | undefined = cp.allocatedNodeId;
+            let bestDist = Infinity;
+            for (const link of activeLinks) {
+              const a = withCustomers.nodes[link.fromNode];
+              const b = withCustomers.nodes[link.toNode];
+              if (!a || !b) continue;
+              const poly = [a, ...(link.vertices ?? []), b];
+              for (const pt of poly) {
+                const d = calculatePolylineLengthMeters([cp, pt]);
+                if (d < bestDist) {
+                  bestDist = d;
+                  bestPipeId = link.id;
+                  const da = calculatePolylineLengthMeters([cp, a]);
+                  const db = calculatePolylineLengthMeters([cp, b]);
+                  bestNodeId =
+                    a.type === 'junction' && b.type !== 'junction'
+                      ? a.id
+                      : b.type === 'junction' && a.type !== 'junction'
+                        ? b.id
+                        : da <= db
+                          ? a.id
+                          : b.id;
+                }
+              }
+            }
+            if (!bestNodeId && activeNodes.length > 0) {
+              let bestNodeDist = Infinity;
+              for (const n of activeNodes) {
+                const d = calculatePolylineLengthMeters([cp, n]);
+                if (d < bestNodeDist) {
+                  bestNodeDist = d;
+                  bestNodeId = n.id;
+                }
+              }
+            }
+            if (bestNodeId) {
+              finalCustomers[cid] = {
+                ...cp,
+                allocatedPipeId: bestPipeId,
+                allocatedNodeId: bestNodeId,
+              };
+            }
+          }
+
+          allocatedCount = createdIds.filter((cid) => Boolean(finalCustomers[cid]?.allocatedNodeId)).length;
+          unallocatedCount = createdIds.length - allocatedCount;
+        }
+
+        cb.setNetworkState((cur) => ({ ...cur, customerPoints: finalCustomers }));
+
+        if (createdIds.length > 0) {
+          cb.onSetShowCustomerPoints(true);
+        }
+
+        return {
+          actionLabel: autoAllocate
+            ? `+${createdIds.length} SR (${allocatedCount} linked)`
+            : `+${createdIds.length} SR`,
+          result: {
+            ok: createdIds.length > 0,
+            createdIds,
+            allocatedCount,
+            unallocatedCount,
+          },
+        };
+      }
+
       case 'allocate_customers': {
         const net = cb.getNetwork();
-        const maxDiameterMm = Number.isFinite(Number(args.maxDiameterMm)) ? Number(args.maxDiameterMm) : 250;
-        const maxDistanceM = Number.isFinite(Number(args.maxDistanceM)) ? Number(args.maxDistanceM) : 60;
+        const maxDiameterMm = Number.isFinite(Number(args.maxDiameterMm)) ? Number(args.maxDiameterMm) : 300;
+        const maxDistanceM = Number.isFinite(Number(args.maxDistanceM)) ? Number(args.maxDistanceM) : 80;
         const out = allocateCustomerPoints(net, {
           scope: 'all',
           rules: [{ id: 'agent-rule', maxDiameterMm, maxDistanceM, enabled: true }],

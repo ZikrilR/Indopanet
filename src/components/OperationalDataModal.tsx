@@ -1004,7 +1004,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
              ===================================================== */}
           {(tab === 'controls' || tab === 'rules') && (
             <div className="space-y-3">
-              {/* Info Banner matching epanet-js */}
+              {/* Info Banner */}
               <div className="p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-sky-900 dark:text-cyan-200 flex items-start gap-2 text-[11px]">
                 <Info className="w-4 h-4 shrink-0 mt-0.5 text-sky-600 dark:text-cyan-400" />
                 <span>{t.operational.controlsBanner}</span>

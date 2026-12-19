@@ -14,7 +14,7 @@ import { runEpanetWasmSimulationAsync } from './wasmSolver';
 import { runFireFlowViaEpanetWasm } from './epanetRunnerCore';
 
 /**
- * Official OWA EPANET 2.2+ WebAssembly simulation entry point (`epanet-js`).
+ * Official OWA EPANET 2.2+ WebAssembly simulation entry point.
  * Zero manual JS hydraulic solver equations are used anywhere in Indopanet.
  */
 export async function runHydraulicSimulationAsync(
@@ -29,7 +29,7 @@ export async function runHydraulicSimulationAsync(
 }
 
 /**
- * Automated Fire-Flow Hydrant Analysis using official EPANET 2.2 WASM (`epanet-js`).
+ * Automated Fire-Flow Hydrant Analysis using official EPANET 2.2 WASM.
  */
 export async function runFireFlowAnalysisAsync(
   network: HydraulicNetwork,
@@ -112,7 +112,7 @@ export function findHydraulicPath(
 }
 
 /**
- * Valve Criticality / Segment Isolation Analysis (epanet-js Pro parity).
+ * Valve Criticality / Segment Isolation Analysis.
  * Traces which junctions, links, and customer points lose connection to every source
  * when closing a specific valve or pipe segment.
  */
@@ -219,7 +219,7 @@ export function runValveCriticalityAnalysis(
 }
 
 /**
- * Interactive Calibration Assistant (epanet-js Pro parity).
+ * Interactive Calibration Assistant.
  * Compares observed field measurements against simulated values and proposes
  * pipe roughness (C) and demand multiplier adjustments.
  */

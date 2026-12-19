@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExtern
 import L from 'leaflet';
 import {
   BoxSelect,
+  Check,
   ChevronDown,
   ChevronRight,
   GitMerge,
@@ -9,6 +10,7 @@ import {
   LocateFixed,
   MapPin,
   Minus,
+  MoreVertical,
   MousePointer2,
   Mountain,
   Plus,
@@ -84,6 +86,7 @@ import {
   formatLegendBreak,
 } from '../utils/colorScales';
 import { getTranslations } from '../i18n/translations';
+import { useInputMode } from '../hooks/useInputMode';
 
 export type LinkEditMode =
   | { kind: 'redraw'; linkId: string }
@@ -587,6 +590,93 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
   elevationProfilePeakPoint = null,
   darkMode,
 }) => {
+  const { isTouchMode } = useInputMode();
+  const isTouchModeRef = useRef(isTouchMode);
+  isTouchModeRef.current = isTouchMode;
+
+  // Touch-friendly modifier toggles (active only in Touch Mode on tablets/iPads/phones)
+  const [touchMultiSelect, setTouchMultiSelect] = useState(false);
+  const [touchBypassSplit, setTouchBypassSplit] = useState(false);
+  const [touchChainedDraw, setTouchChainedDraw] = useState(false);
+  const [touchConnectToNode, setTouchConnectToNode] = useState(false);
+  const [touchBarAwake, setTouchBarAwake] = useState(false);
+  const touchBarTimerRef = useRef<number | null>(null);
+
+  const touchMultiSelectRef = useRef(touchMultiSelect);
+  touchMultiSelectRef.current = touchMultiSelect;
+  const touchBypassSplitRef = useRef(touchBypassSplit);
+  touchBypassSplitRef.current = touchBypassSplit;
+  const touchChainedDrawRef = useRef(touchChainedDraw);
+  touchChainedDrawRef.current = touchChainedDraw;
+  const touchConnectToNodeRef = useRef(touchConnectToNode);
+  touchConnectToNodeRef.current = touchConnectToNode;
+
+  const wakeTouchBar = useCallback(() => {
+    if (!isTouchModeRef.current) return;
+    setTouchBarAwake(true);
+    if (touchBarTimerRef.current !== null) {
+      window.clearTimeout(touchBarTimerRef.current);
+    }
+    touchBarTimerRef.current = window.setTimeout(() => {
+      setTouchBarAwake(false);
+      touchBarTimerRef.current = null;
+    }, 15_000);
+  }, []);
+
+  useEffect(() => {
+    if (!isTouchMode) {
+      setTouchMultiSelect(false);
+      setTouchBypassSplit(false);
+      setTouchChainedDraw(false);
+      setTouchConnectToNode(false);
+      setTouchBarAwake(false);
+      if (touchBarTimerRef.current !== null) {
+        window.clearTimeout(touchBarTimerRef.current);
+        touchBarTimerRef.current = null;
+      }
+      return;
+    }
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        wakeTouchBar();
+      }
+    };
+    const onTouchStart = () => {
+      wakeTouchBar();
+    };
+
+    window.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true });
+    window.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, { capture: true });
+      window.removeEventListener('touchstart', onTouchStart, { capture: true });
+      if (touchBarTimerRef.current !== null) {
+        window.clearTimeout(touchBarTimerRef.current);
+        touchBarTimerRef.current = null;
+      }
+    };
+  }, [isTouchMode, wakeTouchBar]);
+
+  useEffect(() => {
+    if (activeTool !== 'select') setTouchMultiSelect(false);
+    if (activeTool !== 'pipe') setTouchChainedDraw(false);
+    if (
+      activeTool !== 'pipe' &&
+      activeTool !== 'pump' &&
+      activeTool !== 'valve' &&
+      activeTool !== 'junction' &&
+      activeTool !== 'reservoir' &&
+      activeTool !== 'tank'
+    ) {
+      setTouchBypassSplit(false);
+    }
+  }, [activeTool]);
+
+  useEffect(() => {
+    if (!connectingCustomerId) setTouchConnectToNode(false);
+  }, [connectingCustomerId]);
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapDivRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1312,18 +1402,23 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
         if (connLatLng) {
           const pT = project(connLatLng.lat, connLatLng.lng);
           ctx.save();
-          ctx.strokeStyle =
-            selCustomers.has(cp.id) || activeConnectCpId === cp.id
-              ? '#7c3aed'
-              : isDark
-                ? 'rgba(148, 163, 184, 0.55)'
-                : 'rgba(100, 116, 139, 0.55)';
-          ctx.lineWidth = selCustomers.has(cp.id) ? 1.6 : 1.1;
+          const isHighlight = selCustomers.has(cp.id) || activeConnectCpId === cp.id;
+          ctx.strokeStyle = isHighlight
+            ? '#7c3aed'
+            : isDark
+              ? 'rgba(45, 212, 191, 0.85)'
+              : 'rgba(15, 118, 110, 0.78)';
+          ctx.lineWidth = isHighlight ? 2.0 : 1.45;
           ctx.setLineDash([4, 3]);
           ctx.beginPath();
           ctx.moveTo(pCp.x, pCp.y);
           ctx.lineTo(pT.x, pT.y);
           ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = isHighlight ? '#7c3aed' : isDark ? '#2dd4bf' : '#0f766e';
+          ctx.beginPath();
+          ctx.arc(pT.x, pT.y, 2.2, 0, Math.PI * 2);
+          ctx.fill();
           ctx.restore();
         }
         ctx.save();
@@ -1336,9 +1431,9 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
         }
         ctx.fillStyle = cp.enabled === false ? '#94a3b8' : cp.allocatedNodeId ? '#0f766e' : '#d97706';
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.roundRect(pCp.x - 4, pCp.y - 4, 8, 8, 2);
+        ctx.roundRect(pCp.x - 4.5, pCp.y - 4.5, 9, 9, 2.2);
         ctx.fill();
         ctx.stroke();
         ctx.restore();
@@ -2484,11 +2579,12 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       const ll = cursorLatLng ?? map.containerPointToLatLng(containerPt);
       const bounds = map.getBounds();
       const size = map.getSize();
-      const latTol = ((bounds.getNorth() - bounds.getSouth()) / Math.max(1, size.y)) * 28;
-      const lngTol = ((bounds.getEast() - bounds.getWest()) / Math.max(1, size.x)) * 28;
+      const tolFactor = isTouchModeRef.current ? 42 : 28;
+      const latTol = ((bounds.getNorth() - bounds.getSouth()) / Math.max(1, size.y)) * tolFactor;
+      const lngTol = ((bounds.getEast() - bounds.getWest()) / Math.max(1, size.x)) * tolFactor;
 
       let bestNode: string | null = null;
-      let bestNodeDist = 16;
+      let bestNodeDist = isTouchModeRef.current ? 28 : 16;
       for (const node of Object.values(net.nodes)) {
         if (excludeNodeId && node.id === excludeNodeId) continue;
         if (
@@ -2556,7 +2652,8 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                 }
               : pTo;
 
-          if (Math.hypot(containerPt.x - hFrom.x, containerPt.y - hFrom.y) < 10) {
+          const epHitRadius = isTouchModeRef.current ? 22 : 10;
+          if (Math.hypot(containerPt.x - hFrom.x, containerPt.y - hFrom.y) < epHitRadius) {
             return {
               nodeId: selLink.fromNode,
               linkId: null,
@@ -2564,7 +2661,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
               endpointHandle: { linkId: selLink.id, end: 'from' as const },
             };
           }
-          if (Math.hypot(containerPt.x - hTo.x, containerPt.y - hTo.y) < 10) {
+          if (Math.hypot(containerPt.x - hTo.x, containerPt.y - hTo.y) < epHitRadius) {
             return {
               nodeId: selLink.toNode,
               linkId: null,
@@ -2579,11 +2676,12 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     const cursorLL = map.containerPointToLatLng(containerPt);
     const bounds = map.getBounds();
     const size = map.getSize();
-    const latTol = ((bounds.getNorth() - bounds.getSouth()) / Math.max(1, size.y)) * 28;
-    const lngTol = ((bounds.getEast() - bounds.getWest()) / Math.max(1, size.x)) * 28;
+    const tolFactor = isTouchModeRef.current ? 42 : 28;
+    const latTol = ((bounds.getNorth() - bounds.getSouth()) / Math.max(1, size.y)) * tolFactor;
+    const lngTol = ((bounds.getEast() - bounds.getWest()) / Math.max(1, size.x)) * tolFactor;
 
     let bestNode: string | null = null;
-    let bestNodeDist = 16;
+    let bestNodeDist = isTouchModeRef.current ? 28 : 16;
     for (const node of Object.values(net.nodes)) {
       if (
         Math.abs(node.lat - cursorLL.lat) > latTol ||
@@ -2602,7 +2700,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
 
     if (propsRef.current.showCustomerPoints) {
       let bestCp: string | null = null;
-      let bestCpDist = 13;
+      let bestCpDist = isTouchModeRef.current ? 24 : 13;
       for (const cp of Object.values(net.customerPoints ?? {})) {
         if (
           Math.abs(cp.lat - cursorLL.lat) > latTol ||
@@ -2621,7 +2719,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     }
 
     let bestLink: string | null = null;
-    let bestLinkDist = 11;
+    let bestLinkDist = isTouchModeRef.current ? 22 : 11;
     for (const link of Object.values(net.links)) {
       const n1 = net.nodes[link.fromNode];
       const n2 = net.nodes[link.toNode];
@@ -2679,7 +2777,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     const link = propsRef.current.network.links[linkId];
     if (!link || link.vertices.length === 0) return null;
     let bestIdx: number | null = null;
-    let bestDist = 11;
+    let bestDist = isTouchModeRef.current ? 22 : 11;
     for (let i = 0; i < link.vertices.length; i++) {
       const v = link.vertices[i];
       const p = map.latLngToContainerPoint([v.lat, v.lng]);
@@ -2701,11 +2799,12 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     ) => {
       const map = mapRef.current;
       if (!map) return null;
+      const effectiveMaxDist = maxScreenDistPx + (isTouchModeRef.current ? 8 : 0);
       const net = propsRef.current.network;
       const activeProfileSet = new Set(propsRef.current.activeElevationProfileLinkIds ?? []);
       const bounds = map.getBounds();
       const size = map.getSize();
-      const pxPad = maxScreenDistPx + 14;
+      const pxPad = effectiveMaxDist + 14;
       const latTol = ((bounds.getNorth() - bounds.getSouth()) / Math.max(1, size.y)) * pxPad;
       const lngTol = ((bounds.getEast() - bounds.getWest()) / Math.max(1, size.x)) * pxPad;
 
@@ -2961,71 +3060,66 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       }
     };
 
-    map.on('mousemove', (e: L.LeafletMouseEvent) => {
-      const ll = { lat: e.latlng.lat, lng: e.latlng.lng };
-      hoverPosRef.current = ll;
-      lastPointerMoveAtRef.current = performance.now();
-      emitCursorThrottled(ll);
-
+    const handleDragMove = (containerPoint: L.Point, ll: LatLngPoint): boolean => {
       if (marqueeStartRef.current) {
         setMarqueeRect({
           x1: marqueeStartRef.current.x,
           y1: marqueeStartRef.current.y,
-          x2: e.containerPoint.x,
-          y2: e.containerPoint.y,
+          x2: containerPoint.x,
+          y2: containerPoint.y,
         });
-        return;
+        return true;
       }
 
       if (freehandActiveRef.current) {
-        freehandPointsRef.current.push({ x: e.containerPoint.x, y: e.containerPoint.y });
+        freehandPointsRef.current.push({ x: containerPoint.x, y: containerPoint.y });
         setFreehandPoints([...freehandPointsRef.current]);
-        return;
+        return true;
       }
 
       if (draggingEndpointRef.current) {
         const ep = draggingEndpointRef.current;
         setDragEndpointState({ linkId: ep.linkId, end: ep.end, lat: ll.lat, lng: ll.lng });
-        updateHoverSnap(findNearestNodeAt(e.containerPoint, ll));
-        return;
+        updateHoverSnap(findNearestNodeAt(containerPoint, ll));
+        return true;
       }
 
       const draggingV = draggingVertexRef.current;
       if (draggingV) {
         const distPx = Math.hypot(
-          e.containerPoint.x - draggingV.startPtX,
-          e.containerPoint.y - draggingV.startPtY
+          containerPoint.x - draggingV.startPtX,
+          containerPoint.y - draggingV.startPtY
         );
-        if (!draggingV.moved && distPx < 2) {
-          return;
+        if (!draggingV.moved && distPx < (isTouchModeRef.current ? 5 : 2)) {
+          return true;
         }
         draggingV.moved = true;
         draggingV.currentLat = ll.lat;
         draggingV.currentLng = ll.lng;
         scheduleCanvasRedraw();
-        return;
+        return true;
       }
 
       const dragging = draggingNodeRef.current;
       if (dragging) {
         const distFromStartPx = Math.hypot(
-          e.containerPoint.x - dragging.startPtX,
-          e.containerPoint.y - dragging.startPtY
+          containerPoint.x - dragging.startPtX,
+          containerPoint.y - dragging.startPtY
         );
-        if (!dragging.moved && distFromStartPx < 3) {
-          return;
+        if (!dragging.moved && distFromStartPx < (isTouchModeRef.current ? 6 : 3)) {
+          return true;
         }
         dragging.moved = true;
 
         const net = propsRef.current.network;
-        const nearNodeId = findNearestNodeAt(e.containerPoint, ll, dragging.id);
+        const nearNodeId = findNearestNodeAt(containerPoint, ll, dragging.id);
         if (nearNodeId && net.nodes[nearNodeId]) {
           const tn = net.nodes[nearNodeId];
           dragging.snapTarget = { kind: 'node', nodeId: nearNodeId, lat: tn.lat, lng: tn.lng };
           dragging.currentLat = tn.lat;
           dragging.currentLng = tn.lng;
         } else {
-          const pipeSnap = findPipeSnapAt(e.containerPoint, ll, 18, dragging.id);
+          const pipeSnap = findPipeSnapAt(containerPoint, ll, 18, dragging.id);
           if (pipeSnap) {
             dragging.snapTarget = {
               kind: 'pipe',
@@ -3042,6 +3136,295 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
           }
         }
         scheduleCanvasRedraw();
+        return true;
+      }
+
+      return false;
+    };
+
+    const startDragAt = (containerPoint: L.Point, ll: LatLngPoint, shiftKey: boolean): boolean => {
+      const {
+        activeTool: tool,
+        areaSelectionMode: aMode,
+        linkEditMode: editMode,
+        vertexToolMode: vMode,
+        network: net,
+      } = propsRef.current;
+
+      if (editMode?.kind === 'vertices') {
+        const targetLink = net.links[editMode.linkId];
+        if (!targetLink) return false;
+        const vIdx = findVertexHandleAt(containerPoint, editMode.linkId);
+        if (vIdx !== null && vMode === 'move') {
+          const vert = targetLink.vertices[vIdx];
+          if (vert) {
+            map.dragging.disable();
+            draggingVertexRef.current = {
+              linkId: editMode.linkId,
+              vertexIndex: vIdx,
+              startPtX: containerPoint.x,
+              startPtY: containerPoint.y,
+              currentLat: vert.lat,
+              currentLng: vert.lng,
+              moved: false,
+            };
+            setSelectedVertexIdx(vIdx);
+            return true;
+          }
+        }
+        return false;
+      }
+      if (editMode) return false;
+
+      if (tool === 'select-area') {
+        if (aMode === 'rectangle') {
+          map.dragging.disable();
+          marqueeStartRef.current = { x: containerPoint.x, y: containerPoint.y };
+          setMarqueeRect({
+            x1: containerPoint.x,
+            y1: containerPoint.y,
+            x2: containerPoint.x,
+            y2: containerPoint.y,
+          });
+          return true;
+        }
+        if (aMode === 'freehand') {
+          map.dragging.disable();
+          freehandActiveRef.current = true;
+          freehandPointsRef.current = [{ x: containerPoint.x, y: containerPoint.y }];
+          setFreehandPoints([...freehandPointsRef.current]);
+          return true;
+        }
+      }
+
+      if (tool === 'select') {
+        const hit = findHitAt(containerPoint);
+        // Dragging endpoint handle (inset cyan dot on selected link) reconnects endpoint
+        if (hit.endpointHandle) {
+          map.dragging.disable();
+          draggingEndpointRef.current = hit.endpointHandle;
+          setDragEndpointState({
+            ...hit.endpointHandle,
+            lat: ll.lat,
+            lng: ll.lng,
+          });
+          return true;
+        }
+        const multiActive = shiftKey || touchMultiSelectRef.current;
+        if (hit.nodeId && !multiActive) {
+          const hitNode = propsRef.current.network.nodes[hit.nodeId];
+          if (hitNode) {
+            map.dragging.disable();
+            draggingNodeRef.current = {
+              id: hit.nodeId,
+              startLat: hitNode.lat,
+              startLng: hitNode.lng,
+              startPtX: containerPoint.x,
+              startPtY: containerPoint.y,
+              currentLat: hitNode.lat,
+              currentLng: hitNode.lng,
+              moved: false,
+              snapTarget: null,
+            };
+            propsRef.current.onSelectAssets([{ kind: 'node', id: hit.nodeId }]);
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+
+    const commitDragAt = (containerPoint: L.Point): boolean => {
+      if (marqueeStartRef.current) {
+        const start = marqueeStartRef.current;
+        marqueeStartRef.current = null;
+        map.dragging.enable();
+        const xMin = Math.min(start.x, containerPoint.x);
+        const xMax = Math.max(start.x, containerPoint.x);
+        const yMin = Math.min(start.y, containerPoint.y);
+        const yMax = Math.max(start.y, containerPoint.y);
+        setMarqueeRect(null);
+
+        if (xMax - xMin > 6 || yMax - yMin > 6) {
+          suppressClickUntilRef.current = performance.now() + 280;
+          selectInsideScreenPolygon([
+            { x: xMin, y: yMin },
+            { x: xMax, y: yMin },
+            { x: xMax, y: yMax },
+            { x: xMin, y: yMax },
+          ]);
+        }
+        return true;
+      }
+
+      if (freehandActiveRef.current) {
+        freehandActiveRef.current = false;
+        map.dragging.enable();
+        const poly = freehandPointsRef.current;
+        freehandPointsRef.current = [];
+        setFreehandPoints([]);
+        if (poly.length >= 4) {
+          suppressClickUntilRef.current = performance.now() + 280;
+          selectInsideScreenPolygon(poly);
+        }
+        return true;
+      }
+
+      if (draggingEndpointRef.current) {
+        const ep = draggingEndpointRef.current;
+        draggingEndpointRef.current = null;
+        setDragEndpointState(null);
+        map.dragging.enable();
+        suppressClickUntilRef.current = performance.now() + 280;
+        const hit = findHitAt(containerPoint);
+        const link = propsRef.current.network.links[ep.linkId];
+        if (link && hit.nodeId) {
+          const nextFrom = ep.end === 'from' ? hit.nodeId : link.fromNode;
+          const nextTo = ep.end === 'to' ? hit.nodeId : link.toNode;
+          if (nextFrom !== nextTo) {
+            propsRef.current.onReconnectLinkEndpoints(ep.linkId, nextFrom, nextTo);
+          }
+        }
+        return true;
+      }
+
+      if (draggingVertexRef.current) {
+        const finishedV = draggingVertexRef.current;
+        draggingVertexRef.current = null;
+        map.dragging.enable();
+        if (finishedV.moved) {
+          suppressClickUntilRef.current = performance.now() + 280;
+          propsRef.current.onMovePipeVertex?.(finishedV.linkId, finishedV.vertexIndex, {
+            lat: finishedV.currentLat,
+            lng: finishedV.currentLng,
+          });
+        }
+        scheduleCanvasRedraw();
+        return true;
+      }
+
+      if (draggingNodeRef.current) {
+        const finished = draggingNodeRef.current;
+        draggingNodeRef.current = null;
+        map.dragging.enable();
+        if (finished.moved) {
+          suppressClickUntilRef.current = performance.now() + 280;
+          if (finished.snapTarget?.kind === 'pipe' && propsRef.current.onSnapNodeToPipe) {
+            propsRef.current.onSnapNodeToPipe(
+              finished.id,
+              finished.snapTarget.linkId,
+              finished.snapTarget.lat,
+              finished.snapTarget.lng
+            );
+          } else if (finished.snapTarget?.kind === 'node' && propsRef.current.onMergeNodes) {
+            propsRef.current.onMergeNodes(finished.id, finished.snapTarget.nodeId);
+          } else {
+            propsRef.current.onMoveNode(finished.id, finished.currentLat, finished.currentLng);
+          }
+        }
+        scheduleCanvasRedraw();
+        return true;
+      }
+
+      return false;
+    };
+
+    const cancelActiveDrags = () => {
+      let cancelled = false;
+      if (marqueeStartRef.current) {
+        marqueeStartRef.current = null;
+        setMarqueeRect(null);
+        cancelled = true;
+      }
+      if (freehandActiveRef.current) {
+        freehandActiveRef.current = false;
+        freehandPointsRef.current = [];
+        setFreehandPoints([]);
+        cancelled = true;
+      }
+      if (draggingEndpointRef.current) {
+        draggingEndpointRef.current = null;
+        setDragEndpointState(null);
+        cancelled = true;
+      }
+      if (draggingVertexRef.current) {
+        draggingVertexRef.current = null;
+        cancelled = true;
+      }
+      if (draggingNodeRef.current) {
+        draggingNodeRef.current = null;
+        cancelled = true;
+      }
+      if (cancelled) {
+        map.dragging.enable();
+        scheduleCanvasRedraw();
+      }
+    };
+
+    const openContextAt = (containerPoint: L.Point, ll: LatLngPoint): boolean => {
+      const curEdit = propsRef.current.linkEditMode;
+      const net = propsRef.current.network;
+      if (curEdit?.kind === 'vertices' && net.links[curEdit.linkId]) {
+        const vIdx = findVertexHandleAt(containerPoint, curEdit.linkId);
+        const snap = findPipeSnapAt(containerPoint, ll, 18);
+        const hit = findHitAt(containerPoint);
+        const hitsEditedPipe =
+          vIdx !== null ||
+          hit.linkId === curEdit.linkId ||
+          snap?.linkId === curEdit.linkId;
+        if (hitsEditedPipe) {
+          setPipeContextMenu(null);
+          if (vIdx !== null) {
+            setSelectedVertexIdx(vIdx);
+          }
+          const boxRect = containerRef.current?.getBoundingClientRect();
+          const maxX = boxRect ? Math.max(12, boxRect.width - 196) : containerPoint.x;
+          const maxY = boxRect ? Math.max(12, boxRect.height - 156) : containerPoint.y;
+          setVertexContextMenu({
+            linkId: curEdit.linkId,
+            x: Math.min(Math.max(8, containerPoint.x + 4), maxX),
+            y: Math.min(Math.max(8, containerPoint.y + 4), maxY),
+            latLng: ll,
+            vertexIndex: vIdx,
+          });
+          return true;
+        }
+      }
+
+      setVertexContextMenu(null);
+      const hit = findHitAt(containerPoint);
+      let targetPipeId: string | null =
+        !hit.nodeId && !hit.customerId && hit.linkId && net.links[hit.linkId]?.type === 'pipe'
+          ? hit.linkId
+          : null;
+      if (!targetPipeId && !hit.nodeId && !hit.customerId) {
+        const snap = findPipeSnapAt(containerPoint, ll, 16);
+        if (snap) targetPipeId = snap.linkId;
+      }
+
+      if (!targetPipeId) {
+        setPipeContextMenu(null);
+        return false;
+      }
+
+      const boxRect = containerRef.current?.getBoundingClientRect();
+      const maxX = boxRect ? Math.max(12, boxRect.width - 236) : containerPoint.x;
+      const maxY = boxRect ? Math.max(12, boxRect.height - 175) : containerPoint.y;
+      setPipeContextMenu({
+        linkId: targetPipeId,
+        x: Math.min(Math.max(8, containerPoint.x + 4), maxX),
+        y: Math.min(Math.max(8, containerPoint.y + 4), maxY),
+      });
+      return true;
+    };
+
+    map.on('mousemove', (e: L.LeafletMouseEvent) => {
+      const ll = { lat: e.latlng.lat, lng: e.latlng.lng };
+      hoverPosRef.current = ll;
+      lastPointerMoveAtRef.current = performance.now();
+      emitCursorThrottled(ll);
+
+      if (handleDragMove(e.containerPoint, ll)) {
         return;
       }
 
@@ -3061,7 +3444,9 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       pendingHoverRef.current = {
         containerPoint: e.containerPoint,
         latLng: ll,
-        shiftKey: Boolean(e.originalEvent?.shiftKey),
+        shiftKey:
+          Boolean(e.originalEvent?.shiftKey) ||
+          (pCur.connectingCustomerId ? touchConnectToNodeRef.current : touchBypassSplitRef.current),
       };
       if (!hoverHitRafRef.current) {
         hoverHitRafRef.current = requestAnimationFrame(() => {
@@ -3131,71 +3516,10 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     });
 
     map.on('contextmenu', (e: L.LeafletMouseEvent) => {
-      const curEdit = propsRef.current.linkEditMode;
-      const net = propsRef.current.network;
-      if (curEdit?.kind === 'vertices' && net.links[curEdit.linkId]) {
-        const vIdx = findVertexHandleAt(e.containerPoint, curEdit.linkId);
-        const snap = findPipeSnapAt(
-          e.containerPoint,
-          { lat: e.latlng.lat, lng: e.latlng.lng },
-          18
-        );
-        const hit = findHitAt(e.containerPoint);
-        const hitsEditedPipe =
-          vIdx !== null ||
-          hit.linkId === curEdit.linkId ||
-          snap?.linkId === curEdit.linkId;
-        if (hitsEditedPipe) {
-          e.originalEvent.preventDefault();
-          e.originalEvent.stopPropagation();
-          setPipeContextMenu(null);
-          if (vIdx !== null) {
-            setSelectedVertexIdx(vIdx);
-          }
-          const boxRect = containerRef.current?.getBoundingClientRect();
-          const maxX = boxRect ? Math.max(12, boxRect.width - 196) : e.containerPoint.x;
-          const maxY = boxRect ? Math.max(12, boxRect.height - 156) : e.containerPoint.y;
-          setVertexContextMenu({
-            linkId: curEdit.linkId,
-            x: Math.min(Math.max(8, e.containerPoint.x + 4), maxX),
-            y: Math.min(Math.max(8, e.containerPoint.y + 4), maxY),
-            latLng: { lat: e.latlng.lat, lng: e.latlng.lng },
-            vertexIndex: vIdx,
-          });
-          return;
-        }
+      if (openContextAt(e.containerPoint, { lat: e.latlng.lat, lng: e.latlng.lng })) {
+        e.originalEvent.preventDefault();
+        e.originalEvent.stopPropagation();
       }
-
-      setVertexContextMenu(null);
-      const hit = findHitAt(e.containerPoint);
-      let targetPipeId: string | null =
-        !hit.nodeId && !hit.customerId && hit.linkId && net.links[hit.linkId]?.type === 'pipe'
-          ? hit.linkId
-          : null;
-      if (!targetPipeId && !hit.nodeId && !hit.customerId) {
-        const snap = findPipeSnapAt(
-          e.containerPoint,
-          { lat: e.latlng.lat, lng: e.latlng.lng },
-          16
-        );
-        if (snap) targetPipeId = snap.linkId;
-      }
-
-      if (!targetPipeId) {
-        setPipeContextMenu(null);
-        return;
-      }
-
-      e.originalEvent.preventDefault();
-      e.originalEvent.stopPropagation();
-      const boxRect = containerRef.current?.getBoundingClientRect();
-      const maxX = boxRect ? Math.max(12, boxRect.width - 236) : e.containerPoint.x;
-      const maxY = boxRect ? Math.max(12, boxRect.height - 175) : e.containerPoint.y;
-      setPipeContextMenu({
-        linkId: targetPipeId,
-        x: Math.min(Math.max(8, e.containerPoint.x + 4), maxX),
-        y: Math.min(Math.max(8, e.containerPoint.y + 4), maxY),
-      });
     });
 
     map.on('movestart zoomstart', () => {
@@ -3206,181 +3530,148 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     map.on('mousedown', (e: L.LeafletMouseEvent) => {
       setPipeContextMenu(null);
       setVertexContextMenu(null);
-      const {
-        activeTool: tool,
-        areaSelectionMode: aMode,
-        linkEditMode: editMode,
-        vertexToolMode: vMode,
-        network: net,
-      } = propsRef.current;
-      if (editMode?.kind === 'vertices') {
-        if (e.originalEvent.button === 2) return;
-        const targetLink = net.links[editMode.linkId];
-        if (!targetLink) return;
-        const vIdx = findVertexHandleAt(e.containerPoint, editMode.linkId);
-        if (vIdx !== null && vMode === 'move') {
-          const vert = targetLink.vertices[vIdx];
-          if (vert) {
-            map.dragging.disable();
-            draggingVertexRef.current = {
-              linkId: editMode.linkId,
-              vertexIndex: vIdx,
-              startPtX: e.containerPoint.x,
-              startPtY: e.containerPoint.y,
-              currentLat: vert.lat,
-              currentLng: vert.lng,
-              moved: false,
-            };
-            setSelectedVertexIdx(vIdx);
-          }
-        }
+      if (propsRef.current.linkEditMode?.kind === 'vertices' && e.originalEvent.button === 2) {
         return;
       }
-      if (editMode) return;
-
-      if (tool === 'select-area') {
-        if (aMode === 'rectangle') {
-          map.dragging.disable();
-          marqueeStartRef.current = { x: e.containerPoint.x, y: e.containerPoint.y };
-          setMarqueeRect({
-            x1: e.containerPoint.x,
-            y1: e.containerPoint.y,
-            x2: e.containerPoint.x,
-            y2: e.containerPoint.y,
-          });
-          return;
-        }
-        if (aMode === 'freehand') {
-          map.dragging.disable();
-          freehandActiveRef.current = true;
-          freehandPointsRef.current = [{ x: e.containerPoint.x, y: e.containerPoint.y }];
-          setFreehandPoints([...freehandPointsRef.current]);
-          return;
-        }
-      }
-
-      if (tool === 'select') {
-        const hit = findHitAt(e.containerPoint);
-        // Dragging endpoint handle (inset cyan dot on selected link) or Alt+drag on node reconnects endpoint
-        if (hit.endpointHandle) {
-          map.dragging.disable();
-          draggingEndpointRef.current = hit.endpointHandle;
-          setDragEndpointState({
-            ...hit.endpointHandle,
-            lat: e.latlng.lat,
-            lng: e.latlng.lng,
-          });
-          return;
-        }
-        if (hit.nodeId && !e.originalEvent.shiftKey) {
-          const hitNode = propsRef.current.network.nodes[hit.nodeId];
-          if (hitNode) {
-            map.dragging.disable();
-            draggingNodeRef.current = {
-              id: hit.nodeId,
-              startLat: hitNode.lat,
-              startLng: hitNode.lng,
-              startPtX: e.containerPoint.x,
-              startPtY: e.containerPoint.y,
-              currentLat: hitNode.lat,
-              currentLng: hitNode.lng,
-              moved: false,
-              snapTarget: null,
-            };
-            propsRef.current.onSelectAssets([{ kind: 'node', id: hit.nodeId }]);
-          }
-        }
-      }
+      startDragAt(
+        e.containerPoint,
+        { lat: e.latlng.lat, lng: e.latlng.lng },
+        Boolean(e.originalEvent.shiftKey)
+      );
     });
 
     map.on('mouseup', (e: L.LeafletMouseEvent) => {
-      if (marqueeStartRef.current) {
-        const start = marqueeStartRef.current;
-        marqueeStartRef.current = null;
-        map.dragging.enable();
-        const xMin = Math.min(start.x, e.containerPoint.x);
-        const xMax = Math.max(start.x, e.containerPoint.x);
-        const yMin = Math.min(start.y, e.containerPoint.y);
-        const yMax = Math.max(start.y, e.containerPoint.y);
-        setMarqueeRect(null);
-
-        if (xMax - xMin > 6 || yMax - yMin > 6) {
-          selectInsideScreenPolygon([
-            { x: xMin, y: yMin },
-            { x: xMax, y: yMin },
-            { x: xMax, y: yMax },
-            { x: xMin, y: yMax },
-          ]);
-        }
-        return;
-      }
-
-      if (freehandActiveRef.current) {
-        freehandActiveRef.current = false;
-        map.dragging.enable();
-        const poly = freehandPointsRef.current;
-        freehandPointsRef.current = [];
-        setFreehandPoints([]);
-        if (poly.length >= 4) {
-          selectInsideScreenPolygon(poly);
-        }
-        return;
-      }
-
-      if (draggingEndpointRef.current) {
-        const ep = draggingEndpointRef.current;
-        draggingEndpointRef.current = null;
-        setDragEndpointState(null);
-        map.dragging.enable();
-        const hit = findHitAt(e.containerPoint);
-        const link = propsRef.current.network.links[ep.linkId];
-        if (link && hit.nodeId) {
-          const nextFrom = ep.end === 'from' ? hit.nodeId : link.fromNode;
-          const nextTo = ep.end === 'to' ? hit.nodeId : link.toNode;
-          if (nextFrom !== nextTo) {
-            propsRef.current.onReconnectLinkEndpoints(ep.linkId, nextFrom, nextTo);
-          }
-        }
-        return;
-      }
-
-      if (draggingVertexRef.current) {
-        const finishedV = draggingVertexRef.current;
-        draggingVertexRef.current = null;
-        map.dragging.enable();
-        if (finishedV.moved) {
-          suppressClickUntilRef.current = performance.now() + 250;
-          propsRef.current.onMovePipeVertex?.(finishedV.linkId, finishedV.vertexIndex, {
-            lat: finishedV.currentLat,
-            lng: finishedV.currentLng,
-          });
-        }
-        scheduleCanvasRedraw();
-        return;
-      }
-
-      if (draggingNodeRef.current) {
-        const finished = draggingNodeRef.current;
-        draggingNodeRef.current = null;
-        map.dragging.enable();
-        if (finished.moved) {
-          suppressClickUntilRef.current = performance.now() + 250;
-          if (finished.snapTarget?.kind === 'pipe' && propsRef.current.onSnapNodeToPipe) {
-            propsRef.current.onSnapNodeToPipe(
-              finished.id,
-              finished.snapTarget.linkId,
-              finished.snapTarget.lat,
-              finished.snapTarget.lng
-            );
-          } else if (finished.snapTarget?.kind === 'node' && propsRef.current.onMergeNodes) {
-            propsRef.current.onMergeNodes(finished.id, finished.snapTarget.nodeId);
-          } else {
-            propsRef.current.onMoveNode(finished.id, finished.currentLat, finished.currentLng);
-          }
-        }
-        scheduleCanvasRedraw();
-      }
+      commitDragAt(e.containerPoint);
     });
+
+    // Native touch gestures (single-finger drag & long-press context menu; 2-finger pinch-zoom preserved)
+    const mapContainerEl = map.getContainer();
+    let longPressTimer: number | null = null;
+    let touchStartPt: L.Point | null = null;
+    let touchLastPt: L.Point | null = null;
+
+    const clearLongPress = () => {
+      if (longPressTimer !== null) {
+        window.clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+    };
+
+    const touchToMapPoint = (touch: Touch) => {
+      const rect = mapContainerEl.getBoundingClientRect();
+      const pt = L.point(touch.clientX - rect.left, touch.clientY - rect.top);
+      const latlng = map.containerPointToLatLng(pt);
+      return { pt, ll: { lat: latlng.lat, lng: latlng.lng } };
+    };
+
+    const onContainerTouchStart = (ev: TouchEvent) => {
+      clearLongPress();
+      // Multi-touch (pinch-zoom / 2-finger pan): immediately abort any single-finger drag
+      if (ev.touches.length >= 2) {
+        cancelActiveDrags();
+        touchStartPt = null;
+        touchLastPt = null;
+        return;
+      }
+      if (ev.touches.length !== 1) return;
+
+      const targetEl = ev.target as HTMLElement | null;
+      if (
+        targetEl &&
+        (targetEl.closest('[role="menu"]') || targetEl.closest('.indopanet-hud'))
+      ) {
+        return;
+      }
+
+      const { pt, ll } = touchToMapPoint(ev.touches[0]);
+      touchStartPt = pt;
+      touchLastPt = pt;
+      hoverPosRef.current = ll;
+      lastPointerMoveAtRef.current = performance.now();
+
+      const startedDrag = startDragAt(pt, ll, false);
+      if (startedDrag) {
+        ev.stopPropagation();
+      }
+
+      // Long-press (~500ms stationary touch) opens pipe or vertex context menu without a mouse
+      if (
+        !marqueeStartRef.current &&
+        !freehandActiveRef.current &&
+        !draggingEndpointRef.current
+      ) {
+        longPressTimer = window.setTimeout(() => {
+          longPressTimer = null;
+          if (!touchStartPt) return;
+          const activeDragMoved =
+            Boolean(draggingNodeRef.current?.moved) ||
+            Boolean(draggingVertexRef.current?.moved);
+          if (activeDragMoved) return;
+          cancelActiveDrags();
+          const curLl = map.containerPointToLatLng(touchStartPt);
+          const opened = openContextAt(touchStartPt, { lat: curLl.lat, lng: curLl.lng });
+          if (opened) {
+            suppressClickUntilRef.current = performance.now() + 450;
+            try {
+              navigator.vibrate?.(12);
+            } catch {
+              // Ignore unsupported vibrate
+            }
+          }
+        }, 500);
+      }
+    };
+
+    const onContainerTouchMove = (ev: TouchEvent) => {
+      if (ev.touches.length >= 2) {
+        clearLongPress();
+        cancelActiveDrags();
+        touchStartPt = null;
+        touchLastPt = null;
+        return;
+      }
+      if (ev.touches.length !== 1) return;
+
+      const { pt, ll } = touchToMapPoint(ev.touches[0]);
+      touchLastPt = pt;
+      hoverPosRef.current = ll;
+      lastPointerMoveAtRef.current = performance.now();
+
+      if (touchStartPt && Math.hypot(pt.x - touchStartPt.x, pt.y - touchStartPt.y) > 10) {
+        clearLongPress();
+      }
+
+      if (handleDragMove(pt, ll)) {
+        if (ev.cancelable) ev.preventDefault();
+        ev.stopPropagation();
+      }
+    };
+
+    const onContainerTouchEnd = (ev: TouchEvent) => {
+      clearLongPress();
+      if (ev.touches.length > 0) return;
+      const endTouch = ev.changedTouches[0];
+      const endPt = endTouch ? touchToMapPoint(endTouch).pt : touchLastPt;
+      touchStartPt = null;
+      touchLastPt = null;
+      if (endPt) {
+        commitDragAt(endPt);
+      } else {
+        cancelActiveDrags();
+      }
+    };
+
+    const onContainerTouchCancel = () => {
+      clearLongPress();
+      touchStartPt = null;
+      touchLastPt = null;
+      cancelActiveDrags();
+    };
+
+    mapContainerEl.addEventListener('touchstart', onContainerTouchStart, { passive: true });
+    mapContainerEl.addEventListener('touchmove', onContainerTouchMove, { passive: false });
+    mapContainerEl.addEventListener('touchend', onContainerTouchEnd, { passive: true });
+    mapContainerEl.addEventListener('touchcancel', onContainerTouchCancel, { passive: true });
 
     map.on('dblclick', (e: L.LeafletMouseEvent) => {
       const {
@@ -3405,7 +3696,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       if ((tool === 'pipe' || tool === 'pump' || tool === 'valve') && startId) {
         L.DomEvent.stopPropagation(e);
         const hit = findHitAt(e.containerPoint);
-        const bypassSplit = e.originalEvent.shiftKey;
+        const bypassSplit = Boolean(e.originalEvent.shiftKey) || touchBypassSplitRef.current;
         const clickPt = { lat: e.latlng.lat, lng: e.latlng.lng };
         let targetNodeId: string | null = hit.nodeId && hit.nodeId !== startId ? hit.nodeId : null;
 
@@ -3476,7 +3767,8 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       // Priority 0: Interactive Customer Point Connect Mode
       if (connCpId) {
         const clickPt = { lat: e.latlng.lat, lng: e.latlng.lng };
-        if (e.originalEvent.shiftKey) {
+        const connectNodeMode = Boolean(e.originalEvent.shiftKey) || touchConnectToNodeRef.current;
+        if (connectNodeMode) {
           const nearNode = findNearestNodeAt(e.containerPoint, clickPt);
           if (nearNode) {
             connectCpFn?.(connCpId, { kind: 'node', nodeId: nearNode });
@@ -3485,8 +3777,12 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
           } else {
             toast(
               curLang === 'en'
-                ? 'Hold Shift and click a node to connect the customer point.'
-                : 'Tahan Shift dan klik simpul (node) untuk menghubungkan titik pelanggan.'
+                ? isTouchModeRef.current
+                  ? 'Tap a node while "Connect to Node" is active.'
+                  : 'Hold Shift and click a node to connect the customer point.'
+                : isTouchModeRef.current
+                  ? 'Ketuk simpul (node) saat tombol Sambung ke Node aktif.'
+                  : 'Tahan Shift dan klik simpul (node) untuk menghubungkan titik pelanggan.'
             );
           }
           return;
@@ -3630,11 +3926,12 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
               ? { kind: 'link', id: hit.linkId }
               : null;
 
+        const multiSelectActive = Boolean(e.originalEvent.shiftKey) || touchMultiSelectRef.current;
         if (!picked) {
-          if (!e.originalEvent.shiftKey) selectList([]);
+          if (!multiSelectActive) selectList([]);
           return;
         }
-        if (e.originalEvent.shiftKey) {
+        if (multiSelectActive) {
           const exists = curSel.some((s) => s.kind === picked.kind && s.id === picked.id);
           selectList(
             exists
@@ -3667,8 +3964,9 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
 
       if (tool === 'junction' || tool === 'reservoir' || tool === 'tank') {
         const hit = findHitAt(e.containerPoint);
+        const bypassSplit = Boolean(e.originalEvent.shiftKey) || touchBypassSplitRef.current;
         const snap =
-          !e.originalEvent.shiftKey && !hit.nodeId
+          !bypassSplit && !hit.nodeId
             ? findPipeSnapAt(e.containerPoint, { lat: e.latlng.lat, lng: e.latlng.lng }, 18)
             : null;
         // Auto-split pipe when placing a Junction, Reservoir, or Tank directly on a pipe
@@ -3692,8 +3990,9 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
 
       if (tool === 'pipe' || tool === 'pump' || tool === 'valve') {
         const hit = findHitAt(e.containerPoint);
-        const bypassSplit = e.originalEvent.shiftKey;
-        const chained = e.originalEvent.ctrlKey || e.originalEvent.metaKey;
+        const bypassSplit = Boolean(e.originalEvent.shiftKey) || touchBypassSplitRef.current;
+        const chained =
+          Boolean(e.originalEvent.ctrlKey || e.originalEvent.metaKey) || touchChainedDrawRef.current;
         const clickPt = { lat: e.latlng.lat, lng: e.latlng.lng };
 
         if (!startId) {
@@ -3785,6 +4084,11 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
         cancelAnimationFrame(hoverHitRafRef.current);
         hoverHitRafRef.current = 0;
       }
+      clearLongPress();
+      mapContainerEl.removeEventListener('touchstart', onContainerTouchStart);
+      mapContainerEl.removeEventListener('touchmove', onContainerTouchMove);
+      mapContainerEl.removeEventListener('touchend', onContainerTouchEnd);
+      mapContainerEl.removeEventListener('touchcancel', onContainerTouchCancel);
       resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;
@@ -3874,7 +4178,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
   }, []);
 
   useEffect(() => {
-    const onDocDown = (ev: MouseEvent) => {
+    const onDocDown = (ev: PointerEvent) => {
       if (
         citySearchBoxRef.current &&
         !citySearchBoxRef.current.contains(ev.target as Node)
@@ -3894,9 +4198,9 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
         setVertexContextMenu(null);
       }
     };
-    document.addEventListener('mousedown', onDocDown);
+    document.addEventListener('pointerdown', onDocDown);
     return () => {
-      document.removeEventListener('mousedown', onDocDown);
+      document.removeEventListener('pointerdown', onDocDown);
       if (searchTimerRef.current !== null) {
         window.clearTimeout(searchTimerRef.current);
       }
@@ -3917,9 +4221,9 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     }
     const bounds = L.latLngBounds(coords);
     map.fitBounds(bounds, {
-      paddingTopLeft: [65, 100],
-      paddingBottomRight: [55, 55],
-      maxZoom: 16,
+      paddingTopLeft: [110, 100],
+      paddingBottomRight: [90, 75],
+      maxZoom: 17.5,
     });
   }, [network.nodes]);
 
@@ -3932,8 +4236,9 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     if (!focusTarget || !mapRef.current) return;
     if (focusTarget.bounds) {
       mapRef.current.fitBounds(focusTarget.bounds, {
-        padding: [56, 56],
-        maxZoom: focusTarget.zoom ?? 18,
+        paddingTopLeft: [110, 100],
+        paddingBottomRight: [90, 75],
+        maxZoom: focusTarget.zoom ?? 17.5,
         animate: true,
       });
     } else {
@@ -4257,60 +4562,148 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
           ? 'pipe'
           : 'pipa';
 
+  const finishPolygonSelection = useCallback(() => {
+    const map = mapRef.current;
+    if (!map || areaPolyPoints.length < 3) return;
+    const screenPoly = areaPolyPoints.map((pt) => map.latLngToContainerPoint([pt.lat, pt.lng]));
+    setAreaPolyPoints([]);
+    selectInsideScreenPolygon(screenPoly);
+  }, [areaPolyPoints, selectInsideScreenPolygon]);
+
+  const finishDraftLink = useCallback(() => {
+    const map = mapRef.current;
+    if (!draftLinkStart || draftVertices.length === 0) return;
+    const tool = activeTool === 'pump' || activeTool === 'valve' ? activeTool : 'pipe';
+    const endPt = draftVertices[draftVertices.length - 1];
+    const bodyVerts = draftVertices.slice(0, -1);
+    let targetNodeId: string | null = null;
+
+    if (map && !touchBypassSplitRef.current) {
+      const endScreen = map.latLngToContainerPoint([endPt.lat, endPt.lng]);
+      const pipeSnap = findPipeSnapAt(endScreen, endPt, 18);
+      if (pipeSnap) {
+        const splitJ = onAutoSplitPipe(pipeSnap.linkId, pipeSnap.projLatLng, true);
+        if (splitJ && splitJ !== draftLinkStart) targetNodeId = splitJ;
+      }
+    }
+
+    if (!targetNodeId) {
+      const autoEndId = onCreateNode('junction', endPt.lat, endPt.lng, {
+        select: false,
+        silent: true,
+      });
+      if (autoEndId && autoEndId !== draftLinkStart) targetNodeId = autoEndId;
+    }
+
+    if (targetNodeId) {
+      onCreateLink(tool, draftLinkStart, targetNodeId, bodyVerts);
+      if (touchChainedDrawRef.current && tool === 'pipe') {
+        setDraftLinkStart(targetNodeId);
+        setDraftVertices([]);
+      } else {
+        setDraftLinkStart(null);
+        setDraftVertices([]);
+      }
+    } else {
+      setDraftLinkStart(null);
+      setDraftVertices([]);
+    }
+    pipeSnapPreviewRef.current = null;
+    setPipeSnapPreview(null);
+  }, [activeTool, draftLinkStart, draftVertices, findPipeSnapAt, onAutoSplitPipe, onCreateLink, onCreateNode]);
+
+  const selectedSinglePipeId = useMemo(() => {
+    if (selectedAssets.length !== 1 || selectedAssets[0].kind !== 'link') return null;
+    const lnk = network.links[selectedAssets[0].id];
+    return lnk?.type === 'pipe' ? lnk.id : null;
+  }, [selectedAssets, network.links]);
+
+  const openSelectedPipeContextMenu = useCallback(() => {
+    if (!selectedSinglePipeId) return;
+    const map = mapRef.current;
+    const boxRect = containerRef.current?.getBoundingClientRect();
+    let x = boxRect ? Math.max(12, Math.round(boxRect.width / 2 - 112)) : 120;
+    let y = boxRect ? Math.max(12, Math.round(boxRect.height / 2 - 80)) : 140;
+    const lnk = network.links[selectedSinglePipeId];
+    if (map && lnk) {
+      const n1 = network.nodes[lnk.fromNode];
+      const n2 = network.nodes[lnk.toNode];
+      if (n1 && n2) {
+        const midLat = (n1.lat + n2.lat) / 2;
+        const midLng = (n1.lng + n2.lng) / 2;
+        const p = map.latLngToContainerPoint([midLat, midLng]);
+        const maxX = boxRect ? Math.max(12, boxRect.width - 236) : p.x;
+        const maxY = boxRect ? Math.max(12, boxRect.height - 175) : p.y;
+        x = Math.min(Math.max(12, p.x - 112), maxX);
+        y = Math.min(Math.max(12, p.y - 80), maxY);
+      }
+    }
+    setVertexContextMenu(null);
+    setPipeContextMenu({ linkId: selectedSinglePipeId, x, y });
+  }, [selectedSinglePipeId, network.links, network.nodes]);
+
   const bottomInstructionText = useMemo(() => {
     const isEn = lang === 'en';
     if (linkEditMode?.kind === 'vertices') {
       if (vertexToolMode === 'add') {
         return isEn
-          ? `Add Vertex (${linkEditMode.linkId}): click along the pipe or anywhere to insert a bend vertex.`
-          : `Add Vertex (${linkEditMode.linkId}): klik di pipa atau area peta untuk menambah titik belok (vertex).`;
+          ? `Add Vertex (${linkEditMode.linkId}): ${isTouchMode ? 'tap' : 'click'} along the pipe or anywhere to insert a bend vertex.`
+          : `Add Vertex (${linkEditMode.linkId}): ${isTouchMode ? 'ketuk' : 'klik'} di pipa atau area peta untuk menambah titik belok (vertex).`;
       }
       if (vertexToolMode === 'delete') {
         return isEn
-          ? `Delete Vertex (${linkEditMode.linkId}): click any square vertex handle on the pipe to remove it.`
-          : `Delete Vertex (${linkEditMode.linkId}): klik kotak vertex pada pipa untuk menghapusnya.`;
+          ? `Delete Vertex (${linkEditMode.linkId}): ${isTouchMode ? 'tap' : 'click'} any square vertex handle on the pipe to remove it.`
+          : `Delete Vertex (${linkEditMode.linkId}): ${isTouchMode ? 'ketuk' : 'klik'} kotak vertex pada pipa untuk menghapusnya.`;
       }
       return isEn
-        ? `Vertices (${linkEditMode.linkId}): drag square handles, right-click pipe/vertex, or use Add / Delete / Quit Editing.`
-        : `Vertices (${linkEditMode.linkId}): geser kotak vertex, klik kanan pipa/vertex, atau gunakan Add / Delete / Quit Editing.`;
+        ? `Vertices (${linkEditMode.linkId}): drag square handles, ${isTouchMode ? 'long-press pipe/vertex' : 'right-click pipe/vertex'}, or use Add / Delete / Quit Editing.`
+        : `Vertices (${linkEditMode.linkId}): geser kotak vertex, ${isTouchMode ? 'tekan tahan pipa/vertex' : 'klik kanan pipa/vertex'}, atau gunakan Add / Delete / Quit Editing.`;
     }
     if (connectingCustomerId) {
       return isEn
-        ? 'Click on a pipe to connect the customer point. Hold Shift to connect to a specific node.'
-        : 'Klik pada pipa untuk menghubungkan titik pelanggan. Tahan Shift untuk menyambungkan titik pelanggan ke simpul tertentu.';
+        ? isTouchMode
+          ? 'Tap a pipe to connect the customer point, or turn on "Connect to Node".'
+          : 'Click on a pipe to connect the customer point. Hold Shift to connect to a specific node.'
+        : isTouchMode
+          ? 'Ketuk pada pipa untuk menghubungkan titik pelanggan, atau aktifkan tombol Sambung ke Node.'
+          : 'Klik pada pipa untuk menghubungkan titik pelanggan. Tahan Shift untuk menyambungkan titik pelanggan ke simpul tertentu.';
     }
     if ((activeTool === 'pipe' || activeTool === 'pump' || activeTool === 'valve') && draftLinkStart) {
       return isEn
-        ? `Click to place vertices. Snap to a node/pipe or double-click to finish ${activeLinkWord}.`
-        : `Klik untuk menempatkan titik. Tersambung di sambungan atau klik dua kali untuk mengakhiri ${activeLinkWord}.`;
+        ? isTouchMode
+          ? `Tap to add bends. Tap a node/pipe or press Done to finish ${activeLinkWord}.`
+          : `Click to place vertices. Snap to a node/pipe or double-click to finish ${activeLinkWord}.`
+        : isTouchMode
+          ? `Ketuk untuk menambah titik belok. Ketuk simpul/pipa atau tekan Selesai untuk mengakhiri ${activeLinkWord}.`
+          : `Klik untuk menempatkan titik. Tersambung di sambungan atau klik dua kali untuk mengakhiri ${activeLinkWord}.`;
     }
     if (activeTool === 'pipe' || activeTool === 'pump' || activeTool === 'valve') {
       return isEn
-        ? `Click on an existing node to draw a ${activeLinkWord}, or click anywhere to start with a new junction.`
-        : `Klik pada node yang ada untuk menggambar ${activeLinkWord}, atau klik di mana saja untuk memulai dengan sambungan baru.`;
+        ? `${isTouchMode ? 'Tap' : 'Click'} on an existing node to draw a ${activeLinkWord}, or ${isTouchMode ? 'tap' : 'click'} anywhere to start with a new junction.`
+        : `${isTouchMode ? 'Ketuk' : 'Klik'} pada node yang ada untuk menggambar ${activeLinkWord}, atau ${isTouchMode ? 'ketuk' : 'klik'} di mana saja untuk memulai dengan sambungan baru.`;
     }
     if (activeTool === 'junction') {
       return isEn
-        ? 'Click anywhere to place a junction (or click on a pipe to split).'
-        : 'Klik di mana saja untuk menempatkan sambungan (atau klik pipa untuk membagi).';
+        ? `${isTouchMode ? 'Tap' : 'Click'} anywhere to place a junction (or on a pipe to split).`
+        : `${isTouchMode ? 'Ketuk' : 'Klik'} di mana saja untuk menempatkan sambungan (atau pada pipa untuk membagi).`;
     }
     if (activeTool === 'tank') {
       return isEn
-        ? 'Click anywhere to place a tank (or click on a pipe to insert inline).'
-        : 'Klik di mana saja untuk menempatkan tangki (atau klik pipa untuk menyisipkan).';
+        ? `${isTouchMode ? 'Tap' : 'Click'} anywhere to place a tank (or on a pipe to insert inline).`
+        : `${isTouchMode ? 'Ketuk' : 'Klik'} di mana saja untuk menempatkan tangki (atau pada pipa untuk menyisipkan).`;
     }
     if (activeTool === 'reservoir') {
       return isEn
-        ? 'Click anywhere to place a reservoir (or click on a pipe to insert inline).'
-        : 'Klik di mana saja untuk menempatkan reservoir (atau klik pipa untuk menyisipkan).';
+        ? `${isTouchMode ? 'Tap' : 'Click'} anywhere to place a reservoir (or on a pipe to insert inline).`
+        : `${isTouchMode ? 'Ketuk' : 'Klik'} di mana saja untuk menempatkan reservoir (atau pada pipa untuk menyisipkan).`;
     }
     if (activeTool === 'customer-point') {
       return isEn
-        ? 'Click anywhere to place a customer point.'
-        : 'Klik di mana saja untuk menempatkan titik pelanggan.';
+        ? `${isTouchMode ? 'Tap' : 'Click'} anywhere to place a customer point.`
+        : `${isTouchMode ? 'Ketuk' : 'Klik'} di mana saja untuk menempatkan titik pelanggan.`;
     }
     return null;
-  }, [activeTool, connectingCustomerId, draftLinkStart, activeLinkWord, linkEditMode, vertexToolMode, lang]);
+  }, [activeTool, connectingCustomerId, draftLinkStart, activeLinkWord, linkEditMode, vertexToolMode, lang, isTouchMode]);
 
   return (
     <div
@@ -4597,9 +4990,29 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                 </button>
               ))}
               {areaSelectionMode === 'polygon' && areaPolyPoints.length > 0 && (
-                <span className="text-[#0E7490] dark:text-cyan-300 pl-1 font-mono tabular-nums">
-                  ({areaPolyPoints.length} pt — Enter / {lang === 'id' ? 'klik ganda' : 'dblclick'})
-                </span>
+                <div className="flex items-center gap-1 pl-1">
+                  <span className="text-[#0E7490] dark:text-cyan-300 font-mono tabular-nums">
+                    ({areaPolyPoints.length} pt)
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="polygon-finish-btn"
+                    disabled={areaPolyPoints.length < 3}
+                    onClick={finishPolygonSelection}
+                    className="px-2 py-0.5 rounded bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950 font-semibold disabled:opacity-45 disabled:cursor-not-allowed flex items-center gap-1"
+                  >
+                    <Check className="w-3 h-3" />
+                    <span>{lang === 'id' ? 'Selesai' : 'Done'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="polygon-cancel-btn"
+                    onClick={() => setAreaPolyPoints([])}
+                    className="px-2 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium hover:bg-slate-300/80 dark:hover:bg-slate-700"
+                  >
+                    {lang === 'id' ? 'Batal' : 'Cancel'}
+                  </button>
+                </div>
               )}
             </>
           )}
@@ -4726,6 +5139,207 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
           </button>
         </div>
       ) : null}
+
+      {/* Touch Mode Quick Action Bar (soft frosted bar, lowered thumb-zone position, wakes on touch & auto-hides after 15s) */}
+      {isTouchMode && !linkEditMode && (
+        (() => {
+          const showConnectNode = Boolean(connectingCustomerId);
+          const showSelectChips = !connectingCustomerId && activeTool === 'select';
+          const showPipeMenuBtn = showSelectChips && Boolean(selectedSinglePipeId);
+          const showLinkChips =
+            !connectingCustomerId &&
+            (activeTool === 'pipe' || activeTool === 'pump' || activeTool === 'valve');
+          const showNodeChips =
+            !connectingCustomerId &&
+            (activeTool === 'junction' || activeTool === 'reservoir' || activeTool === 'tank');
+
+          if (!showConnectNode && !showSelectChips && !showLinkChips && !showNodeChips) {
+            return null;
+          }
+
+          const keepVisible =
+            touchMultiSelect ||
+            touchBypassSplit ||
+            touchChainedDraw ||
+            touchConnectToNode ||
+            Boolean(connectingCustomerId) ||
+            Boolean(draftLinkStart);
+          const isBarVisible = touchBarAwake || keepVisible;
+          const hasBottomBanner = Boolean(bottomInstructionText);
+          const positionClass = hasBottomBanner
+            ? 'bottom-[90px] sm:bottom-[118px]'
+            : 'bottom-[64px] sm:bottom-[68px]';
+
+          return (
+            <div
+              data-testid="touch-action-bar"
+              data-visible={isBarVisible ? 'true' : 'false'}
+              aria-hidden={!isBarVisible}
+              className={`absolute ${positionClass} left-1/2 -translate-x-1/2 z-[500] flex flex-wrap justify-center items-center gap-0.5 rounded-xl bg-white/82 dark:bg-slate-900/78 backdrop-blur-md border border-slate-900/[0.08] dark:border-white/[0.1] shadow-[0_8px_24px_-14px_rgba(15,23,42,0.28)] dark:shadow-[0_10px_28px_-14px_rgba(0,0,0,0.65)] p-1 text-[12px] tracking-[-0.01em] max-w-[calc(100%-1.5rem)] transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                isBarVisible
+                  ? 'opacity-100 translate-y-0 pointer-events-auto'
+                  : 'opacity-0 translate-y-2 pointer-events-none'
+              }`}
+            >
+              {showConnectNode && (
+                <button
+                  type="button"
+                  data-testid="touch-connect-node-toggle"
+                  aria-pressed={touchConnectToNode}
+                  tabIndex={isBarVisible ? 0 : -1}
+                  onClick={() => {
+                    wakeTouchBar();
+                    setTouchConnectToNode((v) => !v);
+                  }}
+                  className={`min-h-[38px] px-3.5 rounded-lg font-medium whitespace-nowrap select-none transition-colors duration-150 flex items-center gap-1.5 ${
+                    touchConnectToNode
+                      ? 'bg-[#0E7490]/12 dark:bg-cyan-400/15 text-[#0E7490] dark:text-cyan-200'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.06] active:bg-slate-900/[0.08] dark:active:bg-white/[0.1]'
+                  }`}
+                >
+                  {touchConnectToNode ? (
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <LocateFixed className="w-3.5 h-3.5 shrink-0 opacity-70" />
+                  )}
+                  <span>{lang === 'id' ? 'Sambung ke Node' : 'Connect to Node'}</span>
+                </button>
+              )}
+
+              {showSelectChips && (
+                <button
+                  type="button"
+                  data-testid="touch-multiselect-toggle"
+                  aria-pressed={touchMultiSelect}
+                  tabIndex={isBarVisible ? 0 : -1}
+                  onClick={() => {
+                    wakeTouchBar();
+                    setTouchMultiSelect((v) => !v);
+                  }}
+                  className={`min-h-[38px] px-3.5 rounded-lg font-medium whitespace-nowrap select-none transition-colors duration-150 flex items-center gap-1.5 ${
+                    touchMultiSelect
+                      ? 'bg-[#0E7490]/12 dark:bg-cyan-400/15 text-[#0E7490] dark:text-cyan-200'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.06] active:bg-slate-900/[0.08] dark:active:bg-white/[0.1]'
+                  }`}
+                >
+                  {touchMultiSelect && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  <span>{lang === 'id' ? 'Multi pilih' : 'Multi select'}</span>
+                </button>
+              )}
+
+              {showPipeMenuBtn && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="h-5 w-px bg-slate-900/10 dark:bg-white/10 mx-0.5 shrink-0"
+                  />
+                  <button
+                    type="button"
+                    data-testid="touch-pipe-menu-btn"
+                    tabIndex={isBarVisible ? 0 : -1}
+                    onClick={() => {
+                      wakeTouchBar();
+                      openSelectedPipeContextMenu();
+                    }}
+                    className="min-h-[38px] px-3 rounded-lg font-medium whitespace-nowrap select-none transition-colors duration-150 text-slate-700 dark:text-slate-200 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.06] active:bg-slate-900/[0.08] dark:active:bg-white/[0.1] flex items-center gap-1.5"
+                  >
+                    <MoreVertical className="w-3.5 h-3.5 shrink-0 opacity-70" />
+                    <span>{lang === 'id' ? 'Menu pipa' : 'Pipe menu'}</span>
+                  </button>
+                </>
+              )}
+
+              {showLinkChips && activeTool === 'pipe' && (
+                <button
+                  type="button"
+                  data-testid="touch-chained-toggle"
+                  aria-pressed={touchChainedDraw}
+                  tabIndex={isBarVisible ? 0 : -1}
+                  onClick={() => {
+                    wakeTouchBar();
+                    setTouchChainedDraw((v) => !v);
+                  }}
+                  className={`min-h-[38px] px-3.5 rounded-lg font-medium whitespace-nowrap select-none transition-colors duration-150 flex items-center gap-1.5 ${
+                    touchChainedDraw
+                      ? 'bg-[#0E7490]/12 dark:bg-cyan-400/15 text-[#0E7490] dark:text-cyan-200'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.06] active:bg-slate-900/[0.08] dark:active:bg-white/[0.1]'
+                  }`}
+                >
+                  {touchChainedDraw && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  <span>{lang === 'id' ? 'Berantai' : 'Chained'}</span>
+                </button>
+              )}
+
+              {(showLinkChips || showNodeChips) && (
+                <>
+                  {showLinkChips && activeTool === 'pipe' && (
+                    <span
+                      aria-hidden="true"
+                      className="h-5 w-px bg-slate-900/10 dark:bg-white/10 mx-0.5 shrink-0"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    data-testid="touch-bypass-split-toggle"
+                    aria-pressed={touchBypassSplit}
+                    tabIndex={isBarVisible ? 0 : -1}
+                    onClick={() => {
+                      wakeTouchBar();
+                      setTouchBypassSplit((v) => !v);
+                    }}
+                    className={`min-h-[38px] px-3.5 rounded-lg font-medium whitespace-nowrap select-none transition-colors duration-150 flex items-center gap-1.5 ${
+                      touchBypassSplit
+                        ? 'bg-amber-500/14 dark:bg-amber-400/15 text-amber-800 dark:text-amber-200'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.06] active:bg-slate-900/[0.08] dark:active:bg-white/[0.1]'
+                    }`}
+                  >
+                    {touchBypassSplit && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    <span>{lang === 'id' ? 'Lewati potong' : 'No auto-split'}</span>
+                  </button>
+                </>
+              )}
+
+              {showLinkChips && draftLinkStart && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="h-5 w-px bg-slate-900/10 dark:bg-white/10 mx-0.5 shrink-0"
+                  />
+                  <button
+                    type="button"
+                    data-testid="touch-finish-link-btn"
+                    disabled={draftVertices.length === 0}
+                    tabIndex={isBarVisible ? 0 : -1}
+                    onClick={() => {
+                      wakeTouchBar();
+                      finishDraftLink();
+                    }}
+                    className="min-h-[38px] px-3.5 rounded-lg font-medium whitespace-nowrap select-none bg-[#0E7490]/12 dark:bg-cyan-400/15 text-[#0E7490] dark:text-cyan-200 disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 transition-colors duration-150"
+                  >
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <span>{lang === 'id' ? 'Selesai' : 'Done'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="touch-cancel-link-btn"
+                    tabIndex={isBarVisible ? 0 : -1}
+                    onClick={() => {
+                      wakeTouchBar();
+                      setDraftLinkStart(null);
+                      setDraftVertices([]);
+                      pipeSnapPreviewRef.current = null;
+                      setPipeSnapPreview(null);
+                    }}
+                    className="min-h-[38px] px-3 rounded-lg font-medium whitespace-nowrap select-none text-slate-600 dark:text-slate-300 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150"
+                  >
+                    {lang === 'id' ? 'Batal' : 'Cancel'}
+                  </button>
+                </>
+              )}
+            </div>
+          );
+        })()
+      )}
 
       {/* Bottom-Center Floating Contextual Instruction Banner */}
       {bottomInstructionText && (

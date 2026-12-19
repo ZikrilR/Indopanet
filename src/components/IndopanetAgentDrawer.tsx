@@ -6,6 +6,8 @@ import {
   Send,
   Settings2,
   Square,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   Wrench,
   X,
@@ -16,6 +18,7 @@ import {
   AgentWorkspaceSnapshotDeps,
 } from '../services/agentTools';
 import {
+  type AgentMood,
   type AgentStatus,
   RawGeminiContent,
   runIndopanetAgentLoop,
@@ -38,6 +41,7 @@ interface AgentChatMessage {
   actions?: string[];
   modelUsed?: string;
   isError?: boolean;
+  feedback?: 'up' | 'down';
 }
 
 export interface IndopanetAgentDrawerProps {
@@ -125,6 +129,8 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [agentStatus, setAgentStatus] = useState<AgentStatus>('idle');
+  const [mascotMood, setMascotMood] = useState<AgentMood>('idle');
+  const [moodNote, setMoodNote] = useState<string | null>(null);
   const [statusLabel, setStatusLabel] = useState('');
   const [lastError, setLastError] = useState<string | null>(null);
   const [activeModelLabel, setActiveModelLabel] = useState(() => getActiveFreeAiModelLabel());
@@ -133,8 +139,21 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
   const [configSavedNotice, setConfigSavedNotice] = useState(false);
   const conversationContentsRef = useRef<RawGeminiContent[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const msgSeqRef = useRef(0);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+
+  const nextMsgId = (prefix: string) => {
+    msgSeqRef.current += 1;
+    return `${prefix}_${Date.now()}_${msgSeqRef.current}`;
+  };
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -161,16 +180,21 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
     abortControllerRef.current = null;
     setIsLoading(false);
     setAgentStatus('idle');
+    setMascotMood('idle');
+    setMoodNote(null);
     setStatusLabel('');
   };
 
-  const handleSend = async (overrideText?: string) => {
+  const handleSend = async (
+    overrideText?: string,
+    opts?: { preserveSadMoodBriefly?: boolean }
+  ) => {
     const prompt = (overrideText ?? input).trim();
     if (!prompt || isLoading) return;
 
     if (!overrideText) setInput('');
     const userMsg: AgentChatMessage = {
-      id: `u_${Date.now()}`,
+      id: nextMsgId('u'),
       role: 'user',
       text: prompt,
     };
@@ -178,6 +202,13 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
     setIsLoading(true);
     setAgentStatus('loading');
     setLastError(null);
+    if (opts?.preserveSadMoodBriefly) {
+      setMascotMood('sad');
+      setMoodNote(getTranslations(lang).mascot.sadDefault);
+    } else {
+      setMascotMood('thinking');
+      setMoodNote(null);
+    }
     setStatusLabel(aiText.statusProcessing);
 
     const ctrl = new AbortController();
@@ -193,7 +224,14 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
         signal: ctrl.signal,
         onStatusChange: (label) => setStatusLabel(label),
         onAgentStatusChange: (status) => setAgentStatus(status),
+        onMascotMoodChange: (mood) => {
+          if (!opts?.preserveSadMoodBriefly || mood === 'sad' || mood === 'error') {
+            setMascotMood(mood);
+          }
+        },
       });
+
+      if (ctrl.signal.aborted) return;
 
       conversationContentsRef.current = outcome.nextHistory;
       setActiveModelLabel(
@@ -202,11 +240,17 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
           : outcome.modelUsed
       );
       setAgentStatus(outcome.agentStatus);
+      setMascotMood(outcome.mascotMood);
+      if (outcome.isAlternativeRetry || outcome.mascotMood === 'sad') {
+        setMoodNote(getTranslations(lang).mascot.sadDefault);
+      } else {
+        setMoodNote(null);
+      }
 
       setMessages((prev) => [
         ...prev,
         {
-          id: `a_${Date.now()}`,
+          id: nextMsgId('a'),
           role: 'assistant',
           text: outcome.replyText,
           actions: outcome.executedActions,
@@ -219,23 +263,27 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {
         setAgentStatus('idle');
+        setMascotMood('idle');
+        setMoodNote(null);
         setLastError(null);
         setMessages((prev) => [
           ...prev,
           {
-            id: `abort_${Date.now()}`,
+            id: nextMsgId('abort'),
             role: 'assistant',
             text: aiText.requestCanceled,
           },
         ]);
       } else {
         setAgentStatus('error');
+        setMascotMood('sad');
         const msg = err instanceof Error ? err.message : String(err);
         setLastError(msg);
+        setMoodNote(null);
         setMessages((prev) => [
           ...prev,
           {
-            id: `err_${Date.now()}`,
+            id: nextMsgId('err'),
             role: 'assistant',
             text: msg,
             isError: true,
@@ -251,10 +299,27 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
     }
   };
 
+  const handleFeedback = (msgId: string, rating: 'up' | 'down') => {
+    setMessages((prev) =>
+      prev.map((msg) => (msg.id === msgId ? { ...msg, feedback: rating } : msg))
+    );
+    if (rating === 'up') {
+      setMascotMood('success');
+      setMoodNote(aiText.feedbackSavedThanks);
+      return;
+    }
+    // User is dissatisfied: animate sad mascot mood & immediately search for an alternative solution
+    setMascotMood('sad');
+    setMoodNote(getTranslations(lang).mascot.sadDefault);
+    void handleSend(aiText.feedbackRetryingPrompt, { preserveSadMoodBriefly: true });
+  };
+
   const handleClear = () => {
     conversationContentsRef.current = [];
     setMessages([]);
     setAgentStatus('idle');
+    setMascotMood('idle');
+    setMoodNote(null);
     setLastError(null);
   };
 
@@ -575,9 +640,44 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
                   </div>
                 )}
 
-                {m.modelUsed && (
-                  <div className="mt-1.5 text-[9.5px] font-mono text-slate-400 dark:text-slate-500">
-                    {m.modelUsed}
+                {(m.modelUsed || (m.role === 'assistant' && !m.isError)) && (
+                  <div className="mt-1.5 flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60 dark:border-slate-700/60">
+                    <span className="text-[9.5px] font-mono text-slate-400 dark:text-slate-500 truncate">
+                      {m.modelUsed || ''}
+                    </span>
+                    {m.role === 'assistant' && !m.isError && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          data-testid="ai-feedback-up"
+                          onClick={() => handleFeedback(m.id, 'up')}
+                          title={aiText.feedbackHelpful}
+                          aria-label={aiText.feedbackHelpful}
+                          className={`p-1 rounded transition-colors ${
+                            m.feedback === 'up'
+                              ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50'
+                              : 'text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-200/60 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <ThumbsUp className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="ai-feedback-down"
+                          disabled={isLoading}
+                          onClick={() => handleFeedback(m.id, 'down')}
+                          title={aiText.feedbackRetry}
+                          aria-label={aiText.feedbackRetry}
+                          className={`px-1.5 py-0.5 rounded inline-flex items-center gap-1 text-[10px] font-medium transition-colors disabled:opacity-40 ${
+                            m.feedback === 'down'
+                              ? 'text-amber-700 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-950/50'
+                              : 'text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-slate-200/60 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <ThumbsDown className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -604,12 +704,14 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
         <div ref={endRef} />
       </div>
 
-      {/* Interactive Water-Drop Mascot & Dynamic Status Speech Bubble */}
+      {/* Interactive Water-Drop Mascot with 50 Rotating Tips & Mood Animations */}
       <IndopanetMascot
         status={agentStatus}
+        mood={mascotMood}
         lang={lang}
         statusLabel={statusLabel}
         lastError={lastError}
+        moodNote={moodNote}
         onMascotClick={() => composerRef.current?.focus()}
       />
 

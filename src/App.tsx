@@ -58,11 +58,12 @@ import { applyUtmZoneConversion } from './engine/georeference';
 import { getUtmZoneInfo, resolveProjectionSync } from './engine/utmProjection';
 import { parseZipArchive } from './utils/zipBuilder';
 import { calculatePolylineLengthMeters, getUnitConversion } from './engine/units';
+import { useInputMode } from './hooks/useInputMode';
 import { getLocalizedShortcutGroups } from './data/keyboardShortcuts';
 import {
   allocateCustomerPoints,
   deleteAssetsFromNetwork,
-  EPANETJS_EXAMPLE_SCRIPTS,
+  INDOPANET_EXAMPLE_SCRIPTS,
   mergeTwoJunctions,
   reconnectLinkEndpoints,
   redrawLinkGeometry,
@@ -226,6 +227,7 @@ function generateNextId(prefix: string, existingMap: Record<string, unknown>): s
 }
 
 export default function App() {
+  useInputMode();
   const [network, setNetwork] = useState<HydraulicNetwork>(() => loadInitialNetwork());
   const networkRef = useRef<HydraulicNetwork>(network);
   networkRef.current = network;
@@ -263,11 +265,16 @@ export default function App() {
   const [basemap, setBasemap] = useState<BasemapStyle>(() => {
     try {
       const saved = localStorage.getItem(BASEMAP_STORAGE_KEY) as BasemapStyle | null;
-      if (saved && VALID_BASEMAP_STYLES.has(saved)) return saved;
+      if (saved && VALID_BASEMAP_STYLES.has(saved)) {
+        if (saved === 'carto-light' || saved === 'carto-dark') {
+          return darkMode ? 'carto-dark' : 'carto-light';
+        }
+        return saved;
+      }
     } catch {
       // ignore storage errors
     }
-    return 'carto-light';
+    return darkMode ? 'carto-dark' : 'carto-light';
   });
   const [basemapVisible, setBasemapVisible] = useState(true);
   const [activeTool, setActiveTool] = useState<MapTool>('select');
@@ -467,7 +474,7 @@ export default function App() {
     useState<ValveCriticalityResult | null>(null);
 
   // Scripts & Scenarios
-  const [scriptCode, setScriptCode] = useState<string>(EPANETJS_EXAMPLE_SCRIPTS[1].code);
+  const [scriptCode, setScriptCode] = useState<string>(INDOPANET_EXAMPLE_SCRIPTS[1].code);
   const [scriptOutput, setScriptOutput] = useState<ScriptExecutionResult | null>(null);
   const [scriptModalOpen, setScriptModalOpen] = useState(false);
   const [demandsModalOpen, setDemandsModalOpen] = useState(false);
@@ -630,6 +637,12 @@ export default function App() {
     } catch {
       // ignore
     }
+    setBasemap((prev) => {
+      if (prev === 'carto-light' || prev === 'carto-dark') {
+        return darkMode ? 'carto-dark' : 'carto-light';
+      }
+      return prev;
+    });
   }, [darkMode]);
 
   const showToast = useCallback((msg: string) => {
@@ -2382,7 +2395,7 @@ export default function App() {
     (utmZoneId: string) => {
       const converted = applyUtmZoneConversion(network, utmZoneId, false);
       commitNetwork(() => converted);
-      setBasemap((prev) => (prev === 'cad-grid' ? 'carto-light' : prev));
+      setBasemap((prev) => (prev === 'cad-grid' ? (darkMode ? 'carto-dark' : 'carto-light') : prev));
       const allN = Object.values(converted.nodes);
       if (allN.length > 0) {
         const avgLat = allN.reduce((s, n) => s + n.lat, 0) / allN.length;
@@ -2396,7 +2409,7 @@ export default function App() {
           : `Koordinat terproyeksi berhasil dikonversi memakai UTM ${utmZoneId} (EPSG:${z?.epsg ?? ''}).`
       );
     },
-    [commitNetwork, lang, network, showToast]
+    [commitNetwork, darkMode, lang, network, showToast]
   );
 
   const handleSyncProjectionUtm = useCallback(() => {
@@ -2432,6 +2445,70 @@ export default function App() {
       lang === 'en'
         ? `Projection & UTM synced to UTM ${sync.zone.id} (EPSG:${sync.zone.epsg}) — ${sync.zone.regionShort}.`
         : `Proyeksi & Zona UTM disinkronkan ke UTM ${sync.zone.id} (EPSG:${sync.zone.epsg}) — ${sync.zone.regionShort}.`
+    );
+  }, [currentViewport, handleConvertRawProjectedToUtm, lang, network.coordinateBounds, network.nodes, showToast]);
+
+  const handleSyncDisplayCrs = useCallback(() => {
+    const nodeList = Object.values(network.nodes);
+    const sync = resolveProjectionSync(nodeList, currentViewport);
+    if (network.coordinateBounds?.rawProjectedCoords) {
+      const preferred = network.coordinateBounds.preferredUtmZone;
+      const targetZoneId =
+        preferred && preferred !== 'auto' && getUtmZoneInfo(preferred)
+          ? preferred
+          : sync.preferredUtmZone;
+      handleConvertRawProjectedToUtm(targetZoneId);
+      return;
+    }
+
+    const nextCrs: 'WGS84' | 'UTM' = sync.displayCrs;
+    setNetwork((prev) => {
+      const cur = prev.coordinateBounds ?? { isSchematic: false, projectionStatus: 'wgs84' as const };
+      return {
+        ...prev,
+        coordinateBounds: {
+          ...cur,
+          isSchematic: false,
+          displayCrs: nextCrs,
+          projectionStatus: cur.projectionStatus === 'schematic-grid' ? 'wgs84' : cur.projectionStatus,
+        },
+      };
+    });
+    setIsDirty(true);
+    showToast(
+      lang === 'en'
+        ? `Coordinate display system synced to ${nextCrs === 'UTM' ? `UTM (Meters — ${sync.zone.id})` : 'WGS84 (EPSG:4326)'}.`
+        : `Sistem tampilan koordinat disinkronkan ke ${nextCrs === 'UTM' ? `UTM Terproyeksi (${sync.zone.id} · Meter)` : 'WGS84 Geografis (EPSG:4326)'}.`
+    );
+  }, [currentViewport, handleConvertRawProjectedToUtm, lang, network.coordinateBounds, network.nodes, showToast]);
+
+  const handleSyncUtmZoneOnly = useCallback(() => {
+    const nodeList = Object.values(network.nodes);
+    const sync = resolveProjectionSync(nodeList, currentViewport);
+    if (network.coordinateBounds?.rawProjectedCoords) {
+      handleConvertRawProjectedToUtm(sync.preferredUtmZone);
+      return;
+    }
+
+    const check = validateIndonesiaCoordinates(nodeList, sync.preferredUtmZone);
+    setNetwork((prev) => {
+      const cur = prev.coordinateBounds ?? { isSchematic: false, projectionStatus: 'wgs84' as const };
+      return {
+        ...prev,
+        coordinateBounds: {
+          ...cur,
+          isSchematic: false,
+          preferredUtmZone: sync.preferredUtmZone,
+          projectionStatus: cur.projectionStatus === 'schematic-grid' ? 'wgs84' : cur.projectionStatus,
+          projectionNote: check.note,
+        },
+      };
+    });
+    setIsDirty(true);
+    showToast(
+      lang === 'en'
+        ? `Indonesian UTM zone synced to UTM ${sync.zone.id} (EPSG:${sync.zone.epsg}) — ${sync.zone.regionShort}.`
+        : `Zona UTM wilayah NKRI disinkronkan ke UTM ${sync.zone.id} (EPSG:${sync.zone.epsg}) — ${sync.zone.regionShort}.`
     );
   }, [currentViewport, handleConvertRawProjectedToUtm, lang, network.coordinateBounds, network.nodes, showToast]);
 
@@ -2530,7 +2607,7 @@ export default function App() {
       setSimResult(null);
       setBaseSummary(null);
       setTimestepIndex(0);
-      setBasemap((prev) => (prev === 'cad-grid' ? 'carto-light' : prev));
+      setBasemap((prev) => (prev === 'cad-grid' ? (darkMode ? 'carto-dark' : 'carto-light') : prev));
       setGisOverlay(output.gisOverlay);
       setShowZones(output.stats.zones > 0);
       setShowCustomerPoints(true);
@@ -2553,7 +2630,7 @@ export default function App() {
         });
       }
 
-      const nextBasemap = basemap === 'cad-grid' ? 'carto-light' : basemap;
+      const nextBasemap = basemap === 'cad-grid' ? (darkMode ? 'carto-dark' : 'carto-light') : basemap;
       setLocalProjects(upsertLocalRecentProject(output.network, nextBasemap, undefined, undefined));
 
       const hasSource = allNodes.some((n) => n.type === 'reservoir' || n.type === 'tank');
@@ -2584,7 +2661,7 @@ export default function App() {
           : `Model "${output.network.name}" berhasil dibangun (${summaryParts.join(', ')}).`
       );
     },
-    [basemap, lang, showToast]
+    [basemap, darkMode, lang, showToast]
   );
 
   // Electron Desktop File Association startup & OS open-file listener
@@ -2685,7 +2762,7 @@ export default function App() {
       commitNetwork(() => result.network);
       setShowZones(true);
       setZoneColorBy('label');
-      setBasemap((prev) => (prev === 'cad-grid' ? 'carto-light' : prev));
+      setBasemap((prev) => (prev === 'cad-grid' ? (darkMode ? 'carto-dark' : 'carto-light') : prev));
 
       const bbox = computeZonesBoundingBox(zones);
       if (bbox && (Object.keys(result.network.nodes).length === 0 || result.taggedNodes === 0)) {
@@ -2710,7 +2787,7 @@ export default function App() {
         taggedCustomers: result.taggedCustomers,
       };
     },
-    [commitNetwork, lang, showToast]
+    [commitNetwork, darkMode, lang, showToast]
   );
 
   const handleImportSensorFiles = useCallback(
@@ -3564,10 +3641,15 @@ export default function App() {
   const handleActivateNodeTool = useCallback(() => setActiveTool('junction'), []);
 
   const handleToggleDisplayCrs = useCallback(() => {
-    handleChangeCoordinateSettings({
-      displayCrs: networkRef.current.coordinateBounds?.displayCrs === 'UTM' ? 'WGS84' : 'UTM',
-    });
-  }, [handleChangeCoordinateSettings]);
+    const nextCrs: 'WGS84' | 'UTM' =
+      networkRef.current.coordinateBounds?.displayCrs === 'UTM' ? 'WGS84' : 'UTM';
+    handleChangeCoordinateSettings({ displayCrs: nextCrs });
+    showToast(
+      lang === 'en'
+        ? `Coordinate display switched to ${nextCrs === 'UTM' ? 'UTM (Meters)' : 'WGS84 (EPSG:4326)'}.`
+        : `Tampilan koordinat diubah ke ${nextCrs === 'UTM' ? 'UTM Terproyeksi (Meter)' : 'WGS84 Geografis (EPSG:4326)'}.`
+    );
+  }, [handleChangeCoordinateSettings, lang, showToast]);
 
   const simResultRef = useRef<SimulationResult | null>(simResult);
   simResultRef.current = simResult;
@@ -3578,27 +3660,37 @@ export default function App() {
 
   const handleFitToNetwork = useCallback(() => {
     const allNodes = Object.values(networkRef.current.nodes);
-    if (allNodes.length === 0) {
+    const allCustomers = Object.values(networkRef.current.customerPoints ?? {});
+    const points = [
+      ...allNodes.map((n) => ({ lat: n.lat, lng: n.lng })),
+      ...allCustomers.map((c) => ({ lat: c.lat, lng: c.lng })),
+    ];
+    if (points.length === 0) {
       setFocusTarget({ lat: -2.5, lng: 118.0, zoom: 5, ts: Date.now() });
       return;
     }
-    let minLat = allNodes[0].lat;
-    let maxLat = allNodes[0].lat;
-    let minLng = allNodes[0].lng;
-    let maxLng = allNodes[0].lng;
-    for (const n of allNodes) {
-      if (n.lat < minLat) minLat = n.lat;
-      if (n.lat > maxLat) maxLat = n.lat;
-      if (n.lng < minLng) minLng = n.lng;
-      if (n.lng > maxLng) maxLng = n.lng;
+    if (points.length === 1) {
+      setFocusTarget({ lat: points[0].lat, lng: points[0].lng, zoom: 17, ts: Date.now() });
+      return;
     }
-    const span = Math.max(maxLat - minLat, maxLng - minLng);
-    const zoom =
-      span > 12 ? 5 : span > 5 ? 7 : span > 1.5 ? 9 : span > 0.35 ? 11 : span > 0.08 ? 13 : span > 0.015 ? 15 : 16;
+    let minLat = points[0].lat;
+    let maxLat = points[0].lat;
+    let minLng = points[0].lng;
+    let maxLng = points[0].lng;
+    for (const p of points) {
+      if (p.lat < minLat) minLat = p.lat;
+      if (p.lat > maxLat) maxLat = p.lat;
+      if (p.lng < minLng) minLng = p.lng;
+      if (p.lng > maxLng) maxLng = p.lng;
+    }
     setFocusTarget({
       lat: (minLat + maxLat) / 2,
       lng: (minLng + maxLng) / 2,
-      zoom,
+      zoom: 17.5,
+      bounds: [
+        [minLat, minLng],
+        [maxLat, maxLng],
+      ],
       ts: Date.now(),
     });
   }, []);
@@ -3977,6 +4069,7 @@ export default function App() {
           onSaveBookmark={handleSaveBookmark}
           onFocusBookmark={handleFocusBookmark}
           onDeleteBookmark={handleDeleteBookmark}
+          onNotify={showToast}
         />
 
         <main className="flex-1 flex flex-col min-w-0 min-h-0 relative">
@@ -4370,6 +4463,8 @@ export default function App() {
           onChangeCoordinateSettings={handleChangeCoordinateSettings}
           onConvertRawProjectedToUtm={handleConvertRawProjectedToUtm}
           onSyncProjectionUtm={handleSyncProjectionUtm}
+          onSyncDisplayCrs={handleSyncDisplayCrs}
+          onSyncUtmZone={handleSyncUtmZoneOnly}
           displayLengthUnit={displayLengthUnit}
           onToggleDisplayLengthUnit={handleToggleDisplayLengthUnit}
         />
@@ -4624,7 +4719,7 @@ export default function App() {
         onClose={() => setGeorefOpen(false)}
         onApply={(transformed) => {
           commitNetwork(() => transformed);
-          setBasemap((prev) => (prev === 'cad-grid' ? 'carto-light' : prev));
+          setBasemap((prev) => (prev === 'cad-grid' ? (darkMode ? 'carto-dark' : 'carto-light') : prev));
           const allN = Object.values(transformed.nodes);
           if (allN.length > 0) {
             const avgLat = allN.reduce((s, n) => s + n.lat, 0) / allN.length;

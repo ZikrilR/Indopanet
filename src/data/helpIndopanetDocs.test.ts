@@ -172,3 +172,22 @@ test('help.indopanet documents Tahap 2-6 updates: 15 road-aligned UTM demos, Ind
   const demoHits = filterHelpModules('SPAM Terpadu Multi-Zona');
   assert.ok(demoHits.some((m) => m.id === 'modul-6-simulation-eps-report'));
 });
+
+test('help.indopanet documents latest updates: individual Sync buttons, Dark Canvas, Touch Mode 15s & 50 mascot tips', () => {
+  const serialized = JSON.stringify(HELP_INDOPANET_MODULES);
+  assert.ok(serialized.includes('Dark Canvas'), 'Missing Dark Canvas auto-switch docs');
+  assert.ok(serialized.includes('Mode Sentuh'), 'Missing Touch Mode docs');
+  assert.ok(serialized.includes('15 detik'), 'Missing 15s auto-hide bar note');
+  assert.ok(serialized.includes('50 tips'), 'Missing 50 rotating mascot tips note');
+  assert.ok(serialized.includes('Sinkron'), 'Missing individual Sync button docs');
+});
+
+test('PDF manual generator builds >= 100 pages with resolved TOC and WinAnsi-safe text', async () => {
+  const { generateIndopanetHelpPdf, pdfSafeText } = await import('../services/helpPdfGenerator');
+  assert.equal(pdfSafeText('A → B · Ø150 × 2 ≤ 10 ΔZ'), 'A -> B · Dia.150 x 2 <= 10 Delta Z');
+  const res = await generateIndopanetHelpPdf({ skipDownload: true });
+  assert.ok(res.pageCount >= 100, `Expected >= 100 pages, got ${res.pageCount}`);
+  assert.ok(res.tocCount >= 40, `Expected >= 40 TOC entries, got ${res.tocCount}`);
+  assert.ok(res.byteSize > 100_000, `Expected substantial PDF byte size, got ${res.byteSize}`);
+});
+

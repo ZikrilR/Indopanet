@@ -440,10 +440,10 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
   return (
     <section
       aria-label={isEn ? 'Bottom Data & Analytics Panel' : 'Panel Bawah Data dan Analitik'}
-      className="h-[min(44dvh,20rem)] sm:h-80 shrink-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-sky-200/80 dark:border-sky-900/60 flex flex-col z-[520]"
+      className="h-[min(44dvh,20rem)] sm:h-80 shrink-0 bg-white dark:bg-[#0D1524] border-t border-slate-200/95 dark:border-slate-800/95 flex flex-col z-[520]"
     >
       {/* Header Tabs */}
-      <div className="h-9 px-2 border-b border-sky-100 dark:border-sky-900/60 flex items-center justify-between gap-1 shrink-0 bg-sky-50/75 dark:bg-slate-950/70 overflow-x-auto">
+      <div className="h-9 px-2 border-b border-slate-200/95 dark:border-slate-800/95 flex items-center justify-between gap-1 shrink-0 bg-[#EEF3F8] dark:bg-[#08101C] overflow-x-auto">
         <div className="flex items-center gap-0.5 shrink-0">
           {(
             [

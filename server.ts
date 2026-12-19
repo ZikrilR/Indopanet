@@ -23,6 +23,12 @@ const MODEL_ID = 'gemini-4-hydrogen';
 
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
+  app.use((_req: Request, res: Response, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
   app.use(express.json({ limit: '4mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -42,8 +48,12 @@ async function startServer() {
       workspaceContext?: unknown;
     };
 
-    if (!Array.isArray(body.contents) || body.contents.length === 0) {
-      res.status(400).json({ error: 'contents array is required' });
+    if (
+      !Array.isArray(body.contents) ||
+      body.contents.length === 0 ||
+      !body.contents.every((item) => item !== null && typeof item === 'object' && !Array.isArray(item))
+    ) {
+      res.status(400).json({ error: 'contents must be a non-empty array of objects' });
       return;
     }
 
@@ -70,7 +80,7 @@ async function startServer() {
         });
         return;
       }
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = (err instanceof Error ? err.message : String(err)).slice(0, 320);
       let status = 500;
       if (msg.includes('400') || msg.includes('API_KEY_INVALID')) status = 400;
       else if (msg.includes('403') || msg.includes('PERMISSION_DENIED')) status = 403;

@@ -106,7 +106,7 @@ export const CustomerAllocationModal: React.FC<CustomerAllocationModalProps> = (
           </button>
         </div>
 
-        {/* Empty State Prompt (1:1 epanet-js "No Customer Points Found") */}
+        {/* Empty State Prompt ("No Customer Points Found") */}
         {customers.length === 0 ? (
           <div className="p-5 sm:p-6 space-y-4 text-center overflow-y-auto">
             <p className="text-slate-600 dark:text-slate-300 leading-relaxed">

@@ -394,13 +394,42 @@ export const INDOPANET_TOOLS: FunctionDeclaration[] = [
     },
   },
   {
+    name: 'create_customer_points',
+    description:
+      'Create customer service points (SR / pelanggan) along or near pipes and auto-allocate them to eligible nearby pipes and junctions.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        items: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              id: { type: Type.STRING },
+              label: { type: Type.STRING },
+              lat: { type: Type.NUMBER },
+              lng: { type: Type.NUMBER },
+              baseDemand: { type: Type.NUMBER },
+              zone: { type: Type.STRING },
+            },
+            required: ['lat', 'lng'],
+          },
+        },
+        autoAllocate: { type: Type.BOOLEAN },
+        maxDiameterMm: { type: Type.NUMBER },
+        maxDistanceM: { type: Type.NUMBER },
+      },
+      required: ['items'],
+    },
+  },
+  {
     name: 'allocate_customers',
     description: 'Allocate imported customer points (SR) to eligible nearby pipes and junctions.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        maxDiameterMm: { type: Type.NUMBER, description: 'Max pipe diameter in mm (default 250).' },
-        maxDistanceM: { type: Type.NUMBER, description: 'Max perpendicular distance in m (default 60).' },
+        maxDiameterMm: { type: Type.NUMBER, description: 'Max pipe diameter in mm (default 300).' },
+        maxDistanceM: { type: Type.NUMBER, description: 'Max perpendicular distance in m (default 80).' },
       },
     },
   },

@@ -287,7 +287,7 @@ export type NetworkLink = PipeLink | PumpLink | ValveLink;
 export interface CustomerDemandItem {
   id: string;
   baseDemand: number; // stored in active flow unit or converted with l/d helper in UI
-  demandLpd?: number; // optional explicit l/d for accurate epanet-js customer input
+  demandLpd?: number; // optional explicit l/d for accurate customer demand input
   patternId?: string;
 }
 

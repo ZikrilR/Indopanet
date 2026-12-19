@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { IndopanetLogo } from './IndopanetLogo';
 import { getTranslations, Language } from '../i18n/translations';
+
+const LOADING_LOGO_GIF_SRC = './assets/aistudio/IMG_7198_d389ac02.gif';
 
 export interface AppLoadingScreenProps {
   onComplete: () => void;
@@ -79,10 +80,14 @@ export const AppLoadingScreen: React.FC<AppLoadingScreenProps> = ({
       }`}
     >
       <div className="flex flex-col items-center justify-center">
-        <IndopanetLogo
-          alt={tr.logoAlt}
-          className="h-16 sm:h-20 w-auto drop-shadow-xs"
-        />
+        <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl overflow-hidden drop-shadow-xs shrink-0 flex items-center justify-center bg-[#DFDFDF]">
+          <img
+            src={LOADING_LOGO_GIF_SRC}
+            alt={tr.logoAlt}
+            draggable={false}
+            className="w-full h-full object-cover object-center select-none"
+          />
+        </div>
         <span className="mt-2.5 font-display text-[15px] font-semibold tracking-tight text-slate-800 dark:text-slate-100">
           Indopanet
         </span>

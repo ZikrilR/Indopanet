@@ -1,0 +1,4097 @@
+[
+  {
+    "id": "demo-01-gravity-branch",
+    "number": 1,
+    "category": "gravity",
+    "difficulty": "beginner",
+    "utmZone": "48S",
+    "epsg": 32748,
+    "titleId": "Gravitasi Murni Cabang (Zona Perbukitan)",
+    "location": "Zona Perbukitan · UTM 48S",
+    "systemTypeId": "Gravitasi Murni · Cabang",
+    "durationLabelId": "Steady-State (Sesaat)",
+    "summaryId": "Jaringan air minum dasar yang mengalirkan air dari mata air dataran tinggi (R-01) menuju 6 titik persimpangan jalan hanya dengan energi gravitasi mengikuti kontur koridor jalan.",
+    "learningPointsId": [
+      "Amati hubungan Elevasi (m) dan Tekanan (m) di tiap simpang: elevasi lebih rendah menghasilkan tekanan statis lebih besar.",
+      "Perhatikan kehilangan energi (Headloss) di sepanjang pipa berbelok P-01 hingga P-06 mengikuti geometri jalan.",
+      "Klik kanan pipa P-01 lalu buka Profil Ketinggian untuk meninjau kemiringan lintasan pipa terhadap kontur tanah."
+    ],
+    "flowUnits": "LPS",
+    "headlossFormula": "H-W",
+    "durationHours": 0,
+    "qualityType": "NONE",
+    "nodeCount": 7,
+    "linkCount": 6,
+    "customerCount": 0,
+    "timestepCount": 1,
+    "activeStepLabel": "00:00",
+    "computeTimeMs": 67,
+    "summary": {
+      "minPressure": 26.93,
+      "minPressureNodeId": "J-03",
+      "maxPressure": 42.63,
+      "maxPressureNodeId": "J-05",
+      "maxVelocity": 0.594,
+      "maxVelocityLinkId": "P-01",
+      "totalDemandPeak": 12.3,
+      "totalPumpEnergyKwh": 0,
+      "dailyEnergyCost": 0,
+      "negativeCount": 0,
+      "convergedAllSteps": true
+    },
+    "sampleNodes": [
+      {
+        "id": "J-01",
+        "type": "junction",
+        "elev": 1258,
+        "demand": 2.4,
+        "head": 1285.96,
+        "pressure": 27.96,
+        "quality": 0
+      },
+      {
+        "id": "J-02",
+        "type": "junction",
+        "elev": 1257,
+        "demand": 1.8,
+        "head": 1286.97,
+        "pressure": 29.97,
+        "quality": 0
+      },
+      {
+        "id": "J-03",
+        "type": "junction",
+        "elev": 1259,
+        "demand": 1.8,
+        "head": 1285.93,
+        "pressure": 26.93,
+        "quality": 0
+      },
+      {
+        "id": "J-04",
+        "type": "junction",
+        "elev": 1249,
+        "demand": 2.4,
+        "head": 1285.39,
+        "pressure": 36.39,
+        "quality": 0
+      },
+      {
+        "id": "J-05",
+        "type": "junction",
+        "elev": 1243,
+        "demand": 2.1,
+        "head": 1285.63,
+        "pressure": 42.63,
+        "quality": 0
+      },
+      {
+        "id": "J-06",
+        "type": "junction",
+        "elev": 1253,
+        "demand": 1.8,
+        "head": 1285.29,
+        "pressure": 32.29,
+        "quality": 0
+      },
+      {
+        "id": "R-01",
+        "type": "reservoir",
+        "elev": 1263,
+        "demand": -12.3,
+        "head": 1287,
+        "pressure": 0,
+        "quality": 0
+      }
+    ],
+    "sampleLinks": [
+      {
+        "id": "P-01",
+        "type": "pipe",
+        "from": "R-01",
+        "to": "J-01",
+        "diameter": 150,
+        "length": 413,
+        "flow": 10.5,
+        "velocity": 0.594,
+        "unitHeadloss": 2.523,
+        "status": "Open"
+      },
+      {
+        "id": "P-02",
+        "type": "pipe",
+        "from": "R-01",
+        "to": "J-02",
+        "diameter": 125,
+        "length": 122,
+        "flow": 1.8,
+        "velocity": 0.147,
+        "unitHeadloss": 0.234,
+        "status": "Open"
+      },
+      {
+        "id": "P-03",
+        "type": "pipe",
+        "from": "J-01",
+        "to": "J-03",
+        "diameter": 125,
+        "length": 132,
+        "flow": 1.8,
+        "velocity": 0.147,
+        "unitHeadloss": 0.235,
+        "status": "Open"
+      },
+      {
+        "id": "P-04",
+        "type": "pipe",
+        "from": "J-01",
+        "to": "J-04",
+        "diameter": 100,
+        "length": 172,
+        "flow": 4.2,
+        "velocity": 0.535,
+        "unitHeadloss": 3.331,
+        "status": "Open"
+      },
+      {
+        "id": "P-05",
+        "type": "pipe",
+        "from": "J-01",
+        "to": "J-05",
+        "diameter": 100,
+        "length": 358,
+        "flow": 2.1,
+        "velocity": 0.267,
+        "unitHeadloss": 0.923,
+        "status": "Open"
+      },
+      {
+        "id": "P-06",
+        "type": "pipe",
+        "from": "J-04",
+        "to": "J-06",
+        "diameter": 100,
+        "length": 133,
+        "flow": 1.8,
+        "velocity": 0.229,
+        "unitHeadloss": 0.694,
+        "status": "Open"
+      }
+    ],
+    "epsSample": []
+  },
+  {
+    "id": "demo-02-gravity-loop",
+    "number": 2,
+    "category": "gravity",
+    "difficulty": "beginner",
+    "utmZone": "50S",
+    "epsg": 32750,
+    "titleId": "Jaringan Gravitasi Loop Tertutup (Ring Main)",
+    "location": "Kawasan Lereng · UTM 50S",
+    "systemTypeId": "Gravitasi · Sistem Loop",
+    "durationLabelId": "Steady-State (Sesaat)",
+    "summaryId": "Jaringan pipa melingkar (ring main) mengikuti blok jalan sehingga air mengalir dari dua arah, menjaga tekanan tetap stabil saat satu ruas pipa diisolasi.",
+    "learningPointsId": [
+      "Amati arah panah aliran pada cincin pipa: debit otomatis terbagi mengikuti jalur hambatan terkecil.",
+      "Ubah status salah satu pipa lingkar menjadi \"Closed\" lalu klik Simulasikan untuk menguji keandalan sistem loop.",
+      "Bandingkan kecepatan aliran (m/s) pada pipa feeder utama terhadap pipa lingkar distribusi."
+    ],
+    "flowUnits": "LPS",
+    "headlossFormula": "H-W",
+    "durationHours": 0,
+    "qualityType": "NONE",
+    "nodeCount": 7,
+    "linkCount": 7,
+    "customerCount": 0,
+    "timestepCount": 1,
+    "activeStepLabel": "00:00",
+    "computeTimeMs": 6,
+    "summary": {
+      "minPressure": 29.71,
+      "minPressureNodeId": "J-06",
+      "maxPressure": 51.41,
+      "maxPressureNodeId": "J-04",
+      "maxVelocity": 1.01,
+      "maxVelocityLinkId": "P-06",
+      "totalDemandPeak": 19.2,
+      "totalPumpEnergyKwh": 0,
+      "dailyEnergyCost": 0,
+      "negativeCount": 0,
+      "convergedAllSteps": true
+    },
+    "sampleNodes": [
+      {
+        "id": "J-01",
+        "type": "junction",
+        "elev": 219,
+        "demand": 3.2,
+        "head": 251.79,
+        "pressure": 32.79,
+        "quality": 0
+      },
+      {
+        "id": "J-02",
+        "type": "junction",
+        "elev": 213,
+        "demand": 3.6,
+        "head": 251.8,
+        "pressure": 38.8,
+        "quality": 0
+      },
+      {
+        "id": "J-03",
+        "type": "junction",
+        "elev": 208,
+        "demand": 2.8,
+        "head": 251.96,
+        "pressure": 43.96,
+        "quality": 0
+      },
+      {
+        "id": "J-04",
+        "type": "junction",
+        "elev": 202,
+        "demand": 3.2,
+        "head": 253.41,
+        "pressure": 51.41,
+        "quality": 0
+      },
+      {
+        "id": "J-05",
+        "type": "junction",
+        "elev": 205,
+        "demand": 3.6,
+        "head": 252.85,
+        "pressure": 47.85,
+        "quality": 0
+      },
+      {
+        "id": "J-06",
+        "type": "junction",
+        "elev": 222,
+        "demand": 2.8,
+        "head": 251.71,
+        "pressure": 29.71,
+        "quality": 0
+      },
+      {
+        "id": "R-01",
+        "type": "reservoir",
+        "elev": 223,
+        "demand": -19.2,
+        "head": 254,
+        "pressure": 0,
+        "quality": 0
+      }
+    ],
+    "sampleLinks": [
+      {
+        "id": "P-01",
+        "type": "pipe",
+        "from": "J-01",
+        "to": "J-02",
+        "diameter": 150,
+        "length": 205,
+        "flow": -0.846,
+        "velocity": 0.048,
+        "unitHeadloss": 0.024,
+        "status": "Open"
+      },
+      {
+        "id": "P-02",
+        "type": "pipe",
+        "from": "J-02",
+        "to": "J-03",
+        "diameter": 150,
+        "length": 310,
+        "flow": -4.446,
+        "velocity": 0.252,
+        "unitHeadloss": 0.514,
+        "status": "Open"
+      },
+      {
+        "id": "P-03",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-01",
+        "diameter": 150,
+        "length": 243,
+        "flow": 5.154,
+        "velocity": 0.292,
+        "unitHeadloss": 0.675,
+        "status": "Open"
+      },
+      {
+        "id": "P-04",
+        "type": "pipe",
+        "from": "R-01",
+        "to": "J-04",
+        "diameter": 200,
+        "length": 309,
+        "flow": 19.2,
+        "velocity": 0.611,
+        "unitHeadloss": 1.9,
+        "status": "Open"
+      },
+      {
+        "id": "P-05",
+        "type": "pipe",
+        "from": "J-04",
+        "to": "J-05",
+        "diameter": 150,
+        "length": 102,
+        "flow": 16,
+        "velocity": 0.905,
+        "unitHeadloss": 5.504,
+        "status": "Open"
+      },
+      {
+        "id": "P-06",
+        "type": "pipe",
+        "from": "J-05",
+        "to": "J-03",
+        "diameter": 125,
+        "length": 107,
+        "flow": 12.4,
+        "velocity": 1.01,
+        "unitHeadloss": 8.344,
+        "status": "Open"
+      },
+      {
+        "id": "P-07",
+        "type": "pipe",
+        "from": "J-01",
+        "to": "J-06",
+        "diameter": 125,
+        "length": 154,
+        "flow": 2.8,
+        "velocity": 0.228,
+        "unitHeadloss": 0.53,
+        "status": "Open"
+      }
+    ],
+    "epsSample": []
+  },
+  {
+    "id": "demo-03-gravity-eps-24h",
+    "number": 3,
+    "category": "gravity",
+    "difficulty": "beginner",
+    "utmZone": "49S",
+    "epsg": 32749,
+    "titleId": "Gravitasi 24 Jam (EPS) & Pola Pemakaian Harian",
+    "location": "Dataran Tinggi · UTM 49S",
+    "systemTypeId": "Gravitasi · EPS 24 Jam",
+    "durationLabelId": "24 Jam (per 1 jam)",
+    "summaryId": "Memodelkan dinamika debit dan tekanan selama 24 jam penuh mengikuti pola pemakaian air domestik dan niaga (puncak pagi 07:00 & sore 17:00, minimum dini hari 02:00).",
+    "learningPointsId": [
+      "Gunakan tombol Play (▶) di toolbar untuk memutar animasi tekanan dari jam 00:00 hingga 24:00.",
+      "Bandingkan tekanan simpang layanan pada jam 02:00 (beban rendah) terhadap jam 07:00 (beban puncak).",
+      "Buka Data Operasional → Pola Waktu untuk meninjau grafik pengali PAT-HARIAN dan PAT-NIAGA."
+    ],
+    "flowUnits": "LPS",
+    "headlossFormula": "H-W",
+    "durationHours": 24,
+    "qualityType": "NONE",
+    "nodeCount": 7,
+    "linkCount": 7,
+    "customerCount": 0,
+    "timestepCount": 25,
+    "activeStepLabel": "00:00",
+    "computeTimeMs": 144,
+    "summary": {
+      "minPressure": 28.85,
+      "minPressureNodeId": "J-04",
+      "maxPressure": 50.81,
+      "maxPressureNodeId": "J-06",
+      "maxVelocity": 1.763,
+      "maxVelocityLinkId": "P-06",
+      "totalDemandPeak": 26.86,
+      "totalPumpEnergyKwh": 0,
+      "dailyEnergyCost": 0,
+      "negativeCount": 0,
+      "convergedAllSteps": true
+    },
+    "sampleNodes": [
+      {
+        "id": "J-01",
+        "type": "junction",
+        "elev": 897,
+        "demand": 4.16,
+        "head": 936.44,
+        "pressure": 39.44,
+        "quality": 0
+      },
+      {
+        "id": "J-02",
+        "type": "junction",
+        "elev": 897,
+        "demand": 4.68,
+        "head": 936.44,
+        "pressure": 39.44,
+        "quality": 0
+      },
+      {
+        "id": "J-03",
+        "type": "junction",
+        "elev": 905,
+        "demand": 1.54,
+        "head": 936.52,
+        "pressure": 31.52,
+        "quality": 0
+      },
+      {
+        "id": "J-04",
+        "type": "junction",
+        "elev": 907,
+        "demand": 4.16,
+        "head": 936.7,
+        "pressure": 29.7,
+        "quality": 0
+      },
+      {
+        "id": "J-05",
+        "type": "junction",
+        "elev": 907,
+        "demand": 4.68,
+        "head": 938.31,
+        "pressure": 31.31,
+        "quality": 0
+      },
+      {
+        "id": "J-06",
+        "type": "junction",
+        "elev": 888,
+        "demand": 3.64,
+        "head": 936.31,
+        "pressure": 48.31,
+        "quality": 0
+      },
+      {
+        "id": "R-01",
+        "type": "reservoir",
+        "elev": 923,
+        "demand": -22.86,
+        "head": 939,
+        "pressure": 0,
+        "quality": 0
+      }
+    ],
+    "sampleLinks": [
+      {
+        "id": "P-01",
+        "type": "pipe",
+        "from": "J-01",
+        "to": "J-02",
+        "diameter": 150,
+        "length": 259,
+        "flow": -0.378,
+        "velocity": 0.021,
+        "unitHeadloss": 0.005,
+        "status": "Open"
+      },
+      {
+        "id": "P-02",
+        "type": "pipe",
+        "from": "J-02",
+        "to": "J-03",
+        "diameter": 150,
+        "length": 132,
+        "flow": -5.058,
+        "velocity": 0.286,
+        "unitHeadloss": 0.652,
+        "status": "Open"
+      },
+      {
+        "id": "P-03",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-04",
+        "diameter": 150,
+        "length": 168,
+        "flow": -6.598,
+        "velocity": 0.373,
+        "unitHeadloss": 1.067,
+        "status": "Open"
+      },
+      {
+        "id": "P-04",
+        "type": "pipe",
+        "from": "J-04",
+        "to": "J-01",
+        "diameter": 150,
+        "length": 201,
+        "flow": 7.422,
+        "velocity": 0.42,
+        "unitHeadloss": 1.327,
+        "status": "Open"
+      },
+      {
+        "id": "P-05",
+        "type": "pipe",
+        "from": "R-01",
+        "to": "J-05",
+        "diameter": 200,
+        "length": 262,
+        "flow": 22.86,
+        "velocity": 0.728,
+        "unitHeadloss": 2.625,
+        "status": "Open"
+      },
+      {
+        "id": "P-06",
+        "type": "pipe",
+        "from": "J-05",
+        "to": "J-04",
+        "diameter": 125,
+        "length": 95,
+        "flow": 18.18,
+        "velocity": 1.481,
+        "unitHeadloss": 16.948,
+        "status": "Open"
+      },
+      {
+        "id": "P-07",
+        "type": "pipe",
+        "from": "J-01",
+        "to": "J-06",
+        "diameter": 125,
+        "length": 146,
+        "flow": 3.64,
+        "velocity": 0.297,
+        "unitHeadloss": 0.862,
+        "status": "Open"
+      }
+    ],
+    "epsSample": [
+      {
+        "time": "0h",
+        "minP": 31.68,
+        "maxP": 50.62,
+        "totalDemand": 7.94,
+        "tankLevel": null
+      },
+      {
+        "time": "3h",
+        "minP": 31.79,
+        "maxP": 50.75,
+        "totalDemand": 6.3,
+        "tankLevel": null
+      },
+      {
+        "time": "6h",
+        "minP": 29.45,
+        "maxP": 48.02,
+        "totalDemand": 24.1,
+        "tankLevel": null
+      },
+      {
+        "time": "9h",
+        "minP": 29.87,
+        "maxP": 48.54,
+        "totalDemand": 21.42,
+        "tankLevel": null
+      },
+      {
+        "time": "12h",
+        "minP": 30.31,
+        "maxP": 49.05,
+        "totalDemand": 18.94,
+        "tankLevel": null
+      },
+      {
+        "time": "15h",
+        "minP": 30.21,
+        "maxP": 48.93,
+        "totalDemand": 19.5,
+        "tankLevel": null
+      },
+      {
+        "time": "18h",
+        "minP": 29.7,
+        "maxP": 48.31,
+        "totalDemand": 22.86,
+        "tankLevel": null
+      },
+      {
+        "time": "21h",
+        "minP": 31.1,
+        "maxP": 49.94,
+        "totalDemand": 13.82,
+        "tankLevel": null
+      },
+      {
+        "time": "24h",
+        "minP": 31.68,
+        "maxP": 50.62,
+        "totalDemand": 7.94,
+        "tankLevel": null
+      }
+    ]
+  },
+  {
+    "id": "demo-04-gravity-floating-tank",
+    "number": 4,
+    "category": "gravity",
+    "difficulty": "beginner",
+    "utmZone": "53S",
+    "epsg": 32753,
+    "titleId": "Gravitasi dengan Tangki Penyeimbang (Floating Tank)",
+    "location": "Koridor Perbukitan · UTM 53S",
+    "systemTypeId": "Gravitasi · Tangki Penyeimbang",
+    "durationLabelId": "24 Jam (EPS)",
+    "summaryId": "Reservoir hulu mengisi Tangki Penyeimbang (T-01) saat malam hari ketika kebutuhan rendah, lalu T-01 berbalik menyuplai jaringan distribusi saat beban puncak siang dan sore.",
+    "learningPointsId": [
+      "Klik Tangki T-01 dan amati grafik perubahan Tinggi Muka Air (Level) sepanjang 24 jam.",
+      "Perhatikan aliran pipa P-TANK yang otomatis masuk saat dini hari dan berbalik keluar saat jam puncak.",
+      "Pelajari peran diameter tangki (12 m) & elevasi dasar dalam meredam fluktuasi tekanan."
+    ],
+    "flowUnits": "LPS",
+    "headlossFormula": "H-W",
+    "durationHours": 24,
+    "qualityType": "NONE",
+    "nodeCount": 12,
+    "linkCount": 12,
+    "customerCount": 0,
+    "timestepCount": 25,
+    "activeStepLabel": "00:00",
+    "computeTimeMs": 47,
+    "summary": {
+      "minPressure": 27.89,
+      "minPressureNodeId": "J-06",
+      "maxPressure": 35.67,
+      "maxPressureNodeId": "J-02",
+      "maxVelocity": 1.714,
+      "maxVelocityLinkId": "P-10",
+      "totalDemandPeak": 31.32,
+      "totalPumpEnergyKwh": 0,
+      "dailyEnergyCost": 0,
+      "negativeCount": 0,
+      "convergedAllSteps": true
+    },
+    "sampleNodes": [
+      {
+        "id": "J-02",
+        "type": "junction",
+        "elev": 12,
+        "demand": 2.64,
+        "head": 47.1,
+        "pressure": 35.1,
+        "quality": 0
+      },
+      {
+        "id": "J-03",
+        "type": "junction",
+        "elev": 12,
+        "demand": 2.64,
+        "head": 47.01,
+        "pressure": 35.01,
+        "quality": 0
+      },
+      {
+        "id": "J-04",
+        "type": "junction",
+        "elev": 12,
+        "demand": 2.64,
+        "head": 46.59,
+        "pressure": 34.59,
+        "quality": 0
+      },
+      {
+        "id": "J-05",
+        "type": "junction",
+        "elev": 16,
+        "demand": 2.64,
+        "head": 46.57,
+        "pressure": 30.57,
+        "quality": 0
+      },
+      {
+        "id": "J-06",
+        "type": "junction",
+        "elev": 18,
+        "demand": 2.64,
+        "head": 46.59,
+        "pressure": 28.59,
+        "quality": 0
+      },
+      {
+        "id": "J-07",
+        "type": "junction",
+        "elev": 18,
+        "demand": 2.64,
+        "head": 46.89,
+        "pressure": 28.89,
+        "quality": 0
+      },
+      {
+        "id": "J-08",
+        "type": "junction",
+        "elev": 18,
+        "demand": 2.64,
+        "head": 47.12,
+        "pressure": 29.12,
+        "quality": 0
+      },
+      {
+        "id": "J-01",
+        "type": "junction",
+        "elev": 18,
+        "demand": 2.16,
+        "head": 47.59,
+        "pressure": 29.59,
+        "quality": 0
+      },
+      {
+        "id": "J-09",
+        "type": "junction",
+        "elev": 18,
+        "demand": 2.64,
+        "head": 52.47,
+        "pressure": 34.47,
+        "quality": 0
+      },
+      {
+        "id": "J-10",
+        "type": "junction",
+        "elev": 18,
+        "demand": 2.64,
+        "head": 49.89,
+        "pressure": 31.89,
+        "quality": 0
+      }
+    ],
+    "sampleLinks": [
+      {
+        "id": "P-01",
+        "type": "pipe",
+        "from": "J-02",
+        "to": "J-03",
+        "diameter": 125,
+        "length": 98,
+        "flow": 3.784,
+        "velocity": 0.308,
+        "unitHeadloss": 0.926,
+        "status": "Open"
+      },
+      {
+        "id": "P-02",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-04",
+        "diameter": 125,
+        "length": 389,
+        "flow": 4.101,
+        "velocity": 0.334,
+        "unitHeadloss": 1.075,
+        "status": "Open"
+      },
+      {
+        "id": "P-03",
+        "type": "pipe",
+        "from": "J-04",
+        "to": "J-05",
+        "diameter": 125,
+        "length": 120,
+        "flow": 1.461,
+        "velocity": 0.119,
+        "unitHeadloss": 0.159,
+        "status": "Open"
+      },
+      {
+        "id": "P-04",
+        "type": "pipe",
+        "from": "J-05",
+        "to": "J-06",
+        "diameter": 125,
+        "length": 174,
+        "flow": -1.179,
+        "velocity": 0.096,
+        "unitHeadloss": 0.107,
+        "status": "Open"
+      },
+      {
+        "id": "P-05",
+        "type": "pipe",
+        "from": "J-06",
+        "to": "J-07",
+        "diameter": 125,
+        "length": 322,
+        "flow": -3.819,
+        "velocity": 0.311,
+        "unitHeadloss": 0.942,
+        "status": "Open"
+      },
+      {
+        "id": "P-06",
+        "type": "pipe",
+        "from": "J-07",
+        "to": "J-08",
+        "diameter": 125,
+        "length": 90,
+        "flow": -6.459,
+        "velocity": 0.526,
+        "unitHeadloss": 2.493,
+        "status": "Open"
+      },
+      {
+        "id": "P-07",
+        "type": "pipe",
+        "from": "J-08",
+        "to": "J-01",
+        "diameter": 125,
+        "length": 100,
+        "flow": -9.099,
+        "velocity": 0.741,
+        "unitHeadloss": 4.703,
+        "status": "Open"
+      },
+      {
+        "id": "P-08",
+        "type": "pipe",
+        "from": "J-01",
+        "to": "J-02",
+        "diameter": 125,
+        "length": 198,
+        "flow": 6.424,
+        "velocity": 0.523,
+        "unitHeadloss": 2.468,
+        "status": "Open"
+      },
+      {
+        "id": "P-09",
+        "type": "pipe",
+        "from": "R-01",
+        "to": "J-09",
+        "diameter": 150,
+        "length": 133,
+        "flow": 22.963,
+        "velocity": 1.299,
+        "unitHeadloss": 11.496,
+        "status": "Open"
+      },
+      {
+        "id": "P-10",
+        "type": "pipe",
+        "from": "J-09",
+        "to": "J-10",
+        "diameter": 125,
+        "length": 124,
+        "flow": 20.323,
+        "velocity": 1.656,
+        "unitHeadloss": 20.833,
+        "status": "Open"
+      }
+    ],
+    "epsSample": [
+      {
+        "time": "0h",
+        "minP": 27.89,
+        "maxP": 34.63,
+        "totalDemand": 9.72,
+        "tankLevel": 3.2
+      },
+      {
+        "time": "3h",
+        "minP": 29.14,
+        "maxP": 35.03,
+        "totalDemand": 7.56,
+        "tankLevel": 4.42
+      },
+      {
+        "time": "6h",
+        "minP": 28.41,
+        "maxP": 35.12,
+        "totalDemand": 29.16,
+        "tankLevel": 5.11
+      },
+      {
+        "time": "9h",
+        "minP": 28.42,
+        "maxP": 34.76,
+        "totalDemand": 22.68,
+        "tankLevel": 4.59
+      },
+      {
+        "time": "12h",
+        "minP": 28.68,
+        "maxP": 34.94,
+        "totalDemand": 20.52,
+        "tankLevel": 4.74
+      },
+      {
+        "time": "15h",
+        "minP": 28.89,
+        "maxP": 35.16,
+        "totalDemand": 20.52,
+        "tankLevel": 4.97
+      },
+      {
+        "time": "18h",
+        "minP": 28.15,
+        "maxP": 34.78,
+        "totalDemand": 28.08,
+        "tankLevel": 4.72
+      },
+      {
+        "time": "21h",
+        "minP": 28.7,
+        "maxP": 34.89,
+        "totalDemand": 17.28,
+        "tankLevel": 4.6
+      },
+      {
+        "time": "24h",
+        "minP": 29.65,
+        "maxP": 35.67,
+        "totalDemand": 9.72,
+        "tankLevel": 5.21
+      }
+    ]
+  },
+  {
+    "id": "demo-05-pump-direct-1pt",
+    "number": 5,
+    "category": "pump",
+    "difficulty": "beginner",
+    "utmZone": "54S",
+    "epsg": 32754,
+    "titleId": "Pompa Booster Langsung (Kurva 1-Titik)",
+    "location": "Dataran Rendah Pesisir · UTM 54S",
+    "systemTypeId": "Pompa · Kurva 1-Titik",
+    "durationLabelId": "24 Jam (EPS)",
+    "summaryId": "Pada kawasan dataran pesisir yang datar, gaya gravitasi tidak memadai. Pompa booster inline (PMP-01) dengan kurva 1-titik (20 LPS @ 34 m) mendorong air langsung ke loop jalan.",
+    "learningPointsId": [
+      "Klik Pompa PMP-01 untuk memeriksa titik desain (20 LPS, Head 34 m) dan Head operasi aktual.",
+      "Amati kenaikan Head pompa saat beban malam rendah sehingga tekanan jaringan meningkat.",
+      "Buka Data Operasional → Kurva Pompa untuk melihat kurva parabola otomatis dari 1 titik."
+    ],
+    "flowUnits": "LPS",
+    "headlossFormula": "H-W",
+    "durationHours": 24,
+    "qualityType": "NONE",
+    "nodeCount": 8,
+    "linkCount": 9,
+    "customerCount": 0,
+    "timestepCount": 25,
+    "activeStepLabel": "00:00",
+    "computeTimeMs": 56,
+    "summary": {
+      "minPressure": 7.84,
+      "minPressureNodeId": "J-06",
+      "maxPressure": 45.27,
+      "maxPressureNodeId": "J-01",
+      "maxVelocity": 2.009,
+      "maxVelocityLinkId": "P-06",
+      "totalDemandPeak": 29.58,
+      "totalPumpEnergyKwh": 183.81,
+      "dailyEnergyCost": 265605,
+      "negativeCount": 0,
+      "convergedAllSteps": true
+    },
+    "sampleNodes": [
+      {
+        "id": "J-01",
+        "type": "junction",
+        "elev": 19,
+        "demand": 0,
+        "head": 43.84,
+        "pressure": 24.84,
+        "quality": 0
+      },
+      {
+        "id": "J-03",
+        "type": "junction",
+        "elev": 23,
+        "demand": 4.59,
+        "head": 35.57,
+        "pressure": 12.57,
+        "quality": 0
+      },
+      {
+        "id": "J-04",
+        "type": "junction",
+        "elev": 23,
+        "demand": 4.59,
+        "head": 35.36,
+        "pressure": 12.36,
+        "quality": 0
+      },
+      {
+        "id": "J-05",
+        "type": "junction",
+        "elev": 23,
+        "demand": 4.59,
+        "head": 35.35,
+        "pressure": 12.35,
+        "quality": 0
+      },
+      {
+        "id": "J-06",
+        "type": "junction",
+        "elev": 23,
+        "demand": 4.59,
+        "head": 35.35,
+        "pressure": 12.35,
+        "quality": 0
+      },
+      {
+        "id": "J-02",
+        "type": "junction",
+        "elev": 21,
+        "demand": 4.59,
+        "head": 42.9,
+        "pressure": 21.9,
+        "quality": 0
+      },
+      {
+        "id": "J-07",
+        "type": "junction",
+        "elev": 23,
+        "demand": 4.59,
+        "head": 40.05,
+        "pressure": 17.05,
+        "quality": 0
+      },
+      {
+        "id": "R-01",
+        "type": "reservoir",
+        "elev": 18,
+        "demand": -27.54,
+        "head": 20,
+        "pressure": 0,
+        "quality": 0
+      }
+    ],
+    "sampleLinks": [
+      {
+        "id": "P-01",
+        "type": "pipe",
+        "from": "J-01",
+        "to": "J-02",
+        "diameter": 150,
+        "length": 67,
+        "flow": 27.54,
+        "velocity": 1.558,
+        "unitHeadloss": 14.101,
+        "status": "Open"
+      },
+      {
+        "id": "P-02",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-04",
+        "diameter": 150,
+        "length": 193,
+        "flow": 6.568,
+        "velocity": 0.372,
+        "unitHeadloss": 1.058,
+        "status": "Open"
+      },
+      {
+        "id": "P-03",
+        "type": "pipe",
+        "from": "J-04",
+        "to": "J-05",
+        "diameter": 150,
+        "length": 105,
+        "flow": 1.978,
+        "velocity": 0.112,
+        "unitHeadloss": 0.115,
+        "status": "Open"
+      },
+      {
+        "id": "P-04",
+        "type": "pipe",
+        "from": "J-05",
+        "to": "J-06",
+        "diameter": 150,
+        "length": 90,
+        "flow": 1.116,
+        "velocity": 0.063,
+        "unitHeadloss": 0.04,
+        "status": "Open"
+      },
+      {
+        "id": "P-05",
+        "type": "pipe",
+        "from": "J-06",
+        "to": "J-03",
+        "diameter": 125,
+        "length": 278,
+        "flow": -3.474,
+        "velocity": 0.283,
+        "unitHeadloss": 0.791,
+        "status": "Open"
+      },
+      {
+        "id": "P-06",
+        "type": "pipe",
+        "from": "J-02",
+        "to": "J-07",
+        "diameter": 125,
+        "length": 109,
+        "flow": 22.95,
+        "velocity": 1.87,
+        "unitHeadloss": 26.093,
+        "status": "Open"
+      },
+      {
+        "id": "P-07",
+        "type": "pipe",
+        "from": "J-07",
+        "to": "J-03",
+        "diameter": 125,
+        "length": 260,
+        "flow": 18.36,
+        "velocity": 1.496,
+        "unitHeadloss": 17.26,
+        "status": "Open"
+      },
+      {
+        "id": "P-08",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-05",
+        "diameter": 125,
+        "length": 240,
+        "flow": 3.728,
+        "velocity": 0.304,
+        "unitHeadloss": 0.901,
+        "status": "Open"
+      },
+      {
+        "id": "PMP-01",
+        "type": "pump",
+        "from": "R-01",
+        "to": "J-01",
+        "diameter": 0,
+        "length": 0,
+        "flow": 27.54,
+        "velocity": 0,
+        "unitHeadloss": 23.844,
+        "status": "Open"
+      }
+    ],
+    "epsSample": [
+      {
+        "time": "0h",
+        "minP": 38.84,
+        "maxP": 43.95,
+        "totalDemand": 9.18,
+        "tankLevel": null
+      },
+      {
+        "time": "3h",
+        "minP": 40.19,
+        "maxP": 44.89,
+        "totalDemand": 7.14,
+        "tankLevel": null
+      },
+      {
+        "time": "6h",
+        "minP": 12.35,
+        "maxP": 24.84,
+        "totalDemand": 27.54,
+        "tankLevel": null
+      },
+      {
+        "time": "9h",
+        "minP": 24,
+        "maxP": 33.33,
+        "totalDemand": 21.42,
+        "tankLevel": null
+      },
+      {
+        "time": "12h",
+        "minP": 27.26,
+        "maxP": 35.69,
+        "totalDemand": 19.38,
+        "tankLevel": null
+      },
+      {
+        "time": "15h",
+        "minP": 27.26,
+        "maxP": 35.69,
+        "totalDemand": 19.38,
+        "tankLevel": null
+      },
+      {
+        "time": "18h",
+        "minP": 14.48,
+        "maxP": 26.41,
+        "totalDemand": 26.52,
+        "tankLevel": null
+      },
+      {
+        "time": "21h",
+        "minP": 31.56,
+        "maxP": 38.79,
+        "totalDemand": 16.32,
+        "tankLevel": null
+      },
+      {
+        "time": "24h",
+        "minP": 38.84,
+        "maxP": 43.95,
+        "totalDemand": 9.18,
+        "tankLevel": null
+      }
+    ]
+  },
+  {
+    "id": "demo-06-pump-tank-controls",
+    "number": 6,
+    "category": "pump",
+    "difficulty": "beginner",
+    "utmZone": "48S",
+    "epsg": 32748,
+    "titleId": "Pompa 3-Titik ke Tangki Menara + Kontrol Level",
+    "location": "Dataran Landai · UTM 48S",
+    "systemTypeId": "Pompa · Tangki + Kontrol Level",
+    "durationLabelId": "24 Jam (EPS)",
+    "summaryId": "Skema standar SPAM perkotaan: pompa kurva 3-titik mengisi Tangki Menara (T-01), mati otomatis saat level mencapai 4.8 m, dan menyala kembali di bawah 1.5 m.",
+    "learningPointsId": [
+      "Buka Data Operasional → Kontrol Sederhana untuk melihat aturan otomatis ON/OFF pompa.",
+      "Putar simulasi 24 jam dan pantau status PMP-01 berganti antara Open (ON) dan Closed (OFF).",
+      "Perhatikan pelanggan tetap menerima tekanan stabil dari menara meskipun pompa sedang berhenti."
+    ],
+    "flowUnits": "LPS",
+    "headlossFormula": "H-W",
+    "durationHours": 24,
+    "qualityType": "NONE",
+    "nodeCount": 8,
+    "linkCount": 8,
+    "customerCount": 0,
+    "timestepCount": 25,
+    "activeStepLabel": "00:00",
+    "computeTimeMs": 46,
+    "summary": {
+      "minPressure": 30.28,
+      "minPressureNodeId": "J-06",
+      "maxPressure": 43.67,
+      "maxPressureNodeId": "J-03",
+      "maxVelocity": 0.881,
+      "maxVelocityLinkId": "P-TR",
+      "totalDemandPeak": 27.55,
+      "totalPumpEnergyKwh": 213.51,
+      "dailyEnergyCost": 308525,
+      "negativeCount": 0,
+      "convergedAllSteps": true
+    },
+    "sampleNodes": [
+      {
+        "id": "J-01",
+        "type": "junction",
+        "elev": 129,
+        "demand": 0,
+        "head": 170.23,
+        "pressure": 41.23,
+        "quality": 0
+      },
+      {
+        "id": "J-02",
+        "type": "junction",
+        "elev": 133,
+        "demand": 3.61,
+        "head": 169.69,
+        "pressure": 36.69,
+        "quality": 0
+      },
+      {
+        "id": "J-03",
+        "type": "junction",
+        "elev": 128,
+        "demand": 3.61,
+        "head": 169.43,
+        "pressure": 41.43,
+        "quality": 0
+      },
+      {
+        "id": "J-04",
+        "type": "junction",
+        "elev": 137,
+        "demand": 3.61,
+        "head": 169.38,
+        "pressure": 32.38,
+        "quality": 0
+      },
+      {
+        "id": "J-05",
+        "type": "junction",
+        "elev": 136,
+        "demand": 3.61,
+        "head": 169.18,
+        "pressure": 33.18,
+        "quality": 0
+      },
+      {
+        "id": "J-06",
+        "type": "junction",
+        "elev": 137,
+        "demand": 3.61,
+        "head": 169.15,
+        "pressure": 32.15,
+        "quality": 0
+      },
+      {
+        "id": "R-01",
+        "type": "reservoir",
+        "elev": 128,
+        "demand": -26.284,
+        "head": 130,
+        "pressure": 0,
+        "quality": 0
+      },
+      {
+        "id": "T-01",
+        "type": "tank",
+        "elev": 167,
+        "demand": 8.234,
+        "head": 169.89,
+        "pressure": 2.89,
+        "quality": 0
+      }
+    ],
+    "sampleLinks": [
+      {
+        "id": "P-TR",
+        "type": "pipe",
+        "from": "J-01",
+        "to": "T-01",
+        "diameter": 200,
+        "length": 106,
+        "flow": 26.284,
+        "velocity": 0.837,
+        "unitHeadloss": 3.185,
+        "status": "Open"
+      },
+      {
+        "id": "P-01",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-04",
+        "diameter": 150,
+        "length": 189,
+        "flow": 3.185,
+        "velocity": 0.18,
+        "unitHeadloss": 0.277,
+        "status": "Open"
+      },
+      {
+        "id": "P-02",
+        "type": "pipe",
+        "from": "J-04",
+        "to": "J-02",
+        "diameter": 150,
+        "length": 223,
+        "flow": -7.645,
+        "velocity": 0.433,
+        "unitHeadloss": 1.402,
+        "status": "Open"
+      },
+      {
+        "id": "P-03",
+        "type": "pipe",
+        "from": "J-02",
+        "to": "J-03",
+        "diameter": 150,
+        "length": 231,
+        "flow": 6.795,
+        "velocity": 0.384,
+        "unitHeadloss": 1.127,
+        "status": "Open"
+      },
+      {
+        "id": "P-04",
+        "type": "pipe",
+        "from": "T-01",
+        "to": "J-02",
+        "diameter": 200,
+        "length": 118,
+        "flow": 18.05,
+        "velocity": 0.575,
+        "unitHeadloss": 1.695,
+        "status": "Open"
+      },
+      {
+        "id": "P-05",
+        "type": "pipe",
+        "from": "J-04",
+        "to": "J-05",
+        "diameter": 150,
+        "length": 156,
+        "flow": 7.22,
+        "velocity": 0.409,
+        "unitHeadloss": 1.261,
+        "status": "Open"
+      },
+      {
+        "id": "P-06",
+        "type": "pipe",
+        "from": "J-05",
+        "to": "J-06",
+        "diameter": 150,
+        "length": 86,
+        "flow": 3.61,
+        "velocity": 0.204,
+        "unitHeadloss": 0.349,
+        "status": "Open"
+      },
+      {
+        "id": "PMP-01",
+        "type": "pump",
+        "from": "R-01",
+        "to": "J-01",
+        "diameter": 0,
+        "length": 0,
+        "flow": 26.284,
+        "velocity": 0,
+        "unitHeadloss": 40.228,
+        "status": "Open"
+      }
+    ],
+    "epsSample": [
+      {
+        "time": "0h",
+        "minP": 32.21,
+        "maxP": 41.28,
+        "totalDemand": 8.55,
+        "tankLevel": 2.4
+      },
+      {
+        "time": "3h",
+        "minP": 34.62,
+        "maxP": 43.67,
+        "totalDemand": 6.65,
+        "tankLevel": 4.74
+      },
+      {
+        "time": "6h",
+        "minP": 31.71,
+        "maxP": 41.25,
+        "totalDemand": 25.65,
+        "tankLevel": 3.13
+      },
+      {
+        "time": "9h",
+        "minP": 30.79,
+        "maxP": 40.13,
+        "totalDemand": 19.95,
+        "tankLevel": 1.68
+      },
+      {
+        "time": "12h",
+        "minP": 32.15,
+        "maxP": 41.43,
+        "totalDemand": 18.05,
+        "tankLevel": 2.89
+      },
+      {
+        "time": "15h",
+        "minP": 33.36,
+        "maxP": 42.64,
+        "totalDemand": 18.05,
+        "tankLevel": 4.1
+      },
+      {
+        "time": "18h",
+        "minP": 33.09,
+        "maxP": 42.71,
+        "totalDemand": 24.7,
+        "tankLevel": 4.41
+      },
+      {
+        "time": "21h",
+        "minP": 34.17,
+        "maxP": 43.37,
+        "totalDemand": 15.2,
+        "tankLevel": 4.7
+      },
+      {
+        "time": "24h",
+        "minP": 32.78,
+        "maxP": 41.85,
+        "totalDemand": 8.55,
+        "tankLevel": 2.96
+      }
+    ]
+  },
+  {
+    "id": "demo-07-parallel-pumps",
+    "number": 7,
+    "category": "pump",
+    "difficulty": "intermediate",
+    "utmZone": "50S",
+    "epsg": 32750,
+    "titleId": "Dua Pompa Booster Paralel (Duty + Assist)",
+    "location": "Koridor Perkotaan Datar · UTM 50S",
+    "systemTypeId": "Pompa · Susunan Paralel",
+    "durationLabelId": "24 Jam (EPS)",
+    "summaryId": "Dua pompa beroperasi paralel di koridor stasiun pompa: PMP-01 (Duty) aktif 24 jam penuh, sementara PMP-02 (Assist) aktif terjadwal pada jam puncak pagi dan sore.",
+    "learningPointsId": [
+      "Bandingkan debit total stasiun pada jam 02:00 (1 pompa) vs jam 07:00 (2 pompa paralel aktif).",
+      "Pelajari kaidah pompa paralel: Head relatif seragam, sedangkan kapasitas Debit (Q) bertambah.",
+      "Periksa jadwal pengoperasian PAT-POMPA-PUNCAK pada properti pompa PMP-02."
+    ],
+    "flowUnits": "LPS",
+    "headlossFormula": "H-W",
+    "durationHours": 24,
+    "qualityType": "NONE",
+    "nodeCount": 8,
+    "linkCount": 9,
+    "customerCount": 0,
+    "timestepCount": 25,
+    "activeStepLabel": "00:00",
+    "computeTimeMs": 48,
+    "summary": {
+      "minPressure": 3.65,
+      "minPressureNodeId": "J-07",
+      "maxPressure": 43.14,
+      "maxPressureNodeId": "J-01",
+      "maxVelocity": 3.655,
+      "maxVelocityLinkId": "P-06",
+      "totalDemandPeak": 54.28,
+      "totalPumpEnergyKwh": 307.98,
+      "dailyEnergyCost": 445037,
+      "negativeCount": 0,
+      "convergedAllSteps": true
+    },
+    "sampleNodes": [
+      {
+        "id": "J-01",
+        "type": "junction",
+        "elev": 5,
+        "demand": 0,
+        "head": 44.48,
+        "pressure": 39.48,
+        "quality": 0
+      },
+      {
+        "id": "J-03",
+        "type": "junction",
+        "elev": 5,
+        "demand": 6.175,
+        "head": 37.63,
+        "pressure": 32.63,
+        "quality": 0
+      },
+      {
+        "id": "J-04",
+        "type": "junction",
+        "elev": 5,
+        "demand": 2.6,
+        "head": 37.33,
+        "pressure": 32.33,
+        "quality": 0
+      },
+      {
+        "id": "J-05",
+        "type": "junction",
+        "elev": 6,
+        "demand": 6.175,
+        "head": 37.11,
+        "pressure": 31.11,
+        "quality": 0
+      },
+      {
+        "id": "J-06",
+        "type": "junction",
+        "elev": 5,
+        "demand": 6.175,
+        "head": 37.1,
+        "pressure": 32.1,
+        "quality": 0
+      },
+      {
+        "id": "J-02",
+        "type": "junction",
+        "elev": 5,
+        "demand": 6.175,
+        "head": 42.24,
+        "pressure": 37.24,
+        "quality": 0
+      },
+      {
+        "id": "J-07",
+        "type": "junction",
+        "elev": 7,
+        "demand": 6.175,
+        "head": 37.18,
+        "pressure": 30.18,
+        "quality": 0
+      },
+      {
+        "id": "R-01",
+        "type": "reservoir",
+        "elev": 4,
+        "demand": -33.475,
+        "head": 6,
+        "pressure": 0,
+        "quality": 0
+      }
+    ],
+    "sampleLinks": [
+      {
+        "id": "P-01",
+        "type": "pipe",
+        "from": "J-01",
+        "to": "J-02",
+        "diameter": 200,
+        "length": 451,
+        "flow": 33.475,
+        "velocity": 1.066,
+        "unitHeadloss": 4.985,
+        "status": "Open"
+      },
+      {
+        "id": "P-02",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-04",
+        "diameter": 150,
+        "length": 126,
+        "flow": 10.187,
+        "velocity": 0.576,
+        "unitHeadloss": 2.385,
+        "status": "Open"
+      },
+      {
+        "id": "P-03",
+        "type": "pipe",
+        "from": "J-04",
+        "to": "J-05",
+        "diameter": 150,
+        "length": 157,
+        "flow": 7.587,
+        "velocity": 0.429,
+        "unitHeadloss": 1.382,
+        "status": "Open"
+      },
+      {
+        "id": "P-04",
+        "type": "pipe",
+        "from": "J-05",
+        "to": "J-06",
+        "diameter": 150,
+        "length": 142,
+        "flow": 1.412,
+        "velocity": 0.08,
+        "unitHeadloss": 0.061,
+        "status": "Open"
+      },
+      {
+        "id": "P-05",
+        "type": "pipe",
+        "from": "J-06",
+        "to": "J-03",
+        "diameter": 125,
+        "length": 371,
+        "flow": -4.763,
+        "velocity": 0.388,
+        "unitHeadloss": 1.418,
+        "status": "Open"
+      },
+      {
+        "id": "P-06",
+        "type": "pipe",
+        "from": "J-02",
+        "to": "J-03",
+        "diameter": 125,
+        "length": 128,
+        "flow": 27.3,
+        "velocity": 2.225,
+        "unitHeadloss": 35.985,
+        "status": "Open"
+      },
+      {
+        "id": "P-07",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-07",
+        "diameter": 125,
+        "length": 196,
+        "flow": 6.175,
+        "velocity": 0.503,
+        "unitHeadloss": 2.294,
+        "status": "Open"
+      },
+      {
+        "id": "PMP-01",
+        "type": "pump",
+        "from": "R-01",
+        "to": "J-01",
+        "diameter": 0,
+        "length": 0,
+        "flow": 16.737,
+        "velocity": 0,
+        "unitHeadloss": 38.485,
+        "status": "Open"
+      },
+      {
+        "id": "PMP-02",
+        "type": "pump",
+        "from": "R-01",
+        "to": "J-01",
+        "diameter": 0,
+        "length": 0,
+        "flow": 16.737,
+        "velocity": 0,
+        "unitHeadloss": 38.485,
+        "status": "Open"
+      }
+    ],
+    "epsSample": [
+      {
+        "time": "0h",
+        "minP": 36.22,
+        "maxP": 40.06,
+        "totalDemand": 15.92,
+        "tankLevel": null
+      },
+      {
+        "time": "3h",
+        "minP": 38.97,
+        "maxP": 42.19,
+        "totalDemand": 12.67,
+        "tankLevel": null
+      },
+      {
+        "time": "6h",
+        "minP": 16.9,
+        "maxP": 33.41,
+        "totalDemand": 48.42,
+        "tankLevel": null
+      },
+      {
+        "time": "9h",
+        "minP": 21.04,
+        "maxP": 35.4,
+        "totalDemand": 43.87,
+        "tankLevel": null
+      },
+      {
+        "time": "12h",
+        "minP": 6.45,
+        "maxP": 18.2,
+        "totalDemand": 38.68,
+        "tankLevel": null
+      },
+      {
+        "time": "15h",
+        "minP": 4.22,
+        "maxP": 16.63,
+        "totalDemand": 39.98,
+        "tankLevel": null
+      },
+      {
+        "time": "18h",
+        "minP": 19.5,
+        "maxP": 34.56,
+        "totalDemand": 45.82,
+        "tankLevel": null
+      },
+      {
+        "time": "21h",
+        "minP": 23.11,
+        "maxP": 30.21,
+        "totalDemand": 27.63,
+        "tankLevel": null
+      },
+      {
+        "time": "24h",
+        "minP": 36.22,
+        "maxP": 40.06,
+        "totalDemand": 15.92,
+        "tankLevel": null
+      }
+    ]
+  },
+  {
+    "id": "demo-08-series-pumps-hill",
+    "number": 8,
+    "category": "pump",
+    "difficulty": "intermediate",
+    "utmZone": "47S",
+    "epsg": 32747,
+    "titleId": "Pompa Seri 2 Tahap (Lembah ke Perbukitan Tinggi)",
+    "location": "Lembah ke Perbukitan · UTM 47S",
+    "systemTypeId": "Pompa · Susunan Seri",
+    "durationLabelId": "Steady-State (Sesaat)",
+    "summaryId": "Untuk mengangkat air dari intake lembah menuju permukiman perbukitan tinggi (+75 m beda elevasi), dua pompa booster dipasang seri di sepanjang jalan menanjak untuk menjumlahkan Head.",
+    "learningPointsId": [
+      "Bandingkan Head di J-01 (keluaran PMP-01) dengan J-02 (keluaran PMP-02): Head bertambah dua tahap!",
+      "Buka Profil HGL dari R-01 ke titik puncak untuk melihat tangga kenaikan garis energi.",
+      "Pelajari kaidah pompa seri: Debit sama melalui kedua pompa, sedangkan Head saling dijumlahkan."
+    ],
+    "flowUnits": "LPS",
+    "headlossFormula": "H-W",
+    "durationHours": 0,
+    "qualityType": "NONE",
+    "nodeCount": 12,
+    "linkCount": 11,
+    "customerCount": 0,
+    "timestepCount": 1,
+    "activeStepLabel": "00:00",
+    "computeTimeMs": 5,
+    "summary": {
+      "minPressure": 17.21,
+      "minPressureNodeId": "J-11",
+      "maxPressure": 100.07,
+      "maxPressureNodeId": "J-02",
+      "maxVelocity": 1.07,
+      "maxVelocityLinkId": "P-04",
+      "totalDemandPeak": 12.6,
+      "totalPumpEnergyKwh": 16.38,
+      "dailyEnergyCost": 23668,
+      "negativeCount": 0,
+      "convergedAllSteps": true
+    },
+    "sampleNodes": [
+      {
+        "id": "J-01",
+        "type": "junction",
+        "elev": 748,
+        "demand": 0,
+        "head": 799.04,
+        "pressure": 51.04,
+        "quality": 0
+      },
+      {
+        "id": "J-02",
+        "type": "junction",
+        "elev": 750,
+        "demand": 0,
+        "head": 850.07,
+        "pressure": 100.07,
+        "quality": 0
+      },
+      {
+        "id": "J-03",
+        "type": "junction",
+        "elev": 818.5,
+        "demand": 1.4,
+        "head": 849.62,
+        "pressure": 31.12,
+        "quality": 0
+      },
+      {
+        "id": "J-04",
+        "type": "junction",
+        "elev": 818.5,
+        "demand": 1.4,
+        "head": 847.24,
+        "pressure": 28.74,
+        "quality": 0
+      },
+      {
+        "id": "J-05",
+        "type": "junction",
+        "elev": 821.1,
+        "demand": 1.4,
+        "head": 846.74,
+        "pressure": 25.64,
+        "quality": 0
+      },
+      {
+        "id": "J-06",
+        "type": "junction",
+        "elev": 823.1,
+        "demand": 1.4,
+        "head": 845.15,
+        "pressure": 22.05,
+        "quality": 0
+      },
+      {
+        "id": "J-07",
+        "type": "junction",
+        "elev": 824.4,
+        "demand": 1.4,
+        "head": 843.89,
+        "pressure": 19.49,
+        "quality": 0
+      },
+      {
+        "id": "J-08",
+        "type": "junction",
+        "elev": 825,
+        "demand": 1.4,
+        "head": 843.06,
+        "pressure": 18.06,
+        "quality": 0
+      },
+      {
+        "id": "J-09",
+        "type": "junction",
+        "elev": 822.5,
+        "demand": 1.4,
+        "head": 842.49,
+        "pressure": 19.99,
+        "quality": 0
+      },
+      {
+        "id": "J-10",
+        "type": "junction",
+        "elev": 825,
+        "demand": 1.4,
+        "head": 842.31,
+        "pressure": 17.31,
+        "quality": 0
+      }
+    ],
+    "sampleLinks": [
+      {
+        "id": "P-01",
+        "type": "pipe",
+        "from": "J-02",
+        "to": "J-03",
+        "diameter": 150,
+        "length": 119,
+        "flow": 12.6,
+        "velocity": 0.713,
+        "unitHeadloss": 3.783,
+        "status": "Open"
+      },
+      {
+        "id": "P-02",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-04",
+        "diameter": 125,
+        "length": 344,
+        "flow": 11.2,
+        "velocity": 0.913,
+        "unitHeadloss": 6.91,
+        "status": "Open"
+      },
+      {
+        "id": "P-03",
+        "type": "pipe",
+        "from": "J-04",
+        "to": "J-05",
+        "diameter": 125,
+        "length": 94,
+        "flow": 9.8,
+        "velocity": 0.799,
+        "unitHeadloss": 5.397,
+        "status": "Open"
+      },
+      {
+        "id": "P-04",
+        "type": "pipe",
+        "from": "J-05",
+        "to": "J-06",
+        "diameter": 100,
+        "length": 132,
+        "flow": 8.4,
+        "velocity": 1.07,
+        "unitHeadloss": 12.027,
+        "status": "Open"
+      },
+      {
+        "id": "P-05",
+        "type": "pipe",
+        "from": "J-06",
+        "to": "J-07",
+        "diameter": 100,
+        "length": 147,
+        "flow": 7,
+        "velocity": 0.891,
+        "unitHeadloss": 8.581,
+        "status": "Open"
+      },
+      {
+        "id": "P-06",
+        "type": "pipe",
+        "from": "J-07",
+        "to": "J-08",
+        "diameter": 100,
+        "length": 145,
+        "flow": 5.6,
+        "velocity": 0.713,
+        "unitHeadloss": 5.676,
+        "status": "Open"
+      },
+      {
+        "id": "P-07",
+        "type": "pipe",
+        "from": "J-08",
+        "to": "J-09",
+        "diameter": 100,
+        "length": 171,
+        "flow": 4.2,
+        "velocity": 0.535,
+        "unitHeadloss": 3.332,
+        "status": "Open"
+      },
+      {
+        "id": "P-08",
+        "type": "pipe",
+        "from": "J-09",
+        "to": "J-10",
+        "diameter": 100,
+        "length": 116,
+        "flow": 2.8,
+        "velocity": 0.357,
+        "unitHeadloss": 1.572,
+        "status": "Open"
+      },
+      {
+        "id": "P-09",
+        "type": "pipe",
+        "from": "J-10",
+        "to": "J-11",
+        "diameter": 100,
+        "length": 224,
+        "flow": 1.4,
+        "velocity": 0.178,
+        "unitHeadloss": 0.436,
+        "status": "Open"
+      },
+      {
+        "id": "PMP-01",
+        "type": "pump",
+        "from": "R-01",
+        "to": "J-01",
+        "diameter": 0,
+        "length": 0,
+        "flow": 12.6,
+        "velocity": 0,
+        "unitHeadloss": 51.035,
+        "status": "Open"
+      }
+    ],
+    "epsSample": []
+  },
+  {
+    "id": "demo-09-constant-power-pump",
+    "number": 9,
+    "category": "pump",
+    "difficulty": "beginner",
+    "utmZone": "50N",
+    "epsg": 32650,
+    "titleId": "Pompa Daya Konstan (6.0 kW) & Studi Energi",
+    "location": "Dataran Pesisir · UTM 50N",
+    "systemTypeId": "Pompa · Daya Konstan (kW)",
+    "durationLabelId": "24 Jam (EPS)",
+    "summaryId": "Pada tahap studi pra-desain sebelum kurva pompa pabrikan dipilih, pompa dimodelkan dengan daya hidrolis konstan (6.0 kW) untuk mengevaluasi kebutuhan head-debit dan biaya energi.",
+    "learningPointsId": [
+      "Klik Pompa PMP-01 dan amati mode Daya Konstan (6.0 kW) tanpa memerlukan kurva Q–H.",
+      "Amati hubungan terbalik Debit (Q) dan Head (H): saat Q meningkat di jam puncak, H turun otomatis.",
+      "Buka Laporan Simulasi (.rpt) untuk memeriksa ringkasan konsumsi energi harian pompa."
+    ],
+    "flowUnits": "LPS",
+    "headlossFormula": "H-W",
+    "durationHours": 24,
+    "qualityType": "NONE",
+    "nodeCount": 8,
+    "linkCount": 9,
+    "customerCount": 0,
+    "timestepCount": 25,
+    "activeStepLabel": "00:00",
+    "computeTimeMs": 44,
+    "summary": {
+      "minPressure": 15.25,
+      "minPressureNodeId": "J-07",
+      "maxPressure": 105.49,
+      "maxPressureNodeId": "J-04",
+      "maxVelocity": 1.218,
+      "maxVelocityLinkId": "P-01",
+      "totalDemandPeak": 38.28,
+      "totalPumpEnergyKwh": 261.35,
+      "dailyEnergyCost": 377656,
+      "negativeCount": 0,
+      "convergedAllSteps": true
+    },
+    "sampleNodes": [
+      {
+        "id": "J-01",
+        "type": "junction",
+        "elev": 10,
+        "demand": 0,
+        "head": 47.58,
+        "pressure": 37.58,
+        "quality": 0
+      },
+      {
+        "id": "J-03",
+        "type": "junction",
+        "elev": 14,
+        "demand": 3.74,
+        "head": 46.54,
+        "pressure": 32.54,
+        "quality": 0
+      },
+      {
+        "id": "J-04",
+        "type": "junction",
+        "elev": 9,
+        "demand": 3.74,
+        "head": 46.51,
+        "pressure": 37.51,
+        "quality": 0
+      },
+      {
+        "id": "J-05",
+        "type": "junction",
+        "elev": 11,
+        "demand": 3.74,
+        "head": 46.57,
+        "pressure": 35.57,
+        "quality": 0
+      },
+      {
+        "id": "J-02",
+        "type": "junction",
+        "elev": 14,
+        "demand": 3.74,
+        "head": 47.17,
+        "pressure": 33.17,
+        "quality": 0
+      },
+      {
+        "id": "J-06",
+        "type": "junction",
+        "elev": 14,
+        "demand": 3.74,
+        "head": 46.42,
+        "pressure": 32.42,
+        "quality": 0
+      },
+      {
+        "id": "J-07",
+        "type": "junction",
+        "elev": 14,
+        "demand": 3.74,
+        "head": 46.39,
+        "pressure": 32.39,
+        "quality": 0
+      },
+      {
+        "id": "R-01",
+        "type": "reservoir",
+        "elev": 9,
+        "demand": -22.44,
+        "head": 11,
+        "pressure": 0,
+        "quality": 0
+      }
+    ],
+    "sampleLinks": [
+      {
+        "id": "P-01",
+        "type": "pipe",
+        "from": "J-01",
+        "to": "J-02",
+        "diameter": 200,
+        "length": 173,
+        "flow": 22.44,
+        "velocity": 0.714,
+        "unitHeadloss": 2.377,
+        "status": "Open"
+      },
+      {
+        "id": "P-02",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-04",
+        "diameter": 150,
+        "length": 216,
+        "flow": 2.408,
+        "velocity": 0.136,
+        "unitHeadloss": 0.165,
+        "status": "Open"
+      },
+      {
+        "id": "P-03",
+        "type": "pipe",
+        "from": "J-04",
+        "to": "J-05",
+        "diameter": 150,
+        "length": 99,
+        "flow": -5.072,
+        "velocity": 0.287,
+        "unitHeadloss": 0.656,
+        "status": "Open"
+      },
+      {
+        "id": "P-04",
+        "type": "pipe",
+        "from": "J-05",
+        "to": "J-02",
+        "diameter": 150,
+        "length": 233,
+        "flow": -10.562,
+        "velocity": 0.598,
+        "unitHeadloss": 2.55,
+        "status": "Open"
+      },
+      {
+        "id": "P-05",
+        "type": "pipe",
+        "from": "J-02",
+        "to": "J-03",
+        "diameter": 125,
+        "length": 163,
+        "flow": 8.138,
+        "velocity": 0.663,
+        "unitHeadloss": 3.825,
+        "status": "Open"
+      },
+      {
+        "id": "P-06",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-05",
+        "diameter": 125,
+        "length": 132,
+        "flow": -1.749,
+        "velocity": 0.143,
+        "unitHeadloss": 0.222,
+        "status": "Open"
+      },
+      {
+        "id": "P-07",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-06",
+        "diameter": 125,
+        "length": 141,
+        "flow": 3.74,
+        "velocity": 0.305,
+        "unitHeadloss": 0.906,
+        "status": "Open"
+      },
+      {
+        "id": "P-08",
+        "type": "pipe",
+        "from": "J-04",
+        "to": "J-07",
+        "diameter": 125,
+        "length": 128,
+        "flow": 3.74,
+        "velocity": 0.305,
+        "unitHeadloss": 0.906,
+        "status": "Open"
+      },
+      {
+        "id": "PMP-01",
+        "type": "pump",
+        "from": "R-01",
+        "to": "J-01",
+        "diameter": 0,
+        "length": 0,
+        "flow": 22.44,
+        "velocity": 0,
+        "unitHeadloss": 36.579,
+        "status": "Open"
+      }
+    ],
+    "epsSample": [
+      {
+        "time": "0h",
+        "minP": 65.73,
+        "maxP": 70.76,
+        "totalDemand": 11.88,
+        "tankLevel": null
+      },
+      {
+        "time": "3h",
+        "minP": 85.61,
+        "maxP": 90.63,
+        "totalDemand": 9.24,
+        "tankLevel": null
+      },
+      {
+        "time": "6h",
+        "minP": 17.24,
+        "maxP": 24.03,
+        "totalDemand": 35.64,
+        "tankLevel": null
+      },
+      {
+        "time": "9h",
+        "minP": 24.86,
+        "maxP": 30.61,
+        "totalDemand": 27.72,
+        "tankLevel": null
+      },
+      {
+        "time": "12h",
+        "minP": 28.27,
+        "maxP": 33.73,
+        "totalDemand": 25.08,
+        "tankLevel": null
+      },
+      {
+        "time": "15h",
+        "minP": 28.27,
+        "maxP": 33.73,
+        "totalDemand": 25.08,
+        "tankLevel": null
+      },
+      {
+        "time": "18h",
+        "minP": 18.31,
+        "maxP": 24.92,
+        "totalDemand": 34.32,
+        "tankLevel": null
+      },
+      {
+        "time": "21h",
+        "minP": 34.81,
+        "maxP": 39.91,
+        "totalDemand": 21.12,
+        "tankLevel": null
+      },
+      {
+        "time": "24h",
+        "minP": 65.73,
+        "maxP": 70.76,
+        "totalDemand": 11.88,
+        "tankLevel": null
+      }
+    ]
+  },
+  {
+    "id": "demo-10-prv-pressure-zone",
+    "number": 10,
+    "category": "valve",
+    "difficulty": "beginner",
+    "utmZone": "48S",
+    "epsg": 32748,
+    "titleId": "Katup PRV Penurun Tekanan (Zona Lembah Curam)",
+    "location": "Lereng Curam ke Lembah · UTM 48S",
+    "systemTypeId": "Gravitasi · Katup PRV",
+    "durationLabelId": "24 Jam (EPS)",
+    "summaryId": "Suplai gravitasi dari lereng tinggi turun curam ke kawasan lembah sehingga berpotensi memicu tekanan berlebih (>60 m). Katup PRV-01 menjaga tekanan hilir konstan aman pada 28 m.",
+    "learningPointsId": [
+      "Bandingkan tekanan tepat di hulu PRV (J-HULU > 60 m) vs hilir PRV (J-HILIR = tepat 28.0 m).",
+      "Ubah Setting PRV-01 dari 28 m menjadi 22 atau 35 m lalu simulasikan ulang untuk melihat efeknya.",
+      "Pelajari peran manajemen zona tekanan dalam menekan kebocoran fisik pipa (NRW)."
+    ],
+    "flowUnits": "LPS",
+    "headlossFormula": "H-W",
+    "durationHours": 24,
+    "qualityType": "NONE",
+    "nodeCount": 12,
+    "linkCount": 11,
+    "customerCount": 0,
+    "timestepCount": 25,
+    "activeStepLabel": "00:00",
+    "computeTimeMs": 44,
+    "summary": {
+      "minPressure": 8.28,
+      "minPressureNodeId": "J-08",
+      "maxPressure": 64.47,
+      "maxPressureNodeId": "J-HULU",
+      "maxVelocity": 2.895,
+      "maxVelocityLinkId": "P-04",
+      "totalDemandPeak": 47.12,
+      "totalPumpEnergyKwh": 0,
+      "dailyEnergyCost": 0,
+      "negativeCount": 0,
+      "convergedAllSteps": true
+    },
+    "sampleNodes": [
+      {
+        "id": "J-01",
+        "type": "junction",
+        "elev": 1042,
+        "demand": 4.9,
+        "head": 1059.45,
+        "pressure": 17.45,
+        "quality": 0
+      },
+      {
+        "id": "J-02",
+        "type": "junction",
+        "elev": 998,
+        "demand": 4.9,
+        "head": 1028.18,
+        "pressure": 30.18,
+        "quality": 0
+      },
+      {
+        "id": "J-03",
+        "type": "junction",
+        "elev": 998,
+        "demand": 4.9,
+        "head": 1022.8,
+        "pressure": 24.8,
+        "quality": 0
+      },
+      {
+        "id": "J-04",
+        "type": "junction",
+        "elev": 998,
+        "demand": 4.9,
+        "head": 1018.46,
+        "pressure": 20.46,
+        "quality": 0
+      },
+      {
+        "id": "J-05",
+        "type": "junction",
+        "elev": 998,
+        "demand": 4.9,
+        "head": 1012.6,
+        "pressure": 14.6,
+        "quality": 0
+      },
+      {
+        "id": "J-06",
+        "type": "junction",
+        "elev": 998,
+        "demand": 4.9,
+        "head": 1009.97,
+        "pressure": 11.97,
+        "quality": 0
+      },
+      {
+        "id": "J-07",
+        "type": "junction",
+        "elev": 998,
+        "demand": 4.9,
+        "head": 1008.24,
+        "pressure": 10.24,
+        "quality": 0
+      },
+      {
+        "id": "J-08",
+        "type": "junction",
+        "elev": 998,
+        "demand": 4.9,
+        "head": 1007.77,
+        "pressure": 9.77,
+        "quality": 0
+      },
+      {
+        "id": "J-09",
+        "type": "junction",
+        "elev": 989,
+        "demand": 4.9,
+        "head": 1007.35,
+        "pressure": 18.35,
+        "quality": 0
+      },
+      {
+        "id": "J-HULU",
+        "type": "junction",
+        "elev": 1002,
+        "demand": 0.7,
+        "head": 1057.86,
+        "pressure": 55.86,
+        "quality": 0
+      }
+    ],
+    "sampleLinks": [
+      {
+        "id": "P-01",
+        "type": "pipe",
+        "from": "R-01",
+        "to": "J-01",
+        "diameter": 150,
+        "length": 198,
+        "flow": 45.5,
+        "velocity": 2.575,
+        "unitHeadloss": 38.133,
+        "status": "Open"
+      },
+      {
+        "id": "P-02",
+        "type": "pipe",
+        "from": "J-01",
+        "to": "J-HULU",
+        "diameter": 150,
+        "length": 48,
+        "flow": 40.6,
+        "velocity": 2.297,
+        "unitHeadloss": 33.029,
+        "status": "Open"
+      },
+      {
+        "id": "P-03",
+        "type": "pipe",
+        "from": "J-HILIR",
+        "to": "J-02",
+        "diameter": 150,
+        "length": 63,
+        "flow": 39.2,
+        "velocity": 2.218,
+        "unitHeadloss": 28.935,
+        "status": "Open"
+      },
+      {
+        "id": "P-04",
+        "type": "pipe",
+        "from": "J-02",
+        "to": "J-03",
+        "diameter": 125,
+        "length": 98,
+        "flow": 34.3,
+        "velocity": 2.795,
+        "unitHeadloss": 54.918,
+        "status": "Open"
+      },
+      {
+        "id": "P-05",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-04",
+        "diameter": 125,
+        "length": 105,
+        "flow": 29.4,
+        "velocity": 2.396,
+        "unitHeadloss": 41.279,
+        "status": "Open"
+      },
+      {
+        "id": "P-06",
+        "type": "pipe",
+        "from": "J-04",
+        "to": "J-05",
+        "diameter": 125,
+        "length": 199,
+        "flow": 24.5,
+        "velocity": 1.996,
+        "unitHeadloss": 29.45,
+        "status": "Open"
+      },
+      {
+        "id": "P-07",
+        "type": "pipe",
+        "from": "J-05",
+        "to": "J-06",
+        "diameter": 125,
+        "length": 135,
+        "flow": 19.6,
+        "velocity": 1.597,
+        "unitHeadloss": 19.481,
+        "status": "Open"
+      },
+      {
+        "id": "P-08",
+        "type": "pipe",
+        "from": "J-06",
+        "to": "J-07",
+        "diameter": 125,
+        "length": 151,
+        "flow": 14.7,
+        "velocity": 1.198,
+        "unitHeadloss": 11.435,
+        "status": "Open"
+      },
+      {
+        "id": "P-09",
+        "type": "pipe",
+        "from": "J-07",
+        "to": "J-08",
+        "diameter": 125,
+        "length": 87,
+        "flow": 9.8,
+        "velocity": 0.799,
+        "unitHeadloss": 5.396,
+        "status": "Open"
+      },
+      {
+        "id": "P-10",
+        "type": "pipe",
+        "from": "J-08",
+        "to": "J-09",
+        "diameter": 125,
+        "length": 285,
+        "flow": 4.9,
+        "velocity": 0.399,
+        "unitHeadloss": 1.495,
+        "status": "Open"
+      }
+    ],
+    "epsSample": [
+      {
+        "time": "0h",
+        "minP": 24.08,
+        "maxP": 63.88,
+        "totalDemand": 14.62,
+        "tankLevel": null
+      },
+      {
+        "time": "3h",
+        "minP": 24.42,
+        "maxP": 64.3,
+        "totalDemand": 11.38,
+        "tankLevel": null
+      },
+      {
+        "time": "6h",
+        "minP": 11.22,
+        "maxP": 56.46,
+        "totalDemand": 43.87,
+        "tankLevel": null
+      },
+      {
+        "time": "9h",
+        "minP": 18.95,
+        "maxP": 59.64,
+        "totalDemand": 34.12,
+        "tankLevel": null
+      },
+      {
+        "time": "12h",
+        "minP": 21.16,
+        "maxP": 60.54,
+        "totalDemand": 30.88,
+        "tankLevel": null
+      },
+      {
+        "time": "15h",
+        "minP": 21.16,
+        "maxP": 60.54,
+        "totalDemand": 30.88,
+        "tankLevel": null
+      },
+      {
+        "time": "18h",
+        "minP": 12.62,
+        "maxP": 57.04,
+        "totalDemand": 42.25,
+        "tankLevel": null
+      },
+      {
+        "time": "21h",
+        "minP": 22.32,
+        "maxP": 61.76,
+        "totalDemand": 26,
+        "tankLevel": null
+      },
+      {
+        "time": "24h",
+        "minP": 24.08,
+        "maxP": 63.88,
+        "totalDemand": 14.62,
+        "tankLevel": null
+      }
+    ]
+  },
+  {
+    "id": "demo-11-fcv-check-valve",
+    "number": 11,
+    "category": "valve",
+    "difficulty": "intermediate",
+    "utmZone": "51N",
+    "epsg": 32651,
+    "titleId": "Katup Pembatas Debit (FCV) & Pipa Check Valve (CV)",
+    "location": "Koridor Industri & Permukiman · UTM 51N",
+    "systemTypeId": "Katup FCV · Check Valve",
+    "durationLabelId": "24 Jam (EPS)",
+    "summaryId": "Katup FCV-01 membatasi debit jalur utama ke zona industri sebesar 5.0 LPS (dari total kebutuhan 7.5 LPS; kekurangannya disuplai jalur penyeimbang loop), dilengkapi pipa Check Valve (CV) satu arah.",
+    "learningPointsId": [
+      "Periksa debit melewati FCV-01 yang selalu terkunci tepat pada 5.00 LPS meski beban industri 7.5 LPS.",
+      "Klik pipa P-CV dan lihat status \"CV\" (Check Valve) untuk mencegah aliran balik ke reservoir.",
+      "Pahami perbedaan fungsi PRV (mengatur tekanan) vs FCV (membatasi debit)."
+    ],
+    "flowUnits": "LPS",
+    "headlossFormula": "H-W",
+    "durationHours": 24,
+    "qualityType": "NONE",
+    "nodeCount": 7,
+    "linkCount": 7,
+    "customerCount": 0,
+    "timestepCount": 25,
+    "activeStepLabel": "00:00",
+    "computeTimeMs": 42,
+    "summary": {
+      "minPressure": 34.81,
+      "minPressureNodeId": "J-FCV2",
+      "maxPressure": 53.47,
+      "maxPressureNodeId": "J-IND",
+      "maxVelocity": 0.626,
+      "maxVelocityLinkId": "P-CV",
+      "totalDemandPeak": 19.68,
+      "totalPumpEnergyKwh": 0,
+      "dailyEnergyCost": 0,
+      "negativeCount": 0,
+      "convergedAllSteps": true
+    },
+    "sampleNodes": [
+      {
+        "id": "J-IND",
+        "type": "junction",
+        "elev": 26,
+        "demand": 7.5,
+        "head": 78.87,
+        "pressure": 52.87,
+        "quality": 0
+      },
+      {
+        "id": "J-02",
+        "type": "junction",
+        "elev": 35,
+        "demand": 3.78,
+        "head": 79.2,
+        "pressure": 44.2,
+        "quality": 0
+      },
+      {
+        "id": "J-03",
+        "type": "junction",
+        "elev": 36,
+        "demand": 3.78,
+        "head": 79.37,
+        "pressure": 43.37,
+        "quality": 0
+      },
+      {
+        "id": "J-01",
+        "type": "junction",
+        "elev": 44,
+        "demand": 3.78,
+        "head": 79.81,
+        "pressure": 35.81,
+        "quality": 0
+      },
+      {
+        "id": "J-FCV1",
+        "type": "junction",
+        "elev": 44,
+        "demand": 0,
+        "head": 79.8,
+        "pressure": 35.8,
+        "quality": 0
+      },
+      {
+        "id": "J-FCV2",
+        "type": "junction",
+        "elev": 44,
+        "demand": 0,
+        "head": 78.89,
+        "pressure": 34.89,
+        "quality": 0
+      },
+      {
+        "id": "R-01",
+        "type": "reservoir",
+        "elev": 78,
+        "demand": -18.84,
+        "head": 80,
+        "pressure": 0,
+        "quality": 0
+      }
+    ],
+    "sampleLinks": [
+      {
+        "id": "P-01",
+        "type": "pipe",
+        "from": "J-IND",
+        "to": "J-02",
+        "diameter": 100,
+        "length": 247,
+        "flow": -2.5,
+        "velocity": 0.318,
+        "unitHeadloss": 1.363,
+        "status": "Open"
+      },
+      {
+        "id": "P-02",
+        "type": "pipe",
+        "from": "J-02",
+        "to": "J-03",
+        "diameter": 150,
+        "length": 169,
+        "flow": -6.28,
+        "velocity": 0.355,
+        "unitHeadloss": 0.974,
+        "status": "Open"
+      },
+      {
+        "id": "P-03",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-01",
+        "diameter": 150,
+        "length": 191,
+        "flow": -10.06,
+        "velocity": 0.569,
+        "unitHeadloss": 2.331,
+        "status": "Open"
+      },
+      {
+        "id": "P-04",
+        "type": "pipe",
+        "from": "J-01",
+        "to": "J-FCV1",
+        "diameter": 200,
+        "length": 86,
+        "flow": 5,
+        "velocity": 0.159,
+        "unitHeadloss": 0.147,
+        "status": "Open"
+      },
+      {
+        "id": "P-05",
+        "type": "pipe",
+        "from": "J-FCV2",
+        "to": "J-IND",
+        "diameter": 200,
+        "length": 147,
+        "flow": 5,
+        "velocity": 0.159,
+        "unitHeadloss": 0.147,
+        "status": "Open"
+      },
+      {
+        "id": "P-CV",
+        "type": "pipe",
+        "from": "R-01",
+        "to": "J-01",
+        "diameter": 200,
+        "length": 108,
+        "flow": 18.84,
+        "velocity": 0.6,
+        "unitHeadloss": 1.719,
+        "status": "Open"
+      },
+      {
+        "id": "FCV-01",
+        "type": "valve",
+        "from": "J-FCV1",
+        "to": "J-FCV2",
+        "diameter": 150,
+        "length": 0,
+        "flow": 5,
+        "velocity": 0.283,
+        "unitHeadloss": 0.912,
+        "status": "Active"
+      }
+    ],
+    "epsSample": [
+      {
+        "time": "0h",
+        "minP": 35.43,
+        "maxP": 53.4,
+        "totalDemand": 11.28,
+        "tankLevel": null
+      },
+      {
+        "time": "3h",
+        "minP": 35.47,
+        "maxP": 53.45,
+        "totalDemand": 10.44,
+        "tankLevel": null
+      },
+      {
+        "time": "6h",
+        "minP": 34.89,
+        "maxP": 52.87,
+        "totalDemand": 18.84,
+        "tankLevel": null
+      },
+      {
+        "time": "9h",
+        "minP": 35.1,
+        "maxP": 53.08,
+        "totalDemand": 16.32,
+        "tankLevel": null
+      },
+      {
+        "time": "12h",
+        "minP": 35.16,
+        "maxP": 53.14,
+        "totalDemand": 15.48,
+        "tankLevel": null
+      },
+      {
+        "time": "15h",
+        "minP": 35.16,
+        "maxP": 53.14,
+        "totalDemand": 15.48,
+        "tankLevel": null
+      },
+      {
+        "time": "18h",
+        "minP": 34.93,
+        "maxP": 52.9,
+        "totalDemand": 18.42,
+        "tankLevel": null
+      },
+      {
+        "time": "21h",
+        "minP": 35.25,
+        "maxP": 53.23,
+        "totalDemand": 14.22,
+        "tankLevel": null
+      },
+      {
+        "time": "24h",
+        "minP": 35.43,
+        "maxP": 53.4,
+        "totalDemand": 11.28,
+        "tankLevel": null
+      }
+    ]
+  },
+  {
+    "id": "demo-12-hybrid-gravity-pump",
+    "number": 12,
+    "category": "hybrid",
+    "difficulty": "intermediate",
+    "utmZone": "51S",
+    "epsg": 32751,
+    "titleId": "Sistem Hibrida 2 Sumber (Gravitasi + Pompa Sumur)",
+    "location": "Cekungan Perkotaan · UTM 51S",
+    "systemTypeId": "Hibrida · Gravitasi + Pompa",
+    "durationLabelId": "24 Jam (EPS)",
+    "summaryId": "Menggabungkan dua sumber air berbeda karakter dalam satu jaringan jalan: sumber gravitasi dari dataran tinggi (R-01) dan sumur bor berpompa (R-02 + PMP-01) dari sisi berlawanan.",
+    "learningPointsId": [
+      "Amati zona pertemuan aliran dari dua sumber di jaringan loop tengah.",
+      "Perhatikan pergeseran proporsi suplai antara sumber gravitasi dan pompa saat malam vs jam puncak.",
+      "Buka Tabel Data → Link untuk membandingkan debit keluaran R-01 terhadap PMP-01."
+    ],
+    "flowUnits": "LPS",
+    "headlossFormula": "H-W",
+    "durationHours": 24,
+    "qualityType": "NONE",
+    "nodeCount": 12,
+    "linkCount": 12,
+    "customerCount": 0,
+    "timestepCount": 25,
+    "activeStepLabel": "00:00",
+    "computeTimeMs": 42,
+    "summary": {
+      "minPressure": 32,
+      "minPressureNodeId": "J-04",
+      "maxPressure": 46.15,
+      "maxPressureNodeId": "J-06",
+      "maxVelocity": 1.244,
+      "maxVelocityLinkId": "P-06",
+      "totalDemandPeak": 54.81,
+      "totalPumpEnergyKwh": 151.87,
+      "dailyEnergyCost": 219451,
+      "negativeCount": 0,
+      "convergedAllSteps": true
+    },
+    "sampleNodes": [
+      {
+        "id": "J-01",
+        "type": "junction",
+        "elev": 72,
+        "demand": 0,
+        "head": 106.61,
+        "pressure": 34.61,
+        "quality": 0
+      },
+      {
+        "id": "J-02",
+        "type": "junction",
+        "elev": 70,
+        "demand": 5.67,
+        "head": 107.34,
+        "pressure": 37.34,
+        "quality": 0
+      },
+      {
+        "id": "J-03",
+        "type": "junction",
+        "elev": 65,
+        "demand": 5.67,
+        "head": 107.01,
+        "pressure": 42.01,
+        "quality": 0
+      },
+      {
+        "id": "J-04",
+        "type": "junction",
+        "elev": 75,
+        "demand": 5.67,
+        "head": 107.3,
+        "pressure": 32.3,
+        "quality": 0
+      },
+      {
+        "id": "J-05",
+        "type": "junction",
+        "elev": 70,
+        "demand": 5.67,
+        "head": 108.09,
+        "pressure": 38.09,
+        "quality": 0
+      },
+      {
+        "id": "J-06",
+        "type": "junction",
+        "elev": 63,
+        "demand": 5.67,
+        "head": 106.39,
+        "pressure": 43.39,
+        "quality": 0
+      },
+      {
+        "id": "J-07",
+        "type": "junction",
+        "elev": 68,
+        "demand": 5.67,
+        "head": 106.52,
+        "pressure": 38.52,
+        "quality": 0
+      },
+      {
+        "id": "J-08",
+        "type": "junction",
+        "elev": 65,
+        "demand": 5.67,
+        "head": 106.16,
+        "pressure": 41.16,
+        "quality": 0
+      },
+      {
+        "id": "J-09",
+        "type": "junction",
+        "elev": 68,
+        "demand": 5.67,
+        "head": 106.11,
+        "pressure": 38.11,
+        "quality": 0
+      },
+      {
+        "id": "J-10",
+        "type": "junction",
+        "elev": 66,
+        "demand": 5.67,
+        "head": 106.13,
+        "pressure": 40.13,
+        "quality": 0
+      }
+    ],
+    "sampleLinks": [
+      {
+        "id": "P-01",
+        "type": "pipe",
+        "from": "J-01",
+        "to": "J-07",
+        "diameter": 200,
+        "length": 72,
+        "flow": 15.227,
+        "velocity": 0.485,
+        "unitHeadloss": 1.159,
+        "status": "Open"
+      },
+      {
+        "id": "P-02",
+        "type": "pipe",
+        "from": "J-02",
+        "to": "J-03",
+        "diameter": 150,
+        "length": 90,
+        "flow": 12.753,
+        "velocity": 0.722,
+        "unitHeadloss": 3.616,
+        "status": "Open"
+      },
+      {
+        "id": "P-03",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-04",
+        "diameter": 150,
+        "length": 315,
+        "flow": -6.04,
+        "velocity": 0.342,
+        "unitHeadloss": 0.906,
+        "status": "Open"
+      },
+      {
+        "id": "P-04",
+        "type": "pipe",
+        "from": "J-04",
+        "to": "J-05",
+        "diameter": 150,
+        "length": 256,
+        "flow": -11.71,
+        "velocity": 0.663,
+        "unitHeadloss": 3.088,
+        "status": "Open"
+      },
+      {
+        "id": "P-05",
+        "type": "pipe",
+        "from": "J-05",
+        "to": "J-02",
+        "diameter": 150,
+        "length": 105,
+        "flow": 18.423,
+        "velocity": 1.043,
+        "unitHeadloss": 7.147,
+        "status": "Open"
+      },
+      {
+        "id": "P-06",
+        "type": "pipe",
+        "from": "R-01",
+        "to": "J-05",
+        "diameter": 200,
+        "length": 151,
+        "flow": 35.803,
+        "velocity": 1.14,
+        "unitHeadloss": 6.025,
+        "status": "Open"
+      },
+      {
+        "id": "P-07",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-06",
+        "diameter": 150,
+        "length": 165,
+        "flow": 13.123,
+        "velocity": 0.743,
+        "unitHeadloss": 3.813,
+        "status": "Open"
+      },
+      {
+        "id": "P-08",
+        "type": "pipe",
+        "from": "J-07",
+        "to": "J-08",
+        "diameter": 150,
+        "length": 173,
+        "flow": 9.557,
+        "velocity": 0.541,
+        "unitHeadloss": 2.119,
+        "status": "Open"
+      },
+      {
+        "id": "P-09",
+        "type": "pipe",
+        "from": "J-08",
+        "to": "J-09",
+        "diameter": 150,
+        "length": 113,
+        "flow": 3.887,
+        "velocity": 0.22,
+        "unitHeadloss": 0.4,
+        "status": "Open"
+      },
+      {
+        "id": "P-10",
+        "type": "pipe",
+        "from": "J-09",
+        "to": "J-10",
+        "diameter": 150,
+        "length": 182,
+        "flow": -1.783,
+        "velocity": 0.101,
+        "unitHeadloss": 0.095,
+        "status": "Open"
+      }
+    ],
+    "epsSample": [
+      {
+        "time": "0h",
+        "minP": 33.96,
+        "maxP": 46,
+        "totalDemand": 17.01,
+        "tankLevel": null
+      },
+      {
+        "time": "3h",
+        "minP": 34,
+        "maxP": 46.1,
+        "totalDemand": 13.23,
+        "tankLevel": null
+      },
+      {
+        "time": "6h",
+        "minP": 32.3,
+        "maxP": 43.39,
+        "totalDemand": 51.03,
+        "tankLevel": null
+      },
+      {
+        "time": "9h",
+        "minP": 33.08,
+        "maxP": 44.69,
+        "totalDemand": 39.69,
+        "tankLevel": null
+      },
+      {
+        "time": "12h",
+        "minP": 33.3,
+        "maxP": 45.04,
+        "totalDemand": 35.91,
+        "tankLevel": null
+      },
+      {
+        "time": "15h",
+        "minP": 33.3,
+        "maxP": 45.04,
+        "totalDemand": 35.91,
+        "tankLevel": null
+      },
+      {
+        "time": "18h",
+        "minP": 32.44,
+        "maxP": 43.63,
+        "totalDemand": 49.14,
+        "tankLevel": null
+      },
+      {
+        "time": "21h",
+        "minP": 33.57,
+        "maxP": 45.47,
+        "totalDemand": 30.24,
+        "tankLevel": null
+      },
+      {
+        "time": "24h",
+        "minP": 33.96,
+        "maxP": 46,
+        "totalDemand": 17.01,
+        "tankLevel": null
+      }
+    ]
+  },
+  {
+    "id": "demo-13-chlorine-decay",
+    "number": 13,
+    "category": "quality",
+    "difficulty": "intermediate",
+    "utmZone": "47N",
+    "epsg": 32647,
+    "titleId": "Kualitas Air: Peluruhan Sisa Klorin (24 Jam)",
+    "location": "Koridor Jalan Utama · UTM 47N",
+    "systemTypeId": "Kualitas Air · Klorin (mg/L)",
+    "durationLabelId": "24 Jam (EPS + Kualitas)",
+    "summaryId": "Melacak peluruhan sisa klorin bebas dari IPA (dosis awal 0.85 mg/L) di sepanjang koridor pipa jalan akibat reaksi kimia bulk (-0.5/hari) dan dinding pipa (-0.1).",
+    "learningPointsId": [
+      "Ubah Warna Node di Tab Peta ke \"Kualitas Air\" untuk memantau gradien sisa klorin (mg/L).",
+      "Periksa apakah titik ujung J-UJUNG tetap memenuhi ambang aman (sisa klorin ≥ 0.2 mg/L).",
+      "Buka Pengaturan Simulasi → Kualitas Air untuk memeriksa koefisien reaksi bulk & wall."
+    ],
+    "flowUnits": "LPS",
+    "headlossFormula": "H-W",
+    "durationHours": 24,
+    "qualityType": "CHEMICAL",
+    "nodeCount": 7,
+    "linkCount": 6,
+    "customerCount": 0,
+    "timestepCount": 25,
+    "activeStepLabel": "00:00",
+    "computeTimeMs": 47,
+    "summary": {
+      "minPressure": 27.87,
+      "minPressureNodeId": "J-UJUNG",
+      "maxPressure": 38.72,
+      "maxPressureNodeId": "J-03",
+      "maxVelocity": 1.001,
+      "maxVelocityLinkId": "P-02",
+      "totalDemandPeak": 21.75,
+      "totalPumpEnergyKwh": 0,
+      "dailyEnergyCost": 0,
+      "negativeCount": 0,
+      "convergedAllSteps": true
+    },
+    "sampleNodes": [
+      {
+        "id": "J-01",
+        "type": "junction",
+        "elev": 27,
+        "demand": 3.22,
+        "head": 63.26,
+        "pressure": 36.26,
+        "quality": 0.832
+      },
+      {
+        "id": "J-02",
+        "type": "junction",
+        "elev": 30,
+        "demand": 3.22,
+        "head": 61.91,
+        "pressure": 31.91,
+        "quality": 0.825
+      },
+      {
+        "id": "J-03",
+        "type": "junction",
+        "elev": 25,
+        "demand": 3.22,
+        "head": 60.57,
+        "pressure": 35.57,
+        "quality": 0.804
+      },
+      {
+        "id": "J-04",
+        "type": "junction",
+        "elev": 25,
+        "demand": 3.22,
+        "head": 60.07,
+        "pressure": 35.07,
+        "quality": 0.793
+      },
+      {
+        "id": "J-05",
+        "type": "junction",
+        "elev": 27,
+        "demand": 3.22,
+        "head": 58.78,
+        "pressure": 31.78,
+        "quality": 0.773
+      },
+      {
+        "id": "J-UJUNG",
+        "type": "junction",
+        "elev": 28,
+        "demand": 1.15,
+        "head": 58.71,
+        "pressure": 30.71,
+        "quality": 0.728
+      },
+      {
+        "id": "R-IPA",
+        "type": "reservoir",
+        "elev": 61,
+        "demand": -17.25,
+        "head": 64,
+        "pressure": 0,
+        "quality": 0.85
+      }
+    ],
+    "sampleLinks": [
+      {
+        "id": "P-01",
+        "type": "pipe",
+        "from": "R-IPA",
+        "to": "J-01",
+        "diameter": 200,
+        "length": 477,
+        "flow": 17.25,
+        "velocity": 0.549,
+        "unitHeadloss": 1.558,
+        "status": "Open"
+      },
+      {
+        "id": "P-02",
+        "type": "pipe",
+        "from": "J-01",
+        "to": "J-02",
+        "diameter": 150,
+        "length": 304,
+        "flow": 14.03,
+        "velocity": 0.794,
+        "unitHeadloss": 4.432,
+        "status": "Open"
+      },
+      {
+        "id": "P-03",
+        "type": "pipe",
+        "from": "J-02",
+        "to": "J-03",
+        "diameter": 150,
+        "length": 475,
+        "flow": 10.81,
+        "velocity": 0.612,
+        "unitHeadloss": 2.809,
+        "status": "Open"
+      },
+      {
+        "id": "P-04",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-04",
+        "diameter": 125,
+        "length": 139,
+        "flow": 7.59,
+        "velocity": 0.618,
+        "unitHeadloss": 3.646,
+        "status": "Open"
+      },
+      {
+        "id": "P-05",
+        "type": "pipe",
+        "from": "J-04",
+        "to": "J-05",
+        "diameter": 100,
+        "length": 321,
+        "flow": 4.37,
+        "velocity": 0.556,
+        "unitHeadloss": 3.999,
+        "status": "Open"
+      },
+      {
+        "id": "P-06",
+        "type": "pipe",
+        "from": "J-05",
+        "to": "J-UJUNG",
+        "diameter": 100,
+        "length": 213,
+        "flow": 1.15,
+        "velocity": 0.146,
+        "unitHeadloss": 0.347,
+        "status": "Open"
+      }
+    ],
+    "epsSample": [
+      {
+        "time": "0h",
+        "minP": 33.63,
+        "maxP": 38.4,
+        "totalDemand": 6.75,
+        "tankLevel": null
+      },
+      {
+        "time": "3h",
+        "minP": 33.77,
+        "maxP": 38.62,
+        "totalDemand": 5.25,
+        "tankLevel": null
+      },
+      {
+        "time": "6h",
+        "minP": 28.88,
+        "maxP": 36,
+        "totalDemand": 20.25,
+        "tankLevel": null
+      },
+      {
+        "time": "9h",
+        "minP": 31.53,
+        "maxP": 36.37,
+        "totalDemand": 15.75,
+        "tankLevel": null
+      },
+      {
+        "time": "12h",
+        "minP": 32.29,
+        "maxP": 36.6,
+        "totalDemand": 14.25,
+        "tankLevel": null
+      },
+      {
+        "time": "15h",
+        "minP": 32.29,
+        "maxP": 36.6,
+        "totalDemand": 14.25,
+        "tankLevel": null
+      },
+      {
+        "time": "18h",
+        "minP": 29.36,
+        "maxP": 36.07,
+        "totalDemand": 19.5,
+        "tankLevel": null
+      },
+      {
+        "time": "21h",
+        "minP": 32.93,
+        "maxP": 37.25,
+        "totalDemand": 12,
+        "tankLevel": null
+      },
+      {
+        "time": "24h",
+        "minP": 33.63,
+        "maxP": 38.4,
+        "totalDemand": 6.75,
+        "tankLevel": null
+      }
+    ]
+  },
+  {
+    "id": "demo-14-water-age-tank",
+    "number": 14,
+    "category": "quality",
+    "difficulty": "intermediate",
+    "utmZone": "52S",
+    "epsg": 32752,
+    "titleId": "Analisis Umur Air (Water Age) 48 Jam — Tangki & Pipa Buntu",
+    "location": "Kawasan Pesisir · UTM 52S",
+    "systemTypeId": "Kualitas Air · Umur Air (Jam)",
+    "durationLabelId": "48 Jam (EPS + Umur Air)",
+    "summaryId": "Menghitung waktu tinggal air (jam) di dalam tangki menara dan jaringan pipa jalan hingga mencapai konsumen. Berguna mendeteksi stagnasi pada cabang pipa buntu (dead-end).",
+    "learningPointsId": [
+      "Ubah Warna Node ke \"Umur Air (Jam)\" lalu geser slider waktu ke jam 48:00.",
+      "Bandingkan umur air pada J-DEKAT (aliran aktif) terhadap J-DEADEND (cabang buntu debit kecil).",
+      "Pelajari pentingnya sirkulasi tangki dan pembilasan (flushing) pada ujung pipa buntu."
+    ],
+    "flowUnits": "LPS",
+    "headlossFormula": "H-W",
+    "durationHours": 48,
+    "qualityType": "AGE",
+    "nodeCount": 8,
+    "linkCount": 8,
+    "customerCount": 0,
+    "timestepCount": 49,
+    "activeStepLabel": "00:00",
+    "computeTimeMs": 83,
+    "summary": {
+      "minPressure": 31.95,
+      "minPressureNodeId": "J-03",
+      "maxPressure": 41.33,
+      "maxPressureNodeId": "J-02",
+      "maxVelocity": 0.742,
+      "maxVelocityLinkId": "P-TR",
+      "totalDemandPeak": 26.61,
+      "totalPumpEnergyKwh": 413.82,
+      "dailyEnergyCost": 597967,
+      "negativeCount": 0,
+      "convergedAllSteps": true
+    },
+    "sampleNodes": [
+      {
+        "id": "J-01",
+        "type": "junction",
+        "elev": 3,
+        "demand": 0,
+        "head": 43.43,
+        "pressure": 40.43,
+        "quality": 0
+      },
+      {
+        "id": "J-DEKAT",
+        "type": "junction",
+        "elev": 4,
+        "demand": 5.175,
+        "head": 43.11,
+        "pressure": 39.11,
+        "quality": 8.893
+      },
+      {
+        "id": "J-02",
+        "type": "junction",
+        "elev": 2,
+        "demand": 5.175,
+        "head": 43.08,
+        "pressure": 41.08,
+        "quality": 8.929
+      },
+      {
+        "id": "J-03",
+        "type": "junction",
+        "elev": 8,
+        "demand": 5.175,
+        "head": 43.07,
+        "pressure": 35.07,
+        "quality": 9.171
+      },
+      {
+        "id": "J-04",
+        "type": "junction",
+        "elev": 3,
+        "demand": 5.175,
+        "head": 43.04,
+        "pressure": 40.04,
+        "quality": 10.045
+      },
+      {
+        "id": "J-DEADEND",
+        "type": "junction",
+        "elev": 4,
+        "demand": 0.403,
+        "head": 43.04,
+        "pressure": 39.04,
+        "quality": 11.058
+      },
+      {
+        "id": "R-01",
+        "type": "reservoir",
+        "elev": 2,
+        "demand": -20.876,
+        "head": 4,
+        "pressure": 0,
+        "quality": 0
+      },
+      {
+        "id": "T-01",
+        "type": "tank",
+        "elev": 38,
+        "demand": -0.227,
+        "head": 43.13,
+        "pressure": 5.13,
+        "quality": 8.74
+      }
+    ],
+    "sampleLinks": [
+      {
+        "id": "P-TR",
+        "type": "pipe",
+        "from": "J-01",
+        "to": "T-01",
+        "diameter": 200,
+        "length": 143,
+        "flow": 20.876,
+        "velocity": 0.664,
+        "unitHeadloss": 2.079,
+        "status": "Open"
+      },
+      {
+        "id": "P-01",
+        "type": "pipe",
+        "from": "J-02",
+        "to": "T-01",
+        "diameter": 200,
+        "length": 195,
+        "flow": -6.506,
+        "velocity": 0.207,
+        "unitHeadloss": 0.256,
+        "status": "Open"
+      },
+      {
+        "id": "P-02",
+        "type": "pipe",
+        "from": "T-01",
+        "to": "J-04",
+        "diameter": 200,
+        "length": 768,
+        "flow": 4.246,
+        "velocity": 0.135,
+        "unitHeadloss": 0.116,
+        "status": "Open"
+      },
+      {
+        "id": "P-03",
+        "type": "pipe",
+        "from": "J-04",
+        "to": "J-02",
+        "diameter": 150,
+        "length": 714,
+        "flow": -1.331,
+        "velocity": 0.075,
+        "unitHeadloss": 0.055,
+        "status": "Open"
+      },
+      {
+        "id": "P-04",
+        "type": "pipe",
+        "from": "T-01",
+        "to": "J-DEKAT",
+        "diameter": 200,
+        "length": 125,
+        "flow": 5.175,
+        "velocity": 0.165,
+        "unitHeadloss": 0.168,
+        "status": "Open"
+      },
+      {
+        "id": "P-05",
+        "type": "pipe",
+        "from": "T-01",
+        "to": "J-03",
+        "diameter": 200,
+        "length": 354,
+        "flow": 5.175,
+        "velocity": 0.165,
+        "unitHeadloss": 0.168,
+        "status": "Open"
+      },
+      {
+        "id": "P-DEAD",
+        "type": "pipe",
+        "from": "J-04",
+        "to": "J-DEADEND",
+        "diameter": 150,
+        "length": 117,
+        "flow": 0.403,
+        "velocity": 0.023,
+        "unitHeadloss": 0.006,
+        "status": "Open"
+      },
+      {
+        "id": "PMP-01",
+        "type": "pump",
+        "from": "R-01",
+        "to": "J-01",
+        "diameter": 0,
+        "length": 0,
+        "flow": 20.876,
+        "velocity": 0,
+        "unitHeadloss": 39.429,
+        "status": "Open"
+      }
+    ],
+    "epsSample": [
+      {
+        "time": "0h",
+        "minP": 33.19,
+        "maxP": 39.19,
+        "totalDemand": 8.26,
+        "tankLevel": 3.2
+      },
+      {
+        "time": "6h",
+        "minP": 34.9,
+        "maxP": 40.91,
+        "totalDemand": 24.77,
+        "tankLevel": 4.98
+      },
+      {
+        "time": "12h",
+        "minP": 34.92,
+        "maxP": 40.93,
+        "totalDemand": 17.43,
+        "tankLevel": 4.96
+      },
+      {
+        "time": "18h",
+        "minP": 35.13,
+        "maxP": 41.14,
+        "totalDemand": 23.85,
+        "tankLevel": 5.2
+      },
+      {
+        "time": "24h",
+        "minP": 34.94,
+        "maxP": 40.94,
+        "totalDemand": 8.26,
+        "tankLevel": 4.95
+      },
+      {
+        "time": "30h",
+        "minP": 33.61,
+        "maxP": 39.62,
+        "totalDemand": 24.77,
+        "tankLevel": 3.69
+      },
+      {
+        "time": "36h",
+        "minP": 32.34,
+        "maxP": 38.35,
+        "totalDemand": 17.43,
+        "tankLevel": 2.39
+      },
+      {
+        "time": "42h",
+        "minP": 32.82,
+        "maxP": 38.83,
+        "totalDemand": 23.85,
+        "tankLevel": 2.9
+      },
+      {
+        "time": "48h",
+        "minP": 33.73,
+        "maxP": 39.73,
+        "totalDemand": 8.26,
+        "tankLevel": 3.74
+      }
+    ]
+  },
+  {
+    "id": "demo-15-complete-municipal-spam",
+    "number": 15,
+    "category": "hybrid",
+    "difficulty": "advanced",
+    "utmZone": "46N",
+    "epsg": 32646,
+    "titleId": "SPAM Terpadu Multi-Zona (Pompa + Tangki + PRV + SR)",
+    "location": "Kawasan Terpadu Multi-Zona · UTM 46N",
+    "systemTypeId": "Kota Terpadu · Semua Komponen",
+    "durationLabelId": "24 Jam (EPS Lengkap)",
+    "summaryId": "Model SPAM perkotaan lengkap mengikuti koridor jalan: IPA, pompa 3-titik otomatis ke Menara Distribusi, loop Zona Atas, katup PRV-01 menuju Zona Bawah, serta 6 Titik Pelanggan (SR) di tepi jalan.",
+    "learningPointsId": [
+      "Telusuri alur lengkap SPAM: R-01 → PMP-01 → T-01 → Zona Atas → PRV-01 → Zona Bawah → SR.",
+      "Uji seluruh alat analisis: Profil Ketinggian, Profil HGL, Tabel Data, dan Alokasi Pelanggan SR.",
+      "Gunakan jaringan ini sebagai templat referensi pemodelan SPAM perkotaan multi-zona."
+    ],
+    "flowUnits": "LPS",
+    "headlossFormula": "H-W",
+    "durationHours": 24,
+    "qualityType": "NONE",
+    "nodeCount": 12,
+    "linkCount": 12,
+    "customerCount": 6,
+    "timestepCount": 25,
+    "activeStepLabel": "00:00",
+    "computeTimeMs": 46,
+    "summary": {
+      "minPressure": 25.68,
+      "minPressureNodeId": "J-08",
+      "maxPressure": 48.12,
+      "maxPressureNodeId": "J-01",
+      "maxVelocity": 1.736,
+      "maxVelocityLinkId": "P-03",
+      "totalDemandPeak": 37.2,
+      "totalPumpEnergyKwh": 350.2,
+      "dailyEnergyCost": 506038,
+      "negativeCount": 0,
+      "convergedAllSteps": true
+    },
+    "sampleNodes": [
+      {
+        "id": "J-01",
+        "type": "junction",
+        "elev": 6,
+        "demand": 0,
+        "head": 52.49,
+        "pressure": 46.49,
+        "quality": 0
+      },
+      {
+        "id": "J-02",
+        "type": "junction",
+        "elev": 13,
+        "demand": 3.33,
+        "head": 51.82,
+        "pressure": 38.82,
+        "quality": 0
+      },
+      {
+        "id": "J-03",
+        "type": "junction",
+        "elev": 7,
+        "demand": 4.86,
+        "head": 33.76,
+        "pressure": 26.76,
+        "quality": 0
+      },
+      {
+        "id": "J-04",
+        "type": "junction",
+        "elev": 7,
+        "demand": 3.375,
+        "head": 33.95,
+        "pressure": 26.95,
+        "quality": 0
+      },
+      {
+        "id": "J-05",
+        "type": "junction",
+        "elev": 7,
+        "demand": 3.285,
+        "head": 34.64,
+        "pressure": 27.64,
+        "quality": 0
+      },
+      {
+        "id": "J-06",
+        "type": "junction",
+        "elev": 7,
+        "demand": 3.33,
+        "head": 33.95,
+        "pressure": 26.95,
+        "quality": 0
+      },
+      {
+        "id": "J-07",
+        "type": "junction",
+        "elev": 7,
+        "demand": 3.375,
+        "head": 33.85,
+        "pressure": 26.85,
+        "quality": 0
+      },
+      {
+        "id": "J-08",
+        "type": "junction",
+        "elev": 7,
+        "demand": 3.15,
+        "head": 33.73,
+        "pressure": 26.73,
+        "quality": 0
+      },
+      {
+        "id": "J-PRV1",
+        "type": "junction",
+        "elev": 9,
+        "demand": 0.36,
+        "head": 51.73,
+        "pressure": 42.73,
+        "quality": 0
+      },
+      {
+        "id": "J-PRV2",
+        "type": "junction",
+        "elev": 9,
+        "demand": 0.36,
+        "head": 35,
+        "pressure": 26,
+        "quality": 0
+      }
+    ],
+    "sampleLinks": [
+      {
+        "id": "P-TR",
+        "type": "pipe",
+        "from": "J-01",
+        "to": "T-01",
+        "diameter": 250,
+        "length": 198,
+        "flow": 35.681,
+        "velocity": 0.727,
+        "unitHeadloss": 1.892,
+        "status": "Open"
+      },
+      {
+        "id": "P-01",
+        "type": "pipe",
+        "from": "T-01",
+        "to": "J-02",
+        "diameter": 200,
+        "length": 90,
+        "flow": 25.425,
+        "velocity": 0.809,
+        "unitHeadloss": 3.196,
+        "status": "Open"
+      },
+      {
+        "id": "P-02",
+        "type": "pipe",
+        "from": "J-02",
+        "to": "J-PRV1",
+        "diameter": 200,
+        "length": 36,
+        "flow": 22.095,
+        "velocity": 0.703,
+        "unitHeadloss": 2.464,
+        "status": "Open"
+      },
+      {
+        "id": "P-03",
+        "type": "pipe",
+        "from": "J-PRV2",
+        "to": "J-05",
+        "diameter": 150,
+        "length": 38,
+        "flow": 21.375,
+        "velocity": 1.21,
+        "unitHeadloss": 9.411,
+        "status": "Open"
+      },
+      {
+        "id": "P-04",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-04",
+        "diameter": 150,
+        "length": 336,
+        "flow": -4.7,
+        "velocity": 0.266,
+        "unitHeadloss": 0.569,
+        "status": "Open"
+      },
+      {
+        "id": "P-05",
+        "type": "pipe",
+        "from": "J-04",
+        "to": "J-05",
+        "diameter": 150,
+        "length": 444,
+        "flow": -8.075,
+        "velocity": 0.457,
+        "unitHeadloss": 1.551,
+        "status": "Open"
+      },
+      {
+        "id": "P-06",
+        "type": "pipe",
+        "from": "J-05",
+        "to": "J-06",
+        "diameter": 150,
+        "length": 300,
+        "flow": 10.015,
+        "velocity": 0.567,
+        "unitHeadloss": 2.311,
+        "status": "Open"
+      },
+      {
+        "id": "P-07",
+        "type": "pipe",
+        "from": "J-06",
+        "to": "J-07",
+        "diameter": 150,
+        "length": 88,
+        "flow": 6.685,
+        "velocity": 0.378,
+        "unitHeadloss": 1.093,
+        "status": "Open"
+      },
+      {
+        "id": "P-08",
+        "type": "pipe",
+        "from": "J-07",
+        "to": "J-03",
+        "diameter": 150,
+        "length": 304,
+        "flow": 3.31,
+        "velocity": 0.187,
+        "unitHeadloss": 0.297,
+        "status": "Open"
+      },
+      {
+        "id": "P-09",
+        "type": "pipe",
+        "from": "J-03",
+        "to": "J-08",
+        "diameter": 150,
+        "length": 101,
+        "flow": 3.15,
+        "velocity": 0.178,
+        "unitHeadloss": 0.271,
+        "status": "Open"
+      }
+    ],
+    "epsSample": [
+      {
+        "time": "0h",
+        "minP": 26,
+        "maxP": 46.38,
+        "totalDemand": 11.05,
+        "tankLevel": 3
+      },
+      {
+        "time": "3h",
+        "minP": 26,
+        "maxP": 47.87,
+        "totalDemand": 8.75,
+        "tankLevel": 4.87
+      },
+      {
+        "time": "6h",
+        "minP": 26,
+        "maxP": 46.42,
+        "totalDemand": 33.5,
+        "tankLevel": 3.42
+      },
+      {
+        "time": "9h",
+        "minP": 26,
+        "maxP": 45.3,
+        "totalDemand": 29.4,
+        "tankLevel": 1.9
+      },
+      {
+        "time": "12h",
+        "minP": 26,
+        "maxP": 46.18,
+        "totalDemand": 26.05,
+        "tankLevel": 2.79
+      },
+      {
+        "time": "15h",
+        "minP": 26,
+        "maxP": 47.14,
+        "totalDemand": 26.75,
+        "tankLevel": 3.78
+      },
+      {
+        "time": "18h",
+        "minP": 26,
+        "maxP": 47.47,
+        "totalDemand": 31.82,
+        "tankLevel": 4.12
+      },
+      {
+        "time": "21h",
+        "minP": 26,
+        "maxP": 48.12,
+        "totalDemand": 19.28,
+        "tankLevel": 4.78
+      },
+      {
+        "time": "24h",
+        "minP": 26,
+        "maxP": 46.75,
+        "totalDemand": 11.05,
+        "tankLevel": 3.75
+      }
+    ]
+  }
+]

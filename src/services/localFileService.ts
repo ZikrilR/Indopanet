@@ -52,7 +52,11 @@ export function getElectronDesktopBridge(): ElectronDesktopBridge | undefined {
 export function loadLocalRecentProjects(): LocalProjectRecord[] {
   try {
     const raw = localStorage.getItem(LOCAL_PROJECTS_KEY);
-    return raw ? (JSON.parse(raw) as LocalProjectRecord[]) : [];
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? (parsed.filter((item) => item && typeof item === 'object' && typeof (item as LocalProjectRecord).id === 'string') as LocalProjectRecord[])
+      : [];
   } catch {
     return [];
   }

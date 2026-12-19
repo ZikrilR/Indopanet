@@ -22,7 +22,7 @@ test('Official Indopanet system prompt enforces strict scope, refusal policy, an
 
   assert.ok(idPrompt.includes('Cakupan Indopanet'));
   assert.ok(idPrompt.includes('Demand Scenarios'));
-  assert.ok(idPrompt.includes('epanet-js'));
+  assert.ok(idPrompt.includes('EPANET 2.2 WebAssembly'));
   assert.ok(idPrompt.includes(buildIndopanetRefusalTemplate('id')));
 
   assert.ok(enPrompt.includes('Indopanet Scope'));

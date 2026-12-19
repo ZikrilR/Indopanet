@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useSyncSpin } from '../hooks/useSyncSpin';
 import {
   ArrowLeftRight,
   ChevronDown,
@@ -193,6 +194,8 @@ export interface RightSidePanelProps {
   }) => void;
   onConvertRawProjectedToUtm?: (utmZoneId: string) => void;
   onSyncProjectionUtm?: () => void;
+  onSyncDisplayCrs?: () => void;
+  onSyncUtmZone?: () => void;
   displayLengthUnit?: ElevationUnit;
   onToggleDisplayLengthUnit?: () => void;
   onFetchDemNodes?: (nodeIds: string[]) => void;
@@ -321,6 +324,8 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
   onChangeCoordinateSettings,
   onConvertRawProjectedToUtm,
   onSyncProjectionUtm,
+  onSyncDisplayCrs,
+  onSyncUtmZone,
   displayLengthUnit,
   onToggleDisplayLengthUnit,
   onFetchDemNodes,
@@ -346,6 +351,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
   const geoInputRef = useRef<HTMLInputElement | null>(null);
   const demInputRef = useRef<HTMLInputElement | null>(null);
   const demDropdownRef = useRef<HTMLDivElement | null>(null);
+  const { triggerSpin, isSpinning } = useSyncSpin(700);
 
   useEffect(() => {
     if (!demDropdownOpen) return;
@@ -444,13 +450,13 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
   return (
     <aside
       aria-label={lang === 'id' ? 'Panel Properti dan Peta' : 'Asset and Map Panel'}
-      className="absolute lg:static inset-y-0 right-0 w-[min(20rem,calc(100vw-2.75rem))] max-w-full shrink-0 bg-white dark:bg-[#0D131F] border-l border-slate-200/90 dark:border-slate-800/90 flex flex-col h-full z-[540] lg:z-[500] overflow-hidden shadow-xl lg:shadow-none"
+      className="absolute lg:static inset-y-0 right-0 w-[min(20rem,calc(100vw-2.75rem))] max-w-full shrink-0 bg-white dark:bg-[#0D1524] border-l border-slate-200/95 dark:border-slate-800/95 flex flex-col h-full z-[540] lg:z-[500] overflow-hidden shadow-xl lg:shadow-none"
     >
-      {/* Clean Precision 2-Tab Header: Asset | Map */}
+      {/* Indopanet 2-Tab Header: Asset | Map */}
       <div
         role="tablist"
         aria-label={lang === 'id' ? 'Tab Panel Kanan' : 'Right Panel Tabs'}
-        className="flex items-center justify-between border-b border-slate-200/90 dark:border-slate-800/90 px-3 shrink-0 bg-[#F4F7FA] dark:bg-[#090E17]"
+        className="flex items-center justify-between border-b border-slate-200/95 dark:border-slate-800/95 px-3 shrink-0 bg-[#EEF3F8] dark:bg-[#08101C]"
       >
         <div className="flex items-center">
           <button
@@ -530,7 +536,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
           />
         )}
 
-        {/* Exact epanet-js Map Tab: Simbologi + Map data */}
+        {/* Indopanet Map Tab: Simbologi + Map data */}
         {activeTab === 'map' && (
           <div className="space-y-4">
             <section className="space-y-3">
@@ -1447,7 +1453,10 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                   <button
                     type="button"
                     disabled={isFetchingDem}
-                    onClick={onFetchDemAll}
+                    onClick={() => {
+                      triggerSpin('dem');
+                      onFetchDemAll();
+                    }}
                     title={
                       lang === 'id'
                         ? 'Sinkronkan elevasi node dengan DEM terpilih'
@@ -1456,7 +1465,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                     aria-label={lang === 'id' ? 'Sinkronkan Elevasi (DEM)' : 'Sync Elevations (DEM)'}
                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-300 dark:border-sky-700 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-[10px] font-semibold text-sky-700 dark:text-cyan-300 disabled:opacity-50 shrink-0 transition-colors"
                   >
-                    <RefreshCw className={`w-3 h-3 ${isFetchingDem ? 'animate-spin' : ''}`} />
+                    <RefreshCw className={`w-3 h-3 ${isFetchingDem || isSpinning('dem') ? 'animate-spin' : ''}`} />
                     <span>
                       {isFetchingDem
                         ? lang === 'id'
@@ -1920,47 +1929,44 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
 
                   return (
                     <>
-                      <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                      <div className="flex items-center justify-between gap-1.5">
                         <span className="font-semibold text-slate-800 dark:text-slate-200">
                           {lang === 'id' ? 'Proyeksi & Zona UTM' : 'Projection & UTM Zone'}
                         </span>
-                        <div className="flex items-center gap-1.5 ml-auto">
-                          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-cyan-300">
-                            {displayCrs === 'UTM' && effectiveZone
-                              ? `UTM ${effectiveZone.id} · EPSG:${effectiveZone.epsg}`
-                              : effectiveZone
-                                ? `WGS84 · UTM ${effectiveZone.id}`
-                                : 'WGS84 · EPSG:4326'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={onSyncProjectionUtm}
-                            title={
-                              lang === 'id'
-                                ? 'Sinkronkan proyeksi & zona UTM dengan koordinat jaringan/peta'
-                                : 'Sync projection & UTM zone with network/map coordinates'
-                            }
-                            aria-label={
-                              lang === 'id'
-                                ? 'Sinkronkan Proyeksi & Zona UTM'
-                                : 'Sync Projection & UTM Zone'
-                            }
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-300 dark:border-sky-700 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-[10px] font-semibold text-sky-700 dark:text-cyan-300 shrink-0 transition-colors"
-                          >
-                            <RefreshCw className="w-3 h-3" />
-                            <span>{lang === 'id' ? 'Sinkron' : 'Sync'}</span>
-                          </button>
-                        </div>
                       </div>
 
                       <div className="space-y-1.5 pl-1">
                         <div>
-                          <label
-                            htmlFor="display-crs-select"
-                            className="block text-[10px] text-slate-500 mb-0.5"
-                          >
-                            {lang === 'id' ? 'Sistem Tampilan Koordinat' : 'Coordinate Display System'}
-                          </label>
+                          <div className="flex items-center justify-between gap-1.5 mb-0.5">
+                            <label
+                              htmlFor="display-crs-select"
+                              className="block text-[10px] text-slate-500 truncate"
+                            >
+                              {lang === 'id' ? 'Sistem Tampilan Koordinat' : 'Coordinate Display System'}
+                            </label>
+                            <button
+                              type="button"
+                              data-testid="sync-display-crs-btn"
+                              onClick={() => {
+                                triggerSpin('crs');
+                                onSyncDisplayCrs?.();
+                              }}
+                              title={
+                                lang === 'id'
+                                  ? 'Sinkronkan sistem tampilan koordinat dengan proyeksi jaringan/peta'
+                                  : 'Sync coordinate display system with network/map projection'
+                              }
+                              aria-label={
+                                lang === 'id'
+                                  ? 'Sinkronkan Sistem Tampilan Koordinat'
+                                  : 'Sync Coordinate Display System'
+                              }
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-sky-300 dark:border-sky-700 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-[10px] font-semibold text-sky-700 dark:text-cyan-300 shrink-0 transition-colors"
+                            >
+                              <RefreshCw className={`w-2.5 h-2.5 ${isSpinning('crs') ? 'animate-spin' : ''}`} />
+                              <span>{lang === 'id' ? 'Sinkron' : 'Sync'}</span>
+                            </button>
+                          </div>
                           <select
                             id="display-crs-select"
                             aria-label={lang === 'id' ? 'Sistem Tampilan Koordinat' : 'Coordinate Display System'}
@@ -1986,12 +1992,36 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                         </div>
 
                         <div>
-                          <label
-                            htmlFor="utm-region-select"
-                            className="block text-[10px] text-slate-500 mb-0.5"
-                          >
-                            {lang === 'id' ? 'Zona UTM Wilayah NKRI' : 'Indonesian Regional UTM Zone'}
-                          </label>
+                          <div className="flex items-center justify-between gap-1.5 mb-0.5">
+                            <label
+                              htmlFor="utm-region-select"
+                              className="block text-[10px] text-slate-500 truncate"
+                            >
+                              {lang === 'id' ? 'Zona UTM Wilayah NKRI' : 'Indonesian Regional UTM Zone'}
+                            </label>
+                            <button
+                              type="button"
+                              data-testid="sync-utm-zone-btn"
+                              onClick={() => {
+                                triggerSpin('utm');
+                                onSyncUtmZone?.();
+                              }}
+                              title={
+                                lang === 'id'
+                                  ? 'Sinkronkan zona UTM wilayah NKRI dengan posisi jaringan/peta'
+                                  : 'Sync Indonesian regional UTM zone with network/map position'
+                              }
+                              aria-label={
+                                lang === 'id'
+                                  ? 'Sinkronkan Zona UTM Wilayah NKRI'
+                                  : 'Sync Indonesian Regional UTM Zone'
+                              }
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-sky-300 dark:border-sky-700 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-[10px] font-semibold text-sky-700 dark:text-cyan-300 shrink-0 transition-colors"
+                            >
+                              <RefreshCw className={`w-2.5 h-2.5 ${isSpinning('utm') ? 'animate-spin' : ''}`} />
+                              <span>{lang === 'id' ? 'Sinkron' : 'Sync'}</span>
+                            </button>
+                          </div>
                           <select
                             id="utm-region-select"
                             aria-label={lang === 'id' ? 'Zona UTM Wilayah NKRI' : 'Indonesian Regional UTM Zone'}

@@ -76,7 +76,7 @@ function buildLightweightSimPayload(network: HydraulicNetwork): HydraulicNetwork
 }
 
 /**
- * Runs official OWA EPANET 2.2+ WebAssembly (`epanet-js`) simulation.
+ * Runs official OWA EPANET 2.2+ WebAssembly simulation.
  * - In browser: reuses a warm background Web Worker so the GIS canvas stays responsive and
  *   repeated runs skip WASM cold-start. Aborting, errors, or a 30s stall terminate and recycle the worker.
  * - Fallback if Web Workers are blocked or in Node.js test environments: executes `runEpanetWasmCore` directly.

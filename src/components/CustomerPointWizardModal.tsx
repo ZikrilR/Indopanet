@@ -371,7 +371,7 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
                     className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
                   >
                     <option value="l/d">
-                      {isId ? 'l/d (Liter / Hari — standar epanet-js)' : 'l/d (Liters / Day — epanet-js standard)'}
+                      {isId ? 'l/d (Liter / Hari — standar Indopanet)' : 'l/d (Liters / Day — Indopanet standard)'}
                     </option>
                     <option value="m3/month">
                       {isId ? 'm³/bulan (Rekening Air PDAM)' : 'm³/month (Utility Billing)'}

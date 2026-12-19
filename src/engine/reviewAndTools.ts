@@ -94,7 +94,7 @@ function segmentsIntersect2D(
 }
 
 /**
- * Automated EPANET-js Network Review engine:
+ * Automated Indopanet Network Review engine:
  * checks Orphan Assets, Proximity Checks, Crossing Pipes, Connectivity Trace, and Model Attributes.
  */
 export function runNetworkReview(
@@ -1079,7 +1079,7 @@ export function mergeTwoJunctions(
 
 /**
  * Deletes selected nodes, links, and customer points cleanly.
- * CRITICAL epanet-js behavior: deleting a pipe (or an endpoint node removing incident pipes)
+ * CRITICAL network topology behavior: deleting a pipe (or an endpoint node removing incident pipes)
  * ONLY disconnects customer points allocated to those removed pipes/nodes — it NEVER deletes them!
  */
 export function deleteAssetsFromNetwork(
@@ -1323,7 +1323,7 @@ export interface ExampleScriptItem {
   code: string;
 }
 
-export const EPANETJS_EXAMPLE_SCRIPTS: ExampleScriptItem[] = [
+export const INDOPANET_EXAMPLE_SCRIPTS: ExampleScriptItem[] = [
   {
     id: 'select-small-pipes',
     title: 'Select small pipes',
@@ -1976,7 +1976,7 @@ export function runEpanetScript(
 }
 
 /**
- * Deterministic Natural-Language-to-Script Assistant for epanet-js Scripting API.
+ * Deterministic Natural-Language-to-Script Assistant for Indopanet Scripting API.
  * Converts Indonesian/English hydraulic engineering prompts into runnable JavaScript.
  */
 export function generateScriptFromPrompt(
@@ -2139,7 +2139,7 @@ log(\`${isEn ? 'Roughness on ${count} pipe(s) set to C=' : 'Kekasaran ${count} p
     q.includes('single point') ||
     q.includes('kritis')
   ) {
-    const preset = EPANETJS_EXAMPLE_SCRIPTS.find((s) => s.id === 'find-critical-pipes');
+    const preset = INDOPANET_EXAMPLE_SCRIPTS.find((s) => s.id === 'find-critical-pipes');
     if (preset) {
       return {
         summary: isEn

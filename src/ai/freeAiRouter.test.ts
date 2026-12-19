@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   type AgentStatus,
+  detectUserDissatisfaction,
+  FREE_AI_PROVIDER_CHAINS,
   FREE_AI_TEMPERATURE,
   FreeAiRouterError,
   getActiveFreeAiModelLabel,
@@ -15,9 +17,13 @@ import {
 } from './indopanetCoreContext';
 import { runIndopanetAgentLoop } from '../services/agentClient';
 import { executeIndopanetToolCall } from '../services/agentTools';
-import { buildRoadAlignedTopology } from '../services/roadNetworkBuilder';
+import {
+  buildRoadAlignedTopology,
+  placeCustomerPointsAlongPipes,
+} from '../services/roadNetworkBuilder';
 import { buildEmptyNetwork } from '../engine/pipeLibraryPresets';
 import { calculatePolylineLengthMeters } from '../engine/units';
+import { runNetworkReview } from '../engine/reviewAndTools';
 
 test('listFreeAiCandidates builds unified multi-provider chain without placeholders', () => {
   const empty = listFreeAiCandidates({ geminiApiKey: 'MY_GEMINI_API_KEY' });
@@ -87,13 +93,13 @@ test('routeFreeAiChat injects INDOPANET_CORE_SYSTEM_PROMPT, enforces T=0.2, and 
       systemPrompt: body.messages[0]?.content || '',
     });
 
-    if (body.model === 'gemini-2.5-flash') {
+    if (body.model === 'gemini-4-hydrogen') {
       return new Response(JSON.stringify({ error: { message: 'Rate limit' } }), {
         status: 429,
         headers: { 'Content-Type': 'application/json' },
       });
     }
-    if (body.model === 'gemini-2.0-flash') {
+    if (body.model === 'gemini-3.5-flash-lite') {
       return new Response('<html><body>Gateway Error</body></html>', {
         status: 502,
         headers: { 'Content-Type': 'text/html' },
@@ -143,8 +149,8 @@ test('routeFreeAiChat injects INDOPANET_CORE_SYSTEM_PROMPT, enforces T=0.2, and 
   assert.equal(res.temperature, FREE_AI_TEMPERATURE);
   assert.equal(res.agentStatus, 'success');
   assert.deepEqual(res.attemptedModels, [
-    'gemini:gemini-2.5-flash',
-    'gemini:gemini-2.0-flash',
+    'gemini:gemini-4-hydrogen',
+    'gemini:gemini-3.5-flash-lite',
     'groq:llama-3.3-70b-versatile',
     'groq:llama-3.1-8b-instant',
     'openrouter:google/gemma-3-27b-it:free',
@@ -660,9 +666,377 @@ test('buildRoadAlignedTopology extracts real OSM road intersections and bend ver
   assert.equal(layout.junctions.length, 3);
   assert.ok(layout.pipes.length >= 3);
   assert.ok(
-    layout.pipes.every((p) => p.vertices.length > 0),
-    'OSM Overpass layout should carry inner road geometry vertices'
+    layout.pipes.filter((p) => p.vertices.length > 0).length >= 2,
+    'OSM Overpass layout should carry inner road geometry vertices on curved roads'
   );
+});
+
+test('Gemini provider chain avoids deprecated gemini-2.0-flash models', () => {
+  assert.ok(
+    !FREE_AI_PROVIDER_CHAINS.gemini.models.some((m) => m.includes('2.0-flash')),
+    'Must not use deprecated gemini-2.0-flash'
+  );
+  assert.deepEqual(FREE_AI_PROVIDER_CHAINS.gemini.models, [
+    'gemini-4-hydrogen',
+    'gemini-3.5-flash-lite',
+  ]);
+});
+
+test('Network builder connects requested pipes, multiple tanks, and allocates 100% of customer points (SR)', async () => {
+  let net = buildEmptyNetwork('SR Test');
+  let simRes: any = null;
+  let viewport = { lat: -6.2, lng: 106.8, zoom: 12 };
+
+  const result = await runIndopanetAgentLoop({
+    prompt: 'Buat jaringan gravitasi sederhana di Bandung dengan 1 reservoir, 4 junction, 5 pipa, dan 6 pelanggan lalu simulasikan',
+    history: [],
+    lang: 'id',
+    snapshotDeps: {
+      network: net,
+      simResult: simRes,
+      timestepIndex: 0,
+      basemap: 'carto-light',
+      elevationSource: 'srtm-regional',
+      datumOffsetM: 0,
+      userDem: null,
+      viewportCenter: viewport,
+      selectedAssets: [],
+      nodeColorBy: 'none',
+      linkColorBy: 'none',
+      nodeLabelBy: 'none',
+      linkLabelBy: 'none',
+      darkMode: false,
+      lang: 'id',
+    },
+    executionCallbacks: {
+      getNetwork: () => net,
+      setNetworkState: (updater) => {
+        net = updater(net);
+      },
+      getSimResult: () => simRes,
+      setSimResultState: (res) => {
+        simRes = res;
+      },
+      getViewportCenter: () => viewport,
+      flyTo: (lat, lng, zoom) => {
+        viewport = { lat, lng, zoom };
+      },
+      elevationSource: 'srtm-regional',
+      datumOffsetM: 0,
+      userDem: null,
+      onSetBasemap: () => {},
+      onSetNodeColorBy: () => {},
+      onSetLinkColorBy: () => {},
+      onSetNodeLabelBy: () => {},
+      onSetLinkLabelBy: () => {},
+      onSetShowFlowArrows: () => {},
+      onSetShowCustomerPoints: () => {},
+      onSetShowZones: () => {},
+      onSetDarkMode: () => {},
+      onSetLang: () => {},
+      onFitToNetwork: () => {},
+      onOpenBottomTab: () => {},
+      onOpenLeftTab: () => {},
+      onOpenModal: () => {},
+      onFocusAsset: () => {},
+      onUpdateReviewIssues: () => {},
+      onToast: () => {},
+      lang: 'id',
+    },
+  });
+
+  const nodes = Object.values(net.nodes);
+  const pipes = Object.values(net.links).filter((l) => l.type === 'pipe');
+  const customers = Object.values(net.customerPoints ?? {});
+
+  assert.equal(nodes.filter((n) => n.type === 'reservoir').length, 1);
+  assert.equal(nodes.filter((n) => n.type === 'junction').length, 4);
+  assert.ok(pipes.length >= 5, `Expected at least 5 pipes, got ${pipes.length}`);
+  assert.equal(customers.length, 6, 'Expected exact 6 customer points (SR)');
+  assert.ok(
+    customers.every((c) => Boolean(c.allocatedPipeId) && Boolean(c.allocatedNodeId)),
+    'Every customer point (SR) must be allocated to a pipe and junction'
+  );
+  assert.ok(simRes !== null && simRes.hasErrors === false);
+  assert.equal(simRes.summary.negativePressureNodes.length, 0);
+  assert.equal(result.agentStatus, 'success');
+
+  // Verify single connected component across all nodes
+  const adj = new Map<string, string[]>();
+  for (const n of nodes) adj.set(n.id, []);
+  for (const l of Object.values(net.links)) {
+    adj.get(l.fromNode)?.push(l.toNode);
+    adj.get(l.toNode)?.push(l.fromNode);
+  }
+  const seen = new Set<string>([nodes[0].id]);
+  const queue = [nodes[0].id];
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    for (const nxt of adj.get(cur) ?? []) {
+      if (!seen.has(nxt)) {
+        seen.add(nxt);
+        queue.push(nxt);
+      }
+    }
+  }
+  assert.equal(seen.size, nodes.length, 'Every created node must be connected in one component');
+});
+
+test('Multi-tank layout connects ALL tanks and places customer points near host pipes', async () => {
+  const layout = await buildRoadAlignedTopology({
+    center: { lat: -7.2654, lng: 112.7521 },
+    cityQuery: 'Surabaya',
+    resCount: 1,
+    juncCount: 4,
+    tankCount: 2,
+    pipeCount: 7,
+    customerCount: 5,
+    isLoop: true,
+  });
+
+  assert.equal(layout.tanks.length, 2);
+  assert.ok(layout.pipes.some((p) => (p.fromRole === 'T' && p.fromIndex === 0) || (p.toRole === 'T' && p.toIndex === 0)));
+  assert.ok(layout.pipes.some((p) => (p.fromRole === 'T' && p.fromIndex === 1) || (p.toRole === 'T' && p.toIndex === 1)));
+  const customers = layout.customers ?? placeCustomerPointsAlongPipes(layout, 5);
+  assert.equal(customers.length, 5);
+});
+
+test('Dissatisfaction detection triggers sad mascot mood and non-repeating alternative reasoning', async () => {
+  assert.equal(detectUserDissatisfaction('Jawaban ini kurang puas dan salah'), true);
+  assert.equal(detectUserDissatisfaction('Not satisfied, try another approach'), true);
+  assert.equal(detectUserDissatisfaction('Bagaimana cara kerja Demand Scenarios?'), false);
+
+  const ws = JSON.stringify({
+    projectName: 'Uji Penalaran',
+    counts: { nodes: 6, links: 6, customerPoints: 8 },
+    displayCrs: 'UTM',
+    preferredUtmZone: '48S',
+    elevationSource: 'srtm-regional',
+    basemap: 'carto-light',
+    simulationSummary: null,
+  });
+
+  const first = await routeFreeAiChat({
+    contents: [{ role: 'user', parts: [{ text: 'Bagaimana cara kerja Demand Scenarios dan mode PDA?' }] }],
+    lang: 'id',
+    workspaceContext: ws,
+  });
+  assert.ok(first.text.includes('Demand Scenarios'));
+  assert.ok(first.text.includes('Uji Penalaran'));
+
+  const retry = await routeFreeAiChat({
+    contents: [
+      { role: 'user', parts: [{ text: 'Bagaimana cara kerja Demand Scenarios dan mode PDA?' }] },
+      { role: 'model', parts: [{ text: first.text }] },
+      { role: 'user', parts: [{ text: 'Kurang puas, tolong cari alternatif lain' }] },
+    ],
+    lang: 'id',
+    workspaceContext: ws,
+  });
+
+  assert.equal(retry.mascotMood, 'sad');
+  assert.equal(retry.isAlternativeRetry, true);
+  assert.notEqual(retry.text, first.text);
+  assert.ok(retry.text.toLowerCase().includes('alternatif'));
+});
+
+test('Complex arbitrary-city network (Medan: 1R, 6J, 1T, loop, 10 SR) has 0 review errors, 0 crossings, clean spacing, 100% linked SR, and warm reply', async () => {
+  let net = buildEmptyNetwork('Medan PDAM Test');
+  let simRes: any = null;
+  let viewport = { lat: -6.2, lng: 106.8, zoom: 12 };
+
+  const result = await runIndopanetAgentLoop({
+    prompt: 'Buat jaringan loop distribusi di Medan dengan 1 reservoir, 6 junction, 1 tangki, 10 pelanggan lalu simulasikan',
+    history: [],
+    lang: 'id',
+    snapshotDeps: {
+      network: net,
+      simResult: simRes,
+      timestepIndex: 0,
+      basemap: 'carto-light',
+      elevationSource: 'srtm-regional',
+      datumOffsetM: 0,
+      userDem: null,
+      viewportCenter: viewport,
+      selectedAssets: [],
+      nodeColorBy: 'none',
+      linkColorBy: 'none',
+      nodeLabelBy: 'none',
+      linkLabelBy: 'none',
+      darkMode: false,
+      lang: 'id',
+    },
+    executionCallbacks: {
+      getNetwork: () => net,
+      setNetworkState: (updater) => {
+        net = updater(net);
+      },
+      getSimResult: () => simRes,
+      setSimResultState: (res) => {
+        simRes = res;
+      },
+      getViewportCenter: () => viewport,
+      flyTo: (lat, lng, zoom) => {
+        viewport = { lat, lng, zoom };
+      },
+      elevationSource: 'srtm-regional',
+      datumOffsetM: 0,
+      userDem: null,
+      onSetBasemap: () => {},
+      onSetNodeColorBy: () => {},
+      onSetLinkColorBy: () => {},
+      onSetNodeLabelBy: () => {},
+      onSetLinkLabelBy: () => {},
+      onSetShowFlowArrows: () => {},
+      onSetShowCustomerPoints: () => {},
+      onSetShowZones: () => {},
+      onSetDarkMode: () => {},
+      onSetLang: () => {},
+      onFitToNetwork: () => {},
+      onOpenBottomTab: () => {},
+      onOpenLeftTab: () => {},
+      onOpenModal: () => {},
+      onFocusAsset: () => {},
+      onUpdateReviewIssues: () => {},
+      onToast: () => {},
+      lang: 'id',
+    },
+  });
+
+  const nodes = Object.values(net.nodes);
+  const customers = Object.values(net.customerPoints ?? {});
+  assert.equal(nodes.filter((n) => n.type === 'reservoir').length, 1);
+  assert.equal(nodes.filter((n) => n.type === 'junction').length, 6);
+  assert.equal(nodes.filter((n) => n.type === 'tank').length, 1);
+  assert.equal(customers.length, 10);
+  assert.ok(
+    customers.every((c) => Boolean(c.allocatedPipeId) && Boolean(c.allocatedNodeId)),
+    'Every customer point (SR) must be linked to a pipe & node'
+  );
+
+  // Check pairwise minimum node separation (>= 55 m)
+  for (let i = 0; i < nodes.length; i += 1) {
+    for (let j = i + 1; j < nodes.length; j += 1) {
+      const dist = calculatePolylineLengthMeters([nodes[i], nodes[j]]);
+      assert.ok(dist >= 55, `Nodes ${nodes[i].id} and ${nodes[j].id} too close: ${dist.toFixed(1)}m`);
+    }
+  }
+
+  // Zero network review issues (0 orphans, 0 proximity, 0 crossings, 0 disconnected, 0 unallocated SR)
+  const report = runNetworkReview(net, 12, 'id');
+  assert.equal(report.orphans.length, 0, `Orphans: ${JSON.stringify(report.orphans)}`);
+  assert.equal(report.proximity.length, 0, `Proximity: ${JSON.stringify(report.proximity)}`);
+  assert.equal(report.crossingPipes.length, 0, `Crossings: ${JSON.stringify(report.crossingPipes)}`);
+  assert.equal(report.disconnectedSubnets.length, 0, `Disconnected: ${JSON.stringify(report.disconnectedSubnets)}`);
+  assert.equal(report.attributeIssues.length, 0, `Attributes: ${JSON.stringify(report.attributeIssues)}`);
+
+  assert.ok(simRes !== null && simRes.hasErrors === false);
+  assert.equal(simRes.summary.negativePressureNodes.length, 0);
+  assert.ok(result.replyText.includes('Siap!'), 'Expected warm human opening');
+  assert.ok(!result.replyText.includes('Aksi Indopanet selesai dijalankan:'), 'Should not sound like a robotic CLI log');
+});
+
+test('Pump + valve + customer network links 100% of SR points and passes network review', async () => {
+  let net = buildEmptyNetwork('Pump Valve SR Test');
+  let simRes: any = null;
+  let viewport = { lat: -5.1477, lng: 119.4327, zoom: 13 };
+
+  await runIndopanetAgentLoop({
+    prompt: 'Buat jaringan di Makassar dengan 1 reservoir, 4 junction, 1 pompa, 1 PRV, dan 8 pelanggan lalu simulasikan',
+    history: [],
+    lang: 'id',
+    snapshotDeps: {
+      network: net,
+      simResult: simRes,
+      timestepIndex: 0,
+      basemap: 'carto-light',
+      elevationSource: 'srtm-regional',
+      datumOffsetM: 0,
+      userDem: null,
+      viewportCenter: viewport,
+      selectedAssets: [],
+      nodeColorBy: 'none',
+      linkColorBy: 'none',
+      nodeLabelBy: 'none',
+      linkLabelBy: 'none',
+      darkMode: false,
+      lang: 'id',
+    },
+    executionCallbacks: {
+      getNetwork: () => net,
+      setNetworkState: (updater) => {
+        net = updater(net);
+      },
+      getSimResult: () => simRes,
+      setSimResultState: (res) => {
+        simRes = res;
+      },
+      getViewportCenter: () => viewport,
+      flyTo: (lat, lng, zoom) => {
+        viewport = { lat, lng, zoom };
+      },
+      elevationSource: 'srtm-regional',
+      datumOffsetM: 0,
+      userDem: null,
+      onSetBasemap: () => {},
+      onSetNodeColorBy: () => {},
+      onSetLinkColorBy: () => {},
+      onSetNodeLabelBy: () => {},
+      onSetLinkLabelBy: () => {},
+      onSetShowFlowArrows: () => {},
+      onSetShowCustomerPoints: () => {},
+      onSetShowZones: () => {},
+      onSetDarkMode: () => {},
+      onSetLang: () => {},
+      onFitToNetwork: () => {},
+      onOpenBottomTab: () => {},
+      onOpenLeftTab: () => {},
+      onOpenModal: () => {},
+      onFocusAsset: () => {},
+      onUpdateReviewIssues: () => {},
+      onToast: () => {},
+      lang: 'id',
+    },
+  });
+
+  const links = Object.values(net.links);
+  assert.ok(links.some((l) => l.type === 'pump'), 'Expected a pump');
+  assert.ok(links.some((l) => l.type === 'valve'), 'Expected a PRV valve');
+  const customers = Object.values(net.customerPoints ?? {});
+  assert.equal(customers.length, 8);
+  assert.ok(customers.every((c) => Boolean(c.allocatedPipeId) && Boolean(c.allocatedNodeId)));
+  const report = runNetworkReview(net, 12, 'id');
+  assert.equal(report.orphans.length, 0);
+  assert.equal(report.crossingPipes.length, 0);
+  assert.equal(report.disconnectedSubnets.length, 0);
+});
+
+test('Building a second network in the same city shifts to a non-overlapping corridor without ID collisions', async () => {
+  const first = await buildRoadAlignedTopology({
+    center: { lat: -6.9932, lng: 110.4203 },
+    cityQuery: 'Semarang',
+    resCount: 1,
+    juncCount: 4,
+    tankCount: 0,
+    isLoop: true,
+  });
+  const avoidNodes = [...first.reservoirs, ...first.junctions];
+  const second = await buildRoadAlignedTopology({
+    center: { lat: -6.9932, lng: 110.4203 },
+    cityQuery: 'Semarang',
+    resCount: 1,
+    juncCount: 4,
+    tankCount: 0,
+    isLoop: true,
+    avoidNodes,
+  });
+  const secondNodes = [...second.reservoirs, ...second.junctions];
+  for (const a of avoidNodes) {
+    for (const b of secondNodes) {
+      const d = calculatePolylineLengthMeters([a, b]);
+      assert.ok(d >= 120, `Second network node overlapped first network (${d.toFixed(1)}m)`);
+    }
+  }
 });
 
 

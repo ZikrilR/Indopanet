@@ -19,7 +19,7 @@ import {
   allocateCustomerPoints,
   computeZoneSummaries,
   deleteAssetsFromNetwork,
-  EPANETJS_EXAMPLE_SCRIPTS,
+  INDOPANET_EXAMPLE_SCRIPTS,
   generateScriptFromPrompt,
   mergeTwoJunctions,
   reconnectLinkEndpoints,
@@ -365,10 +365,10 @@ test('Network Review, Customer Point Allocation, Boundary Trace, Valve Criticali
   const traced = traceNetwork(cleanNet, 'node', 'J1', 'boundary');
   assert.ok(traced.nodeIds.includes('J2'));
 
-  assert.equal(EPANETJS_EXAMPLE_SCRIPTS.length, 17);
+  assert.equal(INDOPANET_EXAMPLE_SCRIPTS.length, 17);
   const sim = await runHydraulicSimulationAsync(cleanNet);
   const scriptRes = runEpanetScript(
-    EPANETJS_EXAMPLE_SCRIPTS[1].code,
+    INDOPANET_EXAMPLE_SCRIPTS[1].code,
     cleanNet,
     sim,
     0,
@@ -425,7 +425,7 @@ test('Network Review, Customer Point Allocation, Boundary Trace, Valve Criticali
   assert.equal(critList[0].unservedDemand, 12);
 
   // Verify Find critical pipes in network preset + network.trace + selection.set + ui.attachFile
-  const critPreset = EPANETJS_EXAMPLE_SCRIPTS.find((s) => s.id === 'find-critical-pipes');
+  const critPreset = INDOPANET_EXAMPLE_SCRIPTS.find((s) => s.id === 'find-critical-pipes');
   assert.ok(critPreset, 'find-critical-pipes preset must exist');
   assert.equal(critPreset.title, 'Find critical pipes in network');
   const critRes = runEpanetScript(

@@ -57,7 +57,7 @@ export class EpanetSimulationError extends Error {
 }
 
 function cleanEpanetErrorMessage(raw: string): string {
-  // Collapse duplicated epanet-js prefix like "EPANET Error 110: Error 110: cannot solve..."
+  // Collapse duplicated WASM error prefix like "EPANET Error 110: Error 110: cannot solve..."
   return raw.replace(/^EPANET\s+Error\s+(\d+)\s*:\s*Error\s+\1\s*:\s*/i, 'EPANET Error $1: ').trim();
 }
 

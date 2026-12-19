@@ -9,23 +9,29 @@
     --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-    /* AntiSlopUI 3-tier calibrated surfaces (Brand: Indopanet Hydro-Teal #0E7490) */
-    --surface-canvas: #f4f7fa;
-    --surface-chrome: #f4f7fa;
+    /* Indopanet Hydro-Engineering 3-tier calibrated surfaces (Brand: Hydro-Teal #0B6E8C) */
+    --indopanet-brand: #0b6e8c;
+    --indopanet-brand-hover: #095870;
+    --indopanet-brand-soft: rgba(11, 110, 140, 0.1);
+    --surface-canvas: #eef3f8;
+    --surface-chrome: #f4f7fb;
     --surface-panel: #ffffff;
     --surface-elevated: #ffffff;
-    --border-hairline: rgba(15, 23, 42, 0.1);
-    --accent-brand: #0e7490;
-    --accent-brand-hover: #0b5e75;
-    --accent-soft: rgba(14, 116, 144, 0.1);
+    --border-hairline: rgba(15, 23, 42, 0.11);
+    --accent-brand: var(--indopanet-brand);
+    --accent-brand-hover: var(--indopanet-brand-hover);
+    --accent-soft: var(--indopanet-brand-soft);
   }
 
   .dark {
-    --surface-canvas: #070b12;
-    --surface-chrome: #090e17;
-    --surface-panel: #0d131f;
-    --surface-elevated: #121b2c;
-    --border-hairline: rgba(148, 163, 184, 0.15);
+    --indopanet-brand: #22d3ee;
+    --indopanet-brand-hover: #67e8f9;
+    --indopanet-brand-soft: rgba(34, 211, 238, 0.14);
+    --surface-canvas: #070d17;
+    --surface-chrome: #08101c;
+    --surface-panel: #0d1524;
+    --surface-elevated: #121d31;
+    --border-hairline: rgba(148, 163, 184, 0.16);
     --accent-brand: #06b6d4;
     --accent-brand-hover: #22d3ee;
     --accent-soft: rgba(6, 182, 212, 0.14);
@@ -188,3 +194,80 @@
   background: rgba(9, 14, 23, 0.88) !important;
   color: #94a3b8 !important;
 }
+
+/* Touch Mode ergonomics (tablets, iPads, phones) — zero impact in Desktop Mode */
+html[data-input-mode="touch"] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html[data-input-mode="touch"] .leaflet-container,
+html[data-input-mode="touch"] [role="menu"],
+html[data-input-mode="touch"] .indopanet-hud button {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+html[data-input-mode="touch"] .leaflet-container {
+  touch-action: none;
+}
+
+/* Mascot expressive mood animations (transform & filter only) */
+@keyframes mascot-float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-2.5px) scale(1.03); }
+}
+
+@keyframes mascot-think {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50% { transform: translateY(-3px) rotate(4deg); }
+}
+
+@keyframes mascot-happy {
+  0% { transform: translateY(0) scale(1); }
+  28% { transform: translateY(-5px) scale(1.1); }
+  52% { transform: translateY(0) scale(0.97); }
+  76% { transform: translateY(-2.5px) scale(1.05); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes mascot-sad-shake {
+  0%, 100% { transform: translate(0, 2px) rotate(0deg) scale(0.95); }
+  15% { transform: translate(-3px, 2px) rotate(-8deg) scale(0.95); }
+  30% { transform: translate(3px, 2px) rotate(8deg) scale(0.95); }
+  45% { transform: translate(-2px, 3px) rotate(-5deg) scale(0.94); }
+  65% { transform: translate(1.5px, 3px) rotate(4deg) scale(0.94); }
+  85% { transform: translate(0, 3px) rotate(-2deg) scale(0.94); }
+}
+
+.mascot-anim-idle {
+  animation: mascot-float 3.2s ease-in-out infinite;
+}
+
+.mascot-anim-loading,
+.mascot-anim-thinking {
+  animation: mascot-think 1.05s ease-in-out infinite;
+}
+
+.mascot-anim-success {
+  animation: mascot-happy 680ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.mascot-anim-error,
+.mascot-anim-sad {
+  animation: mascot-sad-shake 720ms ease-in-out 1;
+  filter: saturate(0.75);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-anim-idle,
+  .mascot-anim-loading,
+  .mascot-anim-thinking,
+  .mascot-anim-success,
+  .mascot-anim-error,
+  .mascot-anim-sad {
+    animation: none;
+  }
+}
+
+

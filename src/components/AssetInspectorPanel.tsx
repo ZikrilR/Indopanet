@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useSyncSpin } from '../hooks/useSyncSpin';
 import {
   ArrowLeftRight,
   ChevronDown,
@@ -232,6 +233,7 @@ export const AssetInspectorPanel: React.FC<AssetInspectorPanelProps> = ({
   onShowElevationProfile,
 }) => {
   const { lang, t } = useI18n();
+  const { triggerSpin, isSpinning } = useSyncSpin(700);
   const isId = lang === 'id';
   const conv = getUnitConversion(network.options.flowUnits, network.options.specificGravity);
   const fUnit = conv.flowLabel === 'LPS' ? 'l/s' : conv.flowLabel.toLowerCase();
@@ -2013,7 +2015,7 @@ export const AssetInspectorPanel: React.FC<AssetInspectorPanelProps> = ({
 
     return (
       <div key={`link-${singleLink.id}`} className="space-y-2.5">
-        {/* Header + Inline Action Icons (matches epanet-js toolbar row) */}
+        {/* Header + Inline Action Icons */}
         <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-7 h-7 rounded-md border border-slate-200 dark:border-slate-700 bg-[#F4F7FA] dark:bg-slate-800/80 text-[#0E7490] dark:text-cyan-300 flex items-center justify-center shrink-0">
@@ -2190,6 +2192,7 @@ export const AssetInspectorPanel: React.FC<AssetInspectorPanelProps> = ({
                     data-testid="inspector-sync-link-dem-btn"
                     disabled={isFetchingDem}
                     onClick={() => {
+                      triggerSpin('dem');
                       if (onFetchDemNodes) {
                         onFetchDemNodes([startNode.id, endNode.id]);
                       } else {
@@ -2202,7 +2205,7 @@ export const AssetInspectorPanel: React.FC<AssetInspectorPanelProps> = ({
                         : 'bg-amber-600 hover:bg-amber-700 text-white'
                     }`}
                   >
-                    <RefreshCw className={`w-3 h-3 ${isFetchingDem ? 'animate-spin' : ''}`} />
+                    <RefreshCw className={`w-3 h-3 ${isFetchingDem || isSpinning('dem') ? 'animate-spin' : ''}`} />
                     <span>
                       {isDemSynced
                         ? isId

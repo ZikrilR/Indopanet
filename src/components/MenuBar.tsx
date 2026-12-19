@@ -67,7 +67,7 @@ export const MenuBar: React.FC<MenuBarProps> = React.memo(({
   const fileLabel = activeLocalFileName || `${cleanName}.idpnet.json`;
 
   return (
-    <header className="h-10 shrink-0 bg-white dark:bg-[#090E17] border-b border-slate-200/90 dark:border-slate-800/90 px-2 sm:px-3 flex items-center justify-between gap-2 sm:gap-4 z-[620] select-none">
+    <header className="h-10 shrink-0 bg-[#F8FAFC] dark:bg-[#08101C] border-t-2 border-t-[#0B6E8C] dark:border-t-cyan-400 border-b border-slate-200/95 dark:border-slate-800/95 px-2 sm:px-3 flex items-center justify-between gap-2 sm:gap-4 z-[620] select-none">
       {/* Zone 1: Brand + Active Local File */}
       <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
         <button

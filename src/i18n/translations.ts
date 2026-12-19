@@ -392,6 +392,10 @@ export interface TranslationSchema {
     nextSlideAria: string;
     zoomSlideAria: string;
     toggleModulesLabel: string;
+    downloadPdfBtn: string;
+    downloadingPdf: string;
+    pdfReadyToast: string;
+    pdfErrorToast: string;
   };
   aiAgent: {
     ariaLabel: string;
@@ -442,6 +446,10 @@ export interface TranslationSchema {
     sendLabel: string;
     sendAria: string;
     stopAria: string;
+    feedbackHelpful: string;
+    feedbackRetry: string;
+    feedbackSavedThanks: string;
+    feedbackRetryingPrompt: string;
   };
   mascot: {
     name: string;
@@ -450,10 +458,12 @@ export interface TranslationSchema {
     statusWorking: string;
     statusReady: string;
     statusAlert: string;
+    statusSad: string;
     statusIdleTag: string;
     loadingDefault: string;
     successDefault: string;
     errorDefault: string;
+    sadDefault: string;
     idleTip1: string;
     idleTip2: string;
     idleTip3: string;
@@ -853,6 +863,10 @@ export const ID_TRANSLATIONS: TranslationSchema = {
     nextSlideAria: 'Slide berikutnya',
     zoomSlideAria: 'Perbesar slide screenshot',
     toggleModulesLabel: 'Daftar Modul',
+    downloadPdfBtn: 'Unduh Panduan PDF',
+    downloadingPdf: 'Menyusun PDF',
+    pdfReadyToast: 'Panduan lengkap PDF (100+ halaman) berhasil diunduh.',
+    pdfErrorToast: 'Gagal membuat berkas PDF. Silakan coba ulangi.',
   },
   aiAgent: {
     ariaLabel: 'Indopanet AI Agent (Khusus Web)',
@@ -891,7 +905,7 @@ export const ID_TRANSLATIONS: TranslationSchema = {
     clearChat: 'Bersihkan percakapan',
     closeAgent: 'Tutup AI Agent',
     welcomeTitle: 'Asisten Hidrolika & GIS Indopanet',
-    welcomeDesc: 'Tanyakan apa saja seputar fitur & keunggulan Indopanet (terinspirasi dari US EPA EPANET 2.2 & epanet-js), atau perintahkan saya membuat jaringan di peta, mengubah atribut pipa/node, menjalankan simulasi, atur Demand Scenarios, audit topologi, atur DEM/UTM/simbologi, hingga ekspor berkas.',
+    welcomeDesc: 'Tanyakan apa saja seputar fitur & keunggulan Indopanet (bertenaga US EPA EPANET 2.2 WebAssembly), atau perintahkan saya membuat jaringan di peta, mengubah atribut pipa/node, menjalankan simulasi, atur Demand Scenarios, audit topologi, atur DEM/UTM/simbologi, hingga ekspor berkas.',
     suggestedCommands: 'Contoh perintah cepat',
     quickPrompt1: 'Buat jaringan gravitasi di Bandung (1 reservoir + 3 junction) lalu simulasikan',
     quickPrompt2: 'Analisis masalah tekanan & kecepatan di jaringan saya saat ini',
@@ -903,18 +917,24 @@ export const ID_TRANSLATIONS: TranslationSchema = {
     sendLabel: 'Kirim',
     sendAria: 'Kirim ke AI Agent',
     stopAria: 'Hentikan permintaan',
+    feedbackHelpful: 'Membantu',
+    feedbackRetry: 'Kurang puas · Cari alternatif',
+    feedbackSavedThanks: 'Terima kasih!',
+    feedbackRetryingPrompt: 'Jawaban sebelumnya kurang sesuai. Tolong cari alternatif lain dengan memeriksa semua fitur dan tool Indopanet.',
   },
   mascot: {
     name: 'Maskot Indopanet',
-    widgetTitle: 'Maskot Tetesan Air Indopanet (Klik untuk tips)',
+    widgetTitle: 'Maskot Tetesan Air Indopanet (Klik untuk ganti tips)',
     widgetAria: 'Maskot Indopanet',
     statusWorking: 'Memproses',
     statusReady: 'Berhasil',
     statusAlert: 'Kendala',
-    statusIdleTag: 'Tetesan Air',
+    statusSad: 'Evaluasi Ulang',
+    statusIdleTag: 'Tips',
     loadingDefault: 'Menyusun jalur jalan & menghitung hidrolika EPANET 2.2...',
     successDefault: 'Selesai! Jaringan, vertex tikungan & hasil simulasi siap dicek di peta.',
     errorDefault: 'Permintaan terkendala. Silakan coba ulangi atau cek detail di atas.',
+    sadDefault: 'Maaf jawabanku belum pas. Aku sedang mencari alternatif lain dari semua tool Indopanet...',
     idleTip1: 'Siap bantu model pipa ikut jalan (vertices), DEM/UTM & simulasi EPANET 2.2.',
     idleTip2: 'Tips: Coba "Buat jaringan gravitasi di Bandung (1 reservoir + 3 junction) lalu simulasikan".',
     idleTip3: 'Tips: Tanyakan analisis tekanan, kecepatan, atau panduan fitur help.indopanet.',
@@ -1314,6 +1334,10 @@ export const EN_TRANSLATIONS: TranslationSchema = {
     nextSlideAria: 'Next slide',
     zoomSlideAria: 'Zoom screenshot slide',
     toggleModulesLabel: 'Modules',
+    downloadPdfBtn: 'Download PDF Guide',
+    downloadingPdf: 'Building PDF',
+    pdfReadyToast: 'Complete PDF handbook (100+ pages) downloaded successfully.',
+    pdfErrorToast: 'Failed to generate PDF handbook. Please try again.',
   },
   aiAgent: {
     ariaLabel: 'Indopanet AI Agent (Web Only)',
@@ -1352,7 +1376,7 @@ export const EN_TRANSLATIONS: TranslationSchema = {
     clearChat: 'Clear chat',
     closeAgent: 'Close AI Agent',
     welcomeTitle: 'Indopanet Hydraulic & GIS Assistant',
-    welcomeDesc: 'Ask me anything about Indopanet features and strengths (inspired by US EPA EPANET 2.2 & epanet-js), or ask me to build networks on the map, edit pipe/node attributes, run simulations, switch Demand Scenarios, audit topology, configure Indonesian DEM/UTM/symbology, and export files.',
+    welcomeDesc: 'Ask me anything about Indopanet features and strengths (powered by US EPA EPANET 2.2 WebAssembly), or ask me to build networks on the map, edit pipe/node attributes, run simulations, switch Demand Scenarios, audit topology, configure Indonesian DEM/UTM/symbology, and export files.',
     suggestedCommands: 'Suggested commands',
     quickPrompt1: 'Build a gravity network in Bandung (1 reservoir + 3 junctions) and run simulation',
     quickPrompt2: 'Analyze current network pressure & velocity issues',
@@ -1364,18 +1388,24 @@ export const EN_TRANSLATIONS: TranslationSchema = {
     sendLabel: 'Send',
     sendAria: 'Send to AI Agent',
     stopAria: 'Stop request',
+    feedbackHelpful: 'Helpful',
+    feedbackRetry: 'Not satisfied · Find alternative',
+    feedbackSavedThanks: 'Thanks!',
+    feedbackRetryingPrompt: 'The previous answer was not helpful enough. Please find an alternative approach by checking all Indopanet features and tools.',
   },
   mascot: {
     name: 'Indopanet Hydro-Bot',
-    widgetTitle: 'Indopanet Water-Drop Mascot (Click for tip)',
+    widgetTitle: 'Indopanet Water-Drop Mascot (Click for next tip)',
     widgetAria: 'Indopanet Mascot',
     statusWorking: 'Working',
     statusReady: 'Ready',
     statusAlert: 'Alert',
-    statusIdleTag: 'Water Drop',
+    statusSad: 'Rethinking',
+    statusIdleTag: 'Tips',
     loadingDefault: 'Tracing road corridors & solving EPANET 2.2 hydraulics...',
     successDefault: 'Done! Network, road vertices & simulation results are ready on the map.',
     errorDefault: 'Could not complete that step. Retry or check details above.',
+    sadDefault: 'Sorry that missed the mark. Checking all Indopanet tools for a better alternative...',
     idleTip1: 'Ready to model road-aligned pipes, DEM/UTM (46N–54S) & EPANET 2.2 runs.',
     idleTip2: 'Tip: Try "Build a gravity network in Bandung (1 reservoir + 3 junctions) and run simulation".',
     idleTip3: 'Tip: Ask me to analyze pressures, velocities, or explain help.indopanet tools.',

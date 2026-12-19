@@ -36,7 +36,7 @@
 
 **Indopanet** adalah aplikasi pemodelan jaringan distribusi air minum (*water distribution network*) dan kualitas air berbasis browser yang dirancang khusus untuk kebutuhan engineer, staf teknis PDAM/Perumda Air Minum, konsultan SPAM, mahasiswa, dan operator lapangan di Indonesia.
 
-Seluruh proses perhitungan hidrolika dijalankan langsung di sisi klien menggunakan mesin resmi **EPANET 2.2 WebAssembly (`epanet-js`)** tanpa kewajiban login maupun penyimpanan cloud. Proyek dapat disimpan dan diekspor secara lokal ke format standar industri (`.idpnet.json`, `.inp`, `.geojson`, `.csv`, `.xlsx`) serta dapat dipasang sebagai aplikasi mandiri (**PWA**) melalui tombol **Instal Aplikasi**.
+Seluruh proses perhitungan hidrolika dijalankan langsung di sisi klien menggunakan mesin resmi **EPANET 2.2 WebAssembly** (US EPA Public Domain / OWA) tanpa kewajiban login maupun penyimpanan cloud. Proyek dapat disimpan dan diekspor secara lokal ke format standar industri (`.idpnet.json`, `.inp`, `.geojson`, `.csv`, `.xlsx`) serta dapat dipasang sebagai aplikasi mandiri (**PWA**) melalui tombol **Instal Aplikasi**.
 
 ---
 

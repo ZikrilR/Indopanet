@@ -5,6 +5,7 @@ import type {
 } from './agentTools';
 import { buildWorkspaceContextSummary, executeIndopanetToolCall } from './agentTools';
 import {
+  type AgentMood,
   type AgentStatus,
   type FreeAiSlotConfig,
   getActiveFreeAiModelLabel,
@@ -12,7 +13,7 @@ import {
   type RouterContentMessage,
 } from '../ai/freeAiRouter';
 
-export type { AgentStatus, FreeAiSlotConfig };
+export type { AgentMood, AgentStatus, FreeAiSlotConfig };
 
 export interface RawGeminiPart {
   text?: string;
@@ -50,6 +51,7 @@ export interface RunAgentLoopParams {
   executionCallbacks: AgentExecutionCallbacks;
   onStatusChange?: (label: string) => void;
   onAgentStatusChange?: (status: AgentStatus) => void;
+  onMascotMoodChange?: (mood: AgentMood) => void;
   slotConfig?: FreeAiSlotConfig;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
@@ -65,6 +67,8 @@ export interface RunAgentLoopResult {
   temperatureUsed: number | null;
   attemptedModels: string[];
   agentStatus: AgentStatus;
+  mascotMood: AgentMood;
+  isAlternativeRetry?: boolean;
 }
 
 export async function runIndopanetAgentLoop(
@@ -75,6 +79,7 @@ export async function runIndopanetAgentLoop(
   const fetchFn = params.fetchImpl;
 
   params.onAgentStatusChange?.('loading');
+  params.onMascotMoodChange?.('thinking');
 
   const nextContents: RawGeminiContent[] = [
     ...params.history,
@@ -87,16 +92,42 @@ export async function runIndopanetAgentLoop(
   let modelUsed = getActiveFreeAiModelLabel(params.slotConfig);
   let providerUsed = 'local';
   let temperatureUsed: number | null = null;
+  let lastMood: AgentMood = 'success';
+  let isAlternativeRetry = false;
   let loops = 0;
+
+  // Synchronous shadow state prevents React batched-state lag between chained tool calls
+  let workingNetwork = params.executionCallbacks.getNetwork();
+  let workingSimResult = params.executionCallbacks.getSimResult();
+  let workingViewport = params.executionCallbacks.getViewportCenter();
+
+  const syncedCallbacks: AgentExecutionCallbacks = {
+    ...params.executionCallbacks,
+    getNetwork: () => workingNetwork,
+    setNetworkState: (updater) => {
+      workingNetwork = updater(workingNetwork);
+      params.executionCallbacks.setNetworkState(updater);
+    },
+    getSimResult: () => workingSimResult,
+    setSimResultState: (res) => {
+      workingSimResult = res;
+      params.executionCallbacks.setSimResultState(res);
+    },
+    getViewportCenter: () => workingViewport,
+    flyTo: (lat, lng, zoom) => {
+      workingViewport = { lat, lng, zoom };
+      params.executionCallbacks.flyTo(lat, lng, zoom);
+    },
+  };
 
   try {
     while (loops < maxTurns) {
       loops += 1;
       const liveSnapshotDeps: AgentWorkspaceSnapshotDeps = {
         ...params.snapshotDeps,
-        network: params.executionCallbacks.getNetwork(),
-        simResult: params.executionCallbacks.getSimResult(),
-        viewportCenter: params.executionCallbacks.getViewportCenter(),
+        network: workingNetwork,
+        simResult: workingSimResult,
+        viewportCenter: workingViewport,
       };
       const workspaceContext = buildWorkspaceContextSummary(liveSnapshotDeps);
       const data = await routeFreeAiChat({
@@ -111,6 +142,8 @@ export async function runIndopanetAgentLoop(
       if (data.model) modelUsed = data.model;
       if (data.provider) providerUsed = data.provider;
       if (typeof data.temperature !== 'undefined') temperatureUsed = data.temperature;
+      if (data.mascotMood) lastMood = data.mascotMood;
+      if (data.isAlternativeRetry) isAlternativeRetry = true;
       for (const m of data.attemptedModels) {
         if (!allAttemptedModels.includes(m)) {
           allAttemptedModels.push(m);
@@ -134,7 +167,7 @@ export async function runIndopanetAgentLoop(
         );
         const { result, actionLabel } = await executeIndopanetToolCall(
           fc as AgentFunctionCall,
-          params.executionCallbacks
+          syncedCallbacks
         );
         executedActions.push(actionLabel);
         functionResponseParts.push({
@@ -156,6 +189,7 @@ export async function runIndopanetAgentLoop(
     }
 
     params.onAgentStatusChange?.('success');
+    params.onMascotMoodChange?.(lastMood);
 
     return {
       replyText:
@@ -170,12 +204,16 @@ export async function runIndopanetAgentLoop(
       temperatureUsed,
       attemptedModels: allAttemptedModels,
       agentStatus: 'success',
+      mascotMood: lastMood,
+      isAlternativeRetry,
     };
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') {
       params.onAgentStatusChange?.('idle');
+      params.onMascotMoodChange?.('idle');
     } else {
       params.onAgentStatusChange?.('error');
+      params.onMascotMoodChange?.('sad');
     }
     throw err;
   }

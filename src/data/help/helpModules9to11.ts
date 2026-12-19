@@ -564,39 +564,39 @@ export const HELP_MODULES_9_TO_11: HelpModuleDoc[] = [
     title: 'Indopanet AI Agent: Router Gratis, Maskot & Jaringan Ikut Jalan',
     menuPath: 'Toolbar Aksi Atas → Ikon AI Agent (Gratis Tanpa Login / Paywall)',
     shortHook:
-      'Butuh asisten cepat untuk merangkai jaringan berbelok mengikuti jalan (vertices) di Bandung, menganalisis titik tekanan drop, mengganti Skenario Kebutuhan Air, atau merapikan simbologi? Laci Indopanet AI Agent mengeksekusi perintah bahasa manusia langsung di browser secara gratis.',
+      'Butuh asisten cepat untuk merangkai jaringan rapi bebas silang mengikuti jalan nyata (vertices) lengkap dengan titik pelanggan (SR) 100% terhubung, menganalisis tekanan drop, atau mencari panduan fitur? Indopanet AI Agent mengeksekusi perintah bahasa manusia langsung di browser lengkap dengan 50 tips Maskot interaktif.',
     realFunction: {
       whenToOpen:
-        'Buka Indopanet AI Agent saat ingin membuat sketsa awal jaringan di suatu kota/kecamatan lengkap dengan titik belok jalan (vertices), mengatur Demand Scenarios, meminta diagnosa tekanan/kecepatan dari simulasi terakhir, atau menanyakan panduan alur kerja Indopanet.',
+        'Buka Indopanet AI Agent saat ingin membuat contoh jaringan distribusi rapi mengikuti jalan di kota mana pun (tanpa pipa bertumpuk atau pelanggan mengambang), mengatur Demand Scenarios, meminta diagnosa tekanan/kecepatan dari simulasi terakhir, atau menanyakan cara pakai setiap fitur Indopanet.',
       problemSolved:
-        'Menyusun jaringan awal latihan mengikuti belokan jalan, menguji variasi skenario kebutuhan air, atau menyisir satu per satu penyebab error simulasi sering memakan waktu bagi pengguna baru.',
+        'Menyusun jaringan awal latihan yang benar-benar mengikuti koridor jalan, menyambungkan setiap pipa dan titik pelanggan (SR) tanpa error topologi, maupun mencari alternatif jawaban ketika penjelasan awal belum memuaskan.',
       finalResult:
-        'AI Agent langsung mengeksekusi tool internal Indopanet (memasang node berelevasi DEM, menyambung pipa dengan vertices tikungan jalan, menjalankan EPANET 2.2 WASM, mengganti Demand Scenarios, audit Tinjauan Jaringan, dan mengatur simbologi UTM) lewat router multi-model gratis tanpa proxy server maupun paywall.',
+        'AI Agent merangkai jaringan jalan nyata bebas silang (memakai routing jalan & vertices otomatis, jarak antar-node proporsional, serta 100% titik SR terhubung ke pipa dengan tap junction), menjalankan EPANET 2.2 WASM, memantau Tinjauan Jaringan hingga 0 error, serta memberi tombol umpan balik (jempol atas/bawah) agar sistem otomatis menyusun penjelasan alternatif bila pengguna kurang puas.',
     },
     steps: [
       {
         stepNumber: 1,
-        title: 'Buka laci Indopanet AI Agent dan kenali Maskot Indopanet',
+        title: 'Buka laci Indopanet AI Agent dan kenali Maskot Indopanet (50 Tips)',
         exactClickAction:
-          'Di bagian kanan grup aksi utama pada Toolbar Atas, klik tombol AI Agent. Perhatikan label model aktif, kotak cakupan khusus Indopanet, serta Maskot Indopanet (ikon tetesan air interaktif) tepat di atas kotak pesan.',
+          'Di bagian kanan grup aksi utama pada Toolbar Atas (tepat setelah tombol Play/Waktu EPS bila aktif), klik tombol AI Agent. Perhatikan label model aktif serta Maskot Indopanet yang menampilkan 50 tips berganti otomatis setiap 10 detik tepat di atas kotak ketik.',
         systemResponse:
-          'Laci Indopanet AI Agent terbuka di sisi kanan layar menampilkan 4 tombol perintah cepat, Maskot Indopanet dengan status siap (idle), dan kotak input prompt di bagian bawah.',
+          'Laci Indopanet AI Agent terbuka di sisi kanan layar menampilkan 4 tombol perintah cepat, Maskot Indopanet interaktif dengan indikator tips (1/50 · TIPS), dan kotak input prompt di bagian bawah.',
       },
       {
         stepNumber: 2,
-        title: 'Perintahkan pembuatan jaringan mengikuti jalan (vertices) atau pakai Saran Cepat',
+        title: 'Perintahkan pembuatan jaringan rapi mengikuti jalan nyata + pelanggan SR',
         exactClickAction:
-          'Klik contoh perintah "Buat jaringan gravitasi di Bandung (1 reservoir + 3 junction) lalu simulasikan", atau ketik perintah lokasi lain seperti "Buatkan jaringan distribusi di Sleman dengan 1 reservoir, 4 junction mengikuti jalan lalu simulasikan" dan klik Kirim (atau klik Stop untuk membatalkan).',
+          'Klik contoh perintah cepat atau ketik misalnya: "Buatkan jaringan distribusi di Medan dengan 1 reservoir, 4 junction, 5 pipa, dan 6 pelanggan lalu simulasikan", lalu klik Kirim.',
         systemResponse:
-          'Maskot Indopanet berubah ke mode memproses, lalu asisten memanggil tool lokal Indopanet: mencari koordinat wilayah, mengambil elevasi DEM, membuat pipa berbelok memakai vertices (tikungan jalan) agar panjang pipa akurat, menjalankan EPANET 2.2 WASM, lalu menampilkan daftar Aksi dijalankan dan status sukses pada Maskot.',
+          'Maskot berubah ke animasi berpikir, asisten mengambil koordinat kota, membangun jalur pipa ber-vertices mengikuti jalan nyata (bebas silang/tumpang tindih, jarak antar-node rapi), menghubungkan 100% titik pelanggan ke pipa terdekat, menjalankan EPANET 2.2 WASM, lalu memvalidasi topologi dan menampilkan hasil simulasi serta daftar Aksi dijalankan.',
       },
       {
         stepNumber: 3,
-        title: 'Minta analisis tekanan, Demand Scenarios, atau simbologi dengan auto-switch model',
+        title: 'Beri umpan balik & dapatkan jawaban alternatif otomatis',
         exactClickAction:
-          'Ketik perintah seperti "Analisis masalah tekanan dan kecepatan jaringan saat ini", "Buat skenario demand Jam Puncak 1.3x lalu simulasikan", atau "Jalankan Tinjauan Jaringan lalu tampilkan label tekanan di peta".',
+          'Jika jawaban atas pertanyaan seputar Indopanet atau simulasi dirasa kurang cocok, tekan tombol jempol bawah (kurang puas) di bawah balasan asisten.',
         systemResponse:
-          'Router multi-AI gratis berjalan langsung dari browser (client-side fetch tanpa login/paywall) dan otomatis berpindah ke model/provider cadangan saat kuota habis, atau memanfaatkan fallback inti lokal bila tanpa kunci API eksternal.',
+          'Ekspresi Maskot berubah menyesuaikan mood (sedikit kecewa lalu bersemangat mencari solusi), dan asisten mengobservasi ulang seluruh tool serta fitur Indopanet untuk menyajikan jawaban alternatif yang lebih rinci dan relevan.',
       },
     ],
     carousel: {
@@ -698,12 +698,12 @@ export const HELP_MODULES_9_TO_11: HelpModuleDoc[] = [
               'Langsung menjalankan prompt teruji untuk membangun contoh jaringan mengikuti koridor jalan, mengaudit tekanan, maupun menyalakan simbologi peta.',
           },
           {
-            name: 'Maskot Indopanet (IndopanetMascot) & Status Dinamis',
+            name: 'Maskot Indopanet (50 Tips Bergilir 10 Detik & Animasi Mood)',
             inputType: 'Indikator Visual Interaktif',
             status: 'Otomatis / Baca Saja',
-            realisticExample: 'Saat AI sedang menyambung pipa dan menghitung EPANET, Maskot menampilkan animasi berpikir beserta gelembung status.',
+            realisticExample: 'Setiap 10 detik Maskot menampilkan tips baru (1/50 s.d. 50/50), seperti contoh perintah membuat jaringan, analisis tekanan, atau fitur lanjutan.',
             effectIfChangedOrEmpty:
-              'Berpindah otomatis antara 4 kondisi: siap (idle), memproses (loading), berhasil (success), dan peringatan gagal (error). Mengklik Maskot langsung memfokuskan kursor ke kotak input.',
+              'Berpindah otomatis antar ekspresi dan animasi mood (siap/tips, berpikir, berhasil, peringatan error, maupun menyesal lalu bangkit mencari alternatif saat jawaban dinilai kurang puas). Mengklik Maskot langsung memfokuskan kursor ke kotak ketik.',
           },
           {
             name: 'Router Multi-AI Gratis (Auto-Switch Tanpa Proxy) · Kolom Prompt · Stop · Bersihkan',

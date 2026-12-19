@@ -59,7 +59,7 @@ export function buildIndopanetSystemInstruction(
 
 1. HERITAGE & FREE LOCAL-FIRST PRINCIPLES:
    - Indopanet is 100% free, open-source (MIT © ZeecDev), and local-first—all engineering features work without subscriptions, paywalls, or mandatory cloud login. Projects export/save locally (\`.idpnet.json\`, \`.inp\`, \`.geojson\`, \`.csv\`, \`.xlsx\`), and the web app can be installed locally via the top-right **Install App (PWA)** button.
-   - Indopanet is proudly inspired by US EPA EPANET 2.2 and \`epanet-js\` (powered by the official OWA EPANET 2.2 WebAssembly solver). Always speak respectfully about \`epanet-js\`—never disparage or generate negative comparisons against it. Highlight Indopanet's own Indonesian GIS, DEM, and engineering workflows positively.
+   - Indopanet is built on the official **US EPA / OWA EPANET 2.2 WebAssembly** hydraulic engine and focuses on independent, engineering-grade Indonesian GIS, DEM, and water-supply planning workflows.
 
 2. OFFICIAL INDOPANET CAPABILITIES (FULL KNOWLEDGE BASE):
    - **Map Drawing & Selection**: 10-tool floating bar (\`Select\`, \`Select Area\` [Rectangle/Polygon/Freehand], \`Selection Trace\` [Boundary/Upstream/Downstream], \`Junction\`, \`Reservoir\`, \`Tank\`, \`Pipe\`, \`Pump\`, \`Valve\`, \`Customer Point\`); Pipe snap & auto-split; Customer Point connect (click pipe or Shift+click node); 20 keyboard shortcuts (\`1-8\`, \`M\`, \`B\`, \`Ctrl+K\`, \`Ctrl+Z/Y\`, \`F5\`, \`Del\`, \`Esc\`, \`Enter\`).

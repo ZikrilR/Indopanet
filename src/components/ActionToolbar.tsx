@@ -267,7 +267,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
   const currentTs = timesteps[timestepIndex] ?? timesteps[0];
 
   return (
-    <div className="min-h-10 xl:h-10 shrink-0 bg-[#F4F7FA] dark:bg-[#0D131F] border-b border-slate-200/90 dark:border-slate-800/90 px-1.5 sm:px-2 lg:px-3 py-1 xl:py-0 flex flex-wrap items-center justify-between gap-1 lg:gap-2 z-[610] select-none overflow-visible">
+    <div className="min-h-10 xl:h-10 shrink-0 bg-[#EEF3F8] dark:bg-[#0B1422] border-b border-slate-200/95 dark:border-slate-800/95 px-1.5 sm:px-2 lg:px-3 py-1 xl:py-0 flex flex-wrap items-center justify-between gap-1 lg:gap-2 z-[610] select-none overflow-visible">
       {/* Hidden file inputs */}
       <input
         ref={inpRef}
@@ -306,7 +306,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
 
       {/* Left Toolbar Group */}
       <div className="flex flex-wrap items-center gap-0.5 lg:gap-1 min-w-0">
-        {/* File Dropdown (1:1 epanet-js nested submenus + 100% local disk) */}
+        {/* File Dropdown (Indopanet nested submenus + 100% local disk) */}
         <div ref={fileWrapRef} className="relative">
           <button
             type="button"
@@ -1024,55 +1024,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           <FileText className="w-4 h-4" />
         </button>
 
-        {showAiAgent && onToggleAiAgent && (
-          <button
-            type="button"
-            onClick={onToggleAiAgent}
-            aria-pressed={aiAgentOpen}
-            title={
-              lang === 'id'
-                ? 'Indopanet AI Agent (Khusus Web)'
-                : 'Indopanet AI Agent (Web Only)'
-            }
-            aria-label={lang === 'id' ? 'AI Agent' : 'AI Agent'}
-            className={`flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium rounded-md border transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
-              aiAgentOpen
-                ? 'bg-slate-900 dark:bg-cyan-500/20 text-white dark:text-cyan-200 border-slate-900 dark:border-cyan-400/60'
-                : 'text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border-slate-200/95 dark:border-slate-700/80'
-            }`}
-          >
-            <Bot className={`w-3.5 h-3.5 shrink-0 ${aiAgentOpen ? 'text-cyan-400' : 'text-[#0E7490] dark:text-cyan-400'}`} />
-            <span>AI Agent</span>
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={onOpenDonateModal}
-          title={lang === 'id' ? 'Dukung Pengembangan Indopanet' : 'Support Indopanet Development'}
-          aria-label={lang === 'id' ? 'Donasi' : 'Donate'}
-          className="flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border border-slate-200/95 dark:border-slate-700/80 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
-        >
-          <Heart className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
-          <span>{lang === 'id' ? 'Donasi' : 'Donate'}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenFeedbackModal}
-          title={
-            lang === 'id'
-              ? 'Pelaporan Bug, Error & Saran'
-              : 'Report Bugs, Errors & Feedback'
-          }
-          aria-label={lang === 'id' ? 'Lapor & Saran' : 'Report & Feedback'}
-          className="flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border border-slate-200/95 dark:border-slate-700/80 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
-        >
-          <MessageSquareWarning className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
-          <span>{lang === 'id' ? 'Lapor & Saran' : 'Feedback'}</span>
-        </button>
-
-        {/* Inline EPS Time Browser */}
+        {/* Inline EPS Time Browser (before AI Agent when 24h/EPS simulation is active) */}
         {timesteps.length > 1 && currentTs && (
           <>
             <div className="h-4 w-px bg-sky-200/80 dark:bg-slate-700 mx-0.5 hidden sm:block" />
@@ -1131,8 +1083,57 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                 ))}
               </select>
             </div>
+            <div className="h-4 w-px bg-sky-200/80 dark:bg-slate-700 mx-0.5 hidden sm:block" />
           </>
         )}
+
+        {showAiAgent && onToggleAiAgent && (
+          <button
+            type="button"
+            onClick={onToggleAiAgent}
+            aria-pressed={aiAgentOpen}
+            title={
+              lang === 'id'
+                ? 'Indopanet AI Agent (Khusus Web)'
+                : 'Indopanet AI Agent (Web Only)'
+            }
+            aria-label={lang === 'id' ? 'AI Agent' : 'AI Agent'}
+            className={`flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium rounded-md border transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
+              aiAgentOpen
+                ? 'bg-slate-900 dark:bg-cyan-500/20 text-white dark:text-cyan-200 border-slate-900 dark:border-cyan-400/60'
+                : 'text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border-slate-200/95 dark:border-slate-700/80'
+            }`}
+          >
+            <Bot className={`w-3.5 h-3.5 shrink-0 ${aiAgentOpen ? 'text-cyan-400' : 'text-[#0E7490] dark:text-cyan-400'}`} />
+            <span>AI Agent</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={onOpenDonateModal}
+          title={lang === 'id' ? 'Dukung Pengembangan Indopanet' : 'Support Indopanet Development'}
+          aria-label={lang === 'id' ? 'Donasi' : 'Donate'}
+          className="flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border border-slate-200/95 dark:border-slate-700/80 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
+        >
+          <Heart className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
+          <span>{lang === 'id' ? 'Donasi' : 'Donate'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenFeedbackModal}
+          title={
+            lang === 'id'
+              ? 'Pelaporan Bug, Error & Saran'
+              : 'Report Bugs, Errors & Feedback'
+          }
+          aria-label={lang === 'id' ? 'Lapor & Saran' : 'Report & Feedback'}
+          className="flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border border-slate-200/95 dark:border-slate-700/80 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
+        >
+          <MessageSquareWarning className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+          <span>{lang === 'id' ? 'Lapor & Saran' : 'Feedback'}</span>
+        </button>
       </div>
 
       {/* Right Toolbar Group: Search + Panel Toggles */}

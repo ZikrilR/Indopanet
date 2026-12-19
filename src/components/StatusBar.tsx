@@ -73,7 +73,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   return (
     <footer
       aria-label={lang === 'id' ? 'Status Simulasi dan Skenario' : 'Simulation & Scenario Status'}
-      className="h-7 shrink-0 w-full max-w-full bg-[#F4F7FA] dark:bg-[#090E17] border-t border-slate-200/90 dark:border-slate-800/90 flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300 select-none z-[610] overflow-x-auto overflow-y-hidden"
+      className="h-7 shrink-0 w-full max-w-full bg-[#EEF3F8] dark:bg-[#08101C] border-t border-slate-200/95 dark:border-slate-800/95 flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300 select-none z-[610] overflow-x-auto overflow-y-hidden"
     >
       <div className="flex items-center h-full shrink-0">
         {/* Enable Scenarios Button */}

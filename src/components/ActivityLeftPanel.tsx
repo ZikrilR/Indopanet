@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useSyncSpin } from '../hooks/useSyncSpin';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -33,7 +34,7 @@ import {
 } from '../engine/types';
 import {
   computeZoneSummaries,
-  EPANETJS_EXAMPLE_SCRIPTS,
+  INDOPANET_EXAMPLE_SCRIPTS,
   generateScriptFromPrompt,
   runNetworkReview,
 } from '../engine/reviewAndTools';
@@ -72,6 +73,7 @@ export interface ActivityLeftPanelProps {
   onFocusBookmark: (bm: MapBookmark) => void;
   onDeleteBookmark: (id: string) => void;
   externalReviewTrigger?: number;
+  onNotify?: (message: string) => void;
 }
 
 export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
@@ -101,7 +103,9 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
   onFocusBookmark,
   onDeleteBookmark,
   externalReviewTrigger = 0,
+  onNotify,
 }) => {
+  const { triggerSpin, isSpinning } = useSyncSpin(700);
   const [proximityTolM, setProximityTolM] = useState(12);
   const [reviewReport, setReviewReport] = useState<NetworkReviewReport | null>(null);
   const [expandedCategory, setExpandedCategory] = useState<string | null>('orphan');
@@ -210,7 +214,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
       <div
         role="tablist"
         aria-label={lang === 'id' ? 'Panel Aktivitas Kiri' : 'Left Activity Bar'}
-        className="w-11 shrink-0 bg-[#F4F7FA] dark:bg-[#090E17] border-r border-slate-200/90 dark:border-slate-800/90 flex flex-col items-center py-2 gap-1.5 select-none"
+        className="w-11 shrink-0 bg-[#EEF3F8] dark:bg-[#08101C] border-r border-slate-200/95 dark:border-slate-800/95 flex flex-col items-center py-2 gap-1.5 select-none"
       >
         <button
           type="button"
@@ -226,9 +230,9 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
               if (!reviewReport) handleRunReview();
             }
           }}
-          className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
+          className={`relative w-8 h-8 flex items-center justify-center rounded-[6px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
             isOpen && activeTab === 'review'
-              ? 'bg-white dark:bg-[#162235] text-[#0E7490] dark:text-cyan-400 border border-slate-200 dark:border-slate-700'
+              ? 'bg-white dark:bg-[#121D31] text-[#0B6E8C] dark:text-cyan-300 border border-[#0B6E8C]/35 dark:border-cyan-400/45 shadow-xs'
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
           }`}
         >
@@ -248,9 +252,9 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
               onToggleOpen(true);
             }
           }}
-          className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
+          className={`relative w-8 h-8 flex items-center justify-center rounded-[6px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
             isOpen && activeTab === 'collections'
-              ? 'bg-white dark:bg-[#162235] text-[#0E7490] dark:text-cyan-400 border border-slate-200 dark:border-slate-700'
+              ? 'bg-white dark:bg-[#121D31] text-[#0B6E8C] dark:text-cyan-300 border border-[#0B6E8C]/35 dark:border-cyan-400/45 shadow-xs'
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
           }`}
         >
@@ -270,9 +274,9 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
               onToggleOpen(true);
             }
           }}
-          className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
+          className={`relative w-8 h-8 flex items-center justify-center rounded-[6px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
             isOpen && activeTab === 'scripts'
-              ? 'bg-white dark:bg-[#162235] text-[#0E7490] dark:text-cyan-400 border border-slate-200 dark:border-slate-700'
+              ? 'bg-white dark:bg-[#121D31] text-[#0B6E8C] dark:text-cyan-300 border border-[#0B6E8C]/35 dark:border-cyan-400/45 shadow-xs'
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
           }`}
         >
@@ -319,12 +323,21 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
-                        onClick={() => handleRunReview('connectivity')}
+                        onClick={() => {
+                          triggerSpin('connectivity');
+                          handleRunReview('connectivity');
+                          const count = computeConnectivitySubnetworks(network).length;
+                          onNotify?.(
+                            lang === 'en'
+                              ? `Connectivity trace refreshed (${count} sub-network${count === 1 ? '' : 's'}).`
+                              : `Jejak konektivitas disinkronkan (${count} sub-jaringan).`
+                          );
+                        }}
                         aria-label={lang === 'id' ? 'Segarkan jejak konektivitas' : 'Refresh connectivity trace'}
                         title={lang === 'id' ? 'Segarkan' : 'Refresh'}
                         className="p-1 rounded text-slate-500 hover:text-sky-700 dark:hover:text-cyan-300 hover:bg-sky-50 dark:hover:bg-slate-800 transition-colors"
                       >
-                        <RefreshCw className="w-3.5 h-3.5" />
+                        <RefreshCw className={`w-3.5 h-3.5 ${isSpinning('connectivity') ? 'animate-spin' : ''}`} />
                       </button>
                       <button
                         type="button"
@@ -435,10 +448,25 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
-                        onClick={() => handleRunReview()}
+                        onClick={() => {
+                          triggerSpin('review');
+                          const rep = runNetworkReview(network, proximityTolM, lang);
+                          setReviewReport(rep);
+                          const total =
+                            rep.orphans.length +
+                            rep.proximity.length +
+                            rep.crossingPipes.length +
+                            rep.disconnectedSubnets.length +
+                            rep.attributeIssues.length;
+                          onNotify?.(
+                            lang === 'en'
+                              ? `Network review synced (${total} finding${total === 1 ? '' : 's'}).`
+                              : `Tinjauan jaringan diperiksa (${total} temuan).`
+                          );
+                        }}
                         className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-sky-700 dark:text-cyan-300 bg-sky-50 dark:bg-sky-950/50 hover:bg-sky-100 dark:hover:bg-sky-900/60 rounded"
                       >
-                        <RefreshCw className="w-3 h-3" />
+                        <RefreshCw className={`w-3 h-3 ${isSpinning('review') ? 'animate-spin' : ''}`} />
                         <span>{lang === 'id' ? 'Periksa' : 'Run checks'}</span>
                       </button>
                       <button
@@ -994,7 +1022,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                   className="w-full flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2"
                 >
                   <span>
-                    {lang === 'id' ? 'Contoh Skrip' : 'Examples'} ({EPANETJS_EXAMPLE_SCRIPTS.length})
+                    {lang === 'id' ? 'Contoh Skrip' : 'Examples'} ({INDOPANET_EXAMPLE_SCRIPTS.length})
                   </span>
                   {examplesExpanded ? (
                     <ChevronDown className="w-3.5 h-3.5" />
@@ -1005,7 +1033,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
 
                 {examplesExpanded && (
                   <div className="space-y-1">
-                    {EPANETJS_EXAMPLE_SCRIPTS.map((ex) => {
+                    {INDOPANET_EXAMPLE_SCRIPTS.map((ex) => {
                       const localizedTitle = lang === 'id' ? (ex.titleId || ex.title) : ex.title;
                       const localizedDesc = lang === 'id' ? ex.description : (ex.descriptionEn || ex.description);
                       return (

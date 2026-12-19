@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EN_TRANSLATIONS, getTranslations, ID_TRANSLATIONS } from './translations';
 import { buildEmptyNetwork } from '../engine/pipeLibraryPresets';
 import { DEMO_SIMULATION_SCENARIOS } from '../engine/demoNetworks';
-import { EPANETJS_EXAMPLE_SCRIPTS, runNetworkReview } from '../engine/reviewAndTools';
+import { INDOPANET_EXAMPLE_SCRIPTS, runNetworkReview } from '../engine/reviewAndTools';
 
 function collectKeys(obj: unknown, prefix = ''): string[] {
   if (typeof obj !== 'object' || obj === null) return [];
@@ -82,8 +82,8 @@ test('runNetworkReview localizes issue titles and details in both ID and EN', ()
   assert.match(enRep.disconnectedSubnets[0].title, /No supply source/);
 });
 
-test('EPANETJS_EXAMPLE_SCRIPTS entries provide both Indonesian and English metadata', () => {
-  for (const item of EPANETJS_EXAMPLE_SCRIPTS) {
+test('INDOPANET_EXAMPLE_SCRIPTS entries provide both Indonesian and English metadata', () => {
+  for (const item of INDOPANET_EXAMPLE_SCRIPTS) {
     assert.ok(item.title && item.title.trim().length > 0, `Missing EN title for ${item.id}`);
     assert.ok(item.titleId && item.titleId.trim().length > 0, `Missing ID titleId for ${item.id}`);
     assert.ok(item.description && item.description.trim().length > 0, `Missing ID description for ${item.id}`);
@@ -113,8 +113,8 @@ test('all 15 DEMO_SIMULATION_SCENARIOS have full non-empty EN and ID localizatio
 });
 
 test('aiAgent, mascot, helpChrome, and mapTools hydraulic tooltips are properly localized in EN and ID', () => {
-  assert.equal(ID_TRANSLATIONS.mascot.statusIdleTag, 'Tetesan Air');
-  assert.equal(EN_TRANSLATIONS.mascot.statusIdleTag, 'Water Drop');
+  assert.equal(ID_TRANSLATIONS.mascot.statusIdleTag, 'Tips');
+  assert.equal(EN_TRANSLATIONS.mascot.statusIdleTag, 'Tips');
   assert.equal(ID_TRANSLATIONS.helpChrome.moduleBadgePlural, 'MODUL');
   assert.equal(EN_TRANSLATIONS.helpChrome.moduleBadgePlural, 'MODULES');
   assert.ok(ID_TRANSLATIONS.aiAgent.localKeyGuide.includes('localStorage'));

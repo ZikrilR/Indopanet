@@ -348,9 +348,13 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
 
     if (!network.coordinateBounds?.isSchematic) {
       const tileUrl = darkMode
-        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-        : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
-      L.tileLayer(tileUrl, { maxNativeZoom: 18, maxZoom: 24 }).addTo(map);
+        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+        : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+      L.tileLayer(tileUrl, {
+        maxNativeZoom: 16,
+        maxZoom: 24,
+        attribution: '&copy; Esri, HERE, Garmin',
+      }).addTo(map);
     }
 
     if (info.polyline) {

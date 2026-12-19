@@ -37,7 +37,7 @@ export { SimulationSettingsModal } from './SimulationSettingsModal';
 export type { SimulationSettingsModalProps } from './SimulationSettingsModal';
 
 /* =========================================================
-   1. Welcome Modal (Exact epanet-js structure, 100% Local, No Demo Networks)
+   1. Welcome Modal (Indopanet Studio Launch, 100% Local)
    ========================================================= */
 export interface WelcomeModalProps {
   isOpen: boolean;
@@ -404,7 +404,7 @@ export const ExportGeoJsonModal: React.FC<ExportGeoJsonModalProps> = ({
 /* OperationalDataModal moved to ./OperationalDataModal.tsx */
 
 /* =========================================================
-   4. Simulation Complete & Report Modal (Exact epanet-js dialog)
+   4. Simulation Complete & Report Modal (Indopanet EPANET 2.2 dialog)
    ========================================================= */
 export interface SimulationReportModalProps {
   isOpen: boolean;
@@ -1211,14 +1211,13 @@ export const AboutLicenseModal: React.FC<{
               <>
                 <strong>Indopanet</strong> is an open-source water distribution network hydraulics &amp;
                 water quality modeling tool tailored for <strong>Indonesia</strong> (94.5°–141.5° E,
-                -11.5°–6.5° S), built on US EPA EPANET 2.2 and{' '}
-                <span className="font-mono">epanet-js</span> patterns.
+                -11.5°–6.5° S), powered by the official <strong>US EPA EPANET 2.2 WebAssembly</strong> engine.
               </>
             ) : (
               <>
                 <strong>Indopanet</strong> adalah perangkat lunak pemodelan hidrolika &amp; kualitas air jaringan
                 distribusi air minum khusus wilayah <strong>Indonesia</strong> (94.5°–141.5° BT, -11.5°–6.5° LS),
-                terinspirasi oleh US EPA EPANET 2.2 dan <span className="font-mono">epanet-js</span>.
+                ditenagai mesin resmi <strong>US EPA EPANET 2.2 WebAssembly</strong>.
               </>
             )}
           </p>
@@ -1250,7 +1249,7 @@ export const AboutLicenseModal: React.FC<{
           </div>
           <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#090E17] border border-slate-200 dark:border-slate-800 font-mono text-[10px] space-y-1 text-slate-600 dark:text-slate-400">
             <div className="font-bold text-slate-800 dark:text-slate-200">
-              MIT License — Copyright (c) 2025 ZeecDev
+              MIT License — Copyright (c) 2025-2026 ZeecDev
             </div>
             <div>
               Permission is hereby granted, free of charge, to any person obtaining a copy of this software and

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useSyncSpin } from '../hooks/useSyncSpin';
 import { Activity, Compass, MapPin, Mountain, PlusCircle, RefreshCw, X } from 'lucide-react';
 import {
   ElevationSourceId,
@@ -87,6 +88,7 @@ export const ElevationProfileModal: React.FC<ElevationProfileModalProps> = React
   onToggleDisplayCrs,
 }) => {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const { triggerSpin, isSpinning } = useSyncSpin(700);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const demCacheVersion = useSyncExternalStore(
     subscribeDemCache,
@@ -197,7 +199,7 @@ export const ElevationProfileModal: React.FC<ElevationProfileModalProps> = React
     return pt ? { idx, pt } : null;
   };
 
-  const handleMouseMoveSvg = (e: React.MouseEvent<SVGSVGElement>) => {
+  const handlePointerMoveSvg = (e: React.PointerEvent<SVGSVGElement>) => {
     const resolved = getSampleAtClientX(e.clientX);
     if (!resolved) return;
     setHoverIndex(resolved.idx);
@@ -206,7 +208,23 @@ export const ElevationProfileModal: React.FC<ElevationProfileModalProps> = React
     }
   };
 
-  const handleMouseLeaveSvg = () => {
+  const handlePointerDownSvg = (e: React.PointerEvent<SVGSVGElement>) => {
+    const resolved = getSampleAtClientX(e.clientX);
+    if (!resolved) return;
+    setHoverIndex(resolved.idx);
+    if (onFocusPoint) {
+      onFocusPoint(resolved.pt);
+    }
+    if (e.pointerType === 'touch' && typeof e.currentTarget.setPointerCapture === 'function') {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if capture is unsupported
+      }
+    }
+  };
+
+  const handlePointerLeaveSvg = () => {
     setHoverIndex(null);
     if (onFocusPoint) onFocusPoint(null);
   };
@@ -296,7 +314,10 @@ export const ElevationProfileModal: React.FC<ElevationProfileModalProps> = React
                 type="button"
                 data-testid="sync-profile-dem-btn"
                 disabled={isSyncingDem}
-                onClick={() => onSyncNodesDem(profileData.nodeIds)}
+                onClick={() => {
+                  triggerSpin('dem');
+                  onSyncNodesDem(profileData.nodeIds);
+                }}
                 title={
                   profileData.demSynced
                     ? isId
@@ -312,7 +333,7 @@ export const ElevationProfileModal: React.FC<ElevationProfileModalProps> = React
                     : 'bg-amber-600 hover:bg-amber-700 text-white'
                 } disabled:opacity-60`}
               >
-                <RefreshCw className={`w-3 h-3 ${isSyncingDem ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-3 h-3 ${isSyncingDem || isSpinning('dem') ? 'animate-spin' : ''}`} />
                 <span>
                   {isSyncingDem
                     ? isId
@@ -561,9 +582,11 @@ export const ElevationProfileModal: React.FC<ElevationProfileModalProps> = React
           ref={svgRef}
           data-testid="elevation-profile-svg"
           viewBox={`0 0 ${vbW} ${vbH}`}
-          className={`w-full h-32 sm:h-40 overflow-visible ${isNodeToolActive ? 'cursor-cell' : 'cursor-crosshair'}`}
-          onMouseMove={handleMouseMoveSvg}
-          onMouseLeave={handleMouseLeaveSvg}
+          className={`w-full h-32 sm:h-40 overflow-visible touch-pan-y select-none ${isNodeToolActive ? 'cursor-cell' : 'cursor-crosshair'}`}
+          onPointerDown={handlePointerDownSvg}
+          onPointerMove={handlePointerMoveSvg}
+          onPointerLeave={handlePointerLeaveSvg}
+          onPointerCancel={handlePointerLeaveSvg}
           onClick={handleClickSvg}
         >
           <defs>
