@@ -20,6 +20,17 @@ import {
   X,
 } from 'lucide-react';
 import {
+  HeatmapConfig,
+  ScenarioDeltaReport,
+  getHeatmapMetricUnit,
+} from '../engine/pressureHeatmap';
+import {
+  RenderedHeatmapOverlay,
+  buildHeatmapOverlayImage,
+  getHeatmapMetricLabel,
+} from '../utils/heatmapOverlay';
+import { COLOR_RAMPS } from '../utils/colorScales';
+import {
   JunctionIcon,
   PipeIcon,
   PumpIcon,
@@ -87,6 +98,7 @@ import {
 } from '../utils/colorScales';
 import { getTranslations } from '../i18n/translations';
 import { useInputMode } from '../hooks/useInputMode';
+import { escapeLabelHtml, resolveMapLabelCoords } from '../engine/mapLabels';
 
 export type LinkEditMode =
   | { kind: 'redraw'; linkId: string }
@@ -151,6 +163,8 @@ export interface GisNetworkCanvasProps {
     isolatedNodeIds: string[];
     isolatedLinkIds: string[];
   } | null;
+  heatmapConfig?: HeatmapConfig;
+  heatmapDeltaReport?: ScenarioDeltaReport | null;
   focusTarget: {
     lat: number;
     lng: number;
@@ -226,6 +240,8 @@ export interface GisNetworkCanvasProps {
   activeElevationProfileLinkIds?: string[];
   elevationProfileScrubPoint?: ProfileSamplePoint | null;
   elevationProfilePeakPoint?: ProfileSamplePoint | null;
+  showMapLabels?: boolean;
+  onMoveMapLabel?: (id: string, lat: number, lng: number) => void;
   darkMode: boolean;
 }
 
@@ -555,6 +571,8 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
   customMapLayers = [],
   sensorObservations = [],
   highlightedCriticality = null,
+  heatmapConfig,
+  heatmapDeltaReport = null,
   focusTarget,
   linkEditMode,
   onUpdateLinkEditMode,
@@ -588,6 +606,8 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
   activeElevationProfileLinkIds = [],
   elevationProfileScrubPoint = null,
   elevationProfilePeakPoint = null,
+  showMapLabels = true,
+  onMoveMapLabel,
   darkMode,
 }) => {
   const { isTouchMode } = useInputMode();
@@ -683,6 +703,11 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
   const mapRef = useRef<L.Map | null>(null);
   const basemapLayersRef = useRef<L.TileLayer[]>([]);
   const customTileLayersRef = useRef<Record<string, L.TileLayer>>({});
+  const heatmapOverlayRef = useRef<L.ImageOverlay | null>(null);
+  const mapLabelsLayerRef = useRef<L.LayerGroup | null>(null);
+  const onMoveMapLabelRef = useRef(onMoveMapLabel);
+  onMoveMapLabelRef.current = onMoveMapLabel;
+  const [heatmapLegendInfo, setHeatmapLegendInfo] = useState<RenderedHeatmapOverlay | null>(null);
   const citySearchBoxRef = useRef<HTMLDivElement | null>(null);
   const pipeContextMenuRef = useRef<HTMLDivElement | null>(null);
   const vertexContextMenuRef = useRef<HTMLDivElement | null>(null);
@@ -4170,12 +4195,157 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
   }, [customMapLayers, drawCanvas]);
 
   useEffect(() => {
-    void preloadIndonesianBpsCatalog().then((count) => {
-      if (count > 100 && cityDropdownOpenRef.current) {
-        setCitySuggestions(filterIndonesianCities(cityQueryRef.current));
+    const map = mapRef.current;
+    if (!map) return;
+
+    const removeOverlay = () => {
+      if (heatmapOverlayRef.current) {
+        map.removeLayer(heatmapOverlayRef.current);
+        heatmapOverlayRef.current = null;
       }
-    });
+    };
+
+    if (!heatmapConfig?.enabled) {
+      removeOverlay();
+      setHeatmapLegendInfo(null);
+      return;
+    }
+
+    const rendered = buildHeatmapOverlayImage(
+      network,
+      timestep,
+      heatmapConfig,
+      heatmapDeltaReport,
+      darkMode
+    );
+    if (!rendered) {
+      removeOverlay();
+      setHeatmapLegendInfo(null);
+      return;
+    }
+
+    // Place between basemap tiles (200) and reference label overlays (250)
+    // so street labels remain legible and strictly below vector pipes (400).
+    let pane = map.getPane('indopanetHeatmapPane');
+    if (!pane) {
+      pane = map.createPane('indopanetHeatmapPane');
+      pane.style.zIndex = '240';
+      pane.style.pointerEvents = 'none';
+    }
+
+    const bounds = L.latLngBounds(
+      [rendered.bounds.south, rendered.bounds.west],
+      [rendered.bounds.north, rendered.bounds.east]
+    );
+
+    if (heatmapOverlayRef.current) {
+      heatmapOverlayRef.current.setUrl(rendered.dataUrl);
+      heatmapOverlayRef.current.setBounds(bounds);
+      heatmapOverlayRef.current.setOpacity(heatmapConfig.opacity);
+    } else {
+      heatmapOverlayRef.current = L.imageOverlay(rendered.dataUrl, bounds, {
+        opacity: heatmapConfig.opacity,
+        interactive: false,
+        pane: 'indopanetHeatmapPane',
+      }).addTo(map);
+    }
+
+    setHeatmapLegendInfo(rendered);
+  }, [network, timestep, heatmapConfig, heatmapDeltaReport, darkMode]);
+
+  useEffect(() => {
+    return () => {
+      const map = mapRef.current;
+      if (map && heatmapOverlayRef.current) {
+        map.removeLayer(heatmapOverlayRef.current);
+        heatmapOverlayRef.current = null;
+      }
+    };
   }, []);
+
+  // Dedicated Leaflet layer group for EPANET [LABELS] draggable text annotations
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (!mapLabelsLayerRef.current) {
+      mapLabelsLayerRef.current = L.layerGroup().addTo(map);
+    }
+    const group = mapLabelsLayerRef.current;
+    group.clearLayers();
+
+    if (!showMapLabels) return;
+    const labels = network.mapLabels || [];
+    if (labels.length === 0) return;
+
+    let pane = map.getPane('indopanetMapLabelsPane');
+    if (!pane) {
+      pane = map.createPane('indopanetMapLabelsPane');
+      pane.style.zIndex = '645';
+    }
+
+    const bg = darkMode ? 'rgba(15, 23, 42, 0.88)' : 'rgba(255, 255, 255, 0.92)';
+    const fg = darkMode ? '#e2e8f0' : '#0f172a';
+    const border = darkMode ? 'rgba(56, 189, 248, 0.45)' : 'rgba(14, 116, 144, 0.4)';
+    const lineColor = darkMode ? 'rgba(56, 189, 248, 0.5)' : 'rgba(14, 116, 144, 0.45)';
+
+    for (const lbl of labels) {
+      const coords = resolveMapLabelCoords(network, lbl);
+      if (!coords) continue;
+
+      const anchor = lbl.anchorNodeId ? network.nodes[lbl.anchorNodeId] : undefined;
+      if (anchor && Number.isFinite(anchor.lat) && Number.isFinite(anchor.lng)) {
+        L.polyline(
+          [
+            [anchor.lat, anchor.lng],
+            [coords.lat, coords.lng],
+          ],
+          {
+            color: lineColor,
+            weight: 1,
+            dashArray: '3 3',
+            interactive: false,
+            pane: 'indopanetMapLabelsPane',
+          }
+        ).addTo(group);
+      }
+
+      const safeText = escapeLabelHtml(lbl.text);
+      const safeId = escapeLabelHtml(lbl.id);
+      const icon = L.divIcon({
+        className: 'indopanet-map-label-icon',
+        html: `<div data-testid="map-label-marker-${safeId}" data-label-id="${safeId}" style="display:inline-block;white-space:nowrap;padding:2px 6px;border-radius:3px;border:1px solid ${border};background:${bg};color:${fg};font-family:Inter,system-ui,sans-serif;font-size:11px;font-weight:600;line-height:1.25;box-shadow:0 1px 3px rgba(0,0,0,0.16);cursor:grab;transform:translate(-50%,-50%);user-select:none;">${safeText}</div>`,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
+      });
+
+      const marker = L.marker([coords.lat, coords.lng], {
+        icon,
+        draggable: Boolean(onMoveMapLabelRef.current),
+        pane: 'indopanetMapLabelsPane',
+        zIndexOffset: 200,
+      });
+
+      marker.on('dragend', () => {
+        const ll = marker.getLatLng();
+        onMoveMapLabelRef.current?.(lbl.id, ll.lat, ll.lng);
+      });
+
+      marker.addTo(group);
+    }
+  }, [network.mapLabels, network.nodes, showMapLabels, darkMode]);
+
+  useEffect(() => {
+    return () => {
+      const map = mapRef.current;
+      if (map && mapLabelsLayerRef.current) {
+        map.removeLayer(mapLabelsLayerRef.current);
+        mapLabelsLayerRef.current = null;
+      }
+    };
+  }, []);
+
+  // BPS village catalog (3.8 MB) is loaded lazily when the user focuses the location search box.
 
   useEffect(() => {
     const onDocDown = (ev: PointerEvent) => {
@@ -4723,7 +4893,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       />
 
       {/* Top-Center Floating 10-Tool Toolbar + Separate Indonesian City/Region Search Box on Right */}
-      <div className="absolute top-2.5 sm:top-3 left-1/2 -translate-x-1/2 z-[500] flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 w-[calc(100%-1rem)] sm:w-auto max-w-[96vw]">
+      <div className="absolute top-2.5 sm:top-3 left-1/2 -translate-x-1/2 z-[510] flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 w-[calc(100%-1rem)] sm:w-auto max-w-[96vw]">
         <div
           role="radiogroup"
           aria-label={lang === 'id' ? 'Alat Gambar dan Seleksi Peta' : 'Map Drawing and Selection Tools'}
@@ -5611,6 +5781,88 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
             </div>
           )}
         </div>
+
+        {heatmapConfig?.enabled && heatmapLegendInfo && (
+          <div
+            data-testid="map-heatmap-legend"
+            className="indopanet-hud hidden sm:flex flex-col gap-1 rounded-md px-2.5 py-1.5 min-w-[188px] max-w-[240px]"
+          >
+            <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-700 dark:text-slate-200 leading-none">
+              <span className="truncate">
+                {getHeatmapMetricLabel(heatmapConfig.metric, lang)}
+              </span>
+              <span className="font-mono text-[9.5px] font-normal text-slate-500 dark:text-slate-400 shrink-0">
+                IDW · {heatmapLegendInfo.sampleCount}
+              </span>
+            </div>
+            <div
+              className="h-2 w-full rounded-sm border border-black/10 dark:border-white/15"
+              style={{
+                background: `linear-gradient(90deg, ${(
+                  COLOR_RAMPS[heatmapConfig.rampId]?.colors ?? COLOR_RAMPS['epanet-jet'].colors
+                ).join(', ')})`,
+              }}
+            />
+            <div className="flex items-center justify-between text-[9.5px] font-mono tabular-nums text-slate-600 dark:text-slate-300 leading-none">
+              <span>
+                {lang === 'id'
+                  ? heatmapLegendInfo.domainMin.toFixed(1).replace('.', ',')
+                  : heatmapLegendInfo.domainMin.toFixed(1)}
+              </span>
+              <span>
+                {heatmapConfig.metric === 'deltaPressure'
+                  ? lang === 'en'
+                    ? '0.0'
+                    : '0,0'
+                  : lang === 'id'
+                    ? ((heatmapLegendInfo.domainMin + heatmapLegendInfo.domainMax) * 0.5)
+                        .toFixed(1)
+                        .replace('.', ',')
+                    : ((heatmapLegendInfo.domainMin + heatmapLegendInfo.domainMax) * 0.5).toFixed(1)}
+              </span>
+              <span>
+                {(() => {
+                  const raw = heatmapLegendInfo.domainMax.toFixed(1);
+                  const txt = lang === 'id' ? raw.replace('.', ',') : raw;
+                  const prefix =
+                    heatmapConfig.metric === 'deltaPressure' && heatmapLegendInfo.domainMax > 0
+                      ? '+'
+                      : '';
+                  return `${prefix}${txt} ${getHeatmapMetricUnit(heatmapConfig.metric, network)}`;
+                })()}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {highlightedCriticality && (
+          <div
+            data-testid="map-isolation-legend"
+            className="indopanet-hud hidden sm:flex flex-col gap-1 rounded-md px-2.5 py-1.5 min-w-[188px] max-w-[240px]"
+          >
+            <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-rose-700 dark:text-rose-300 leading-none">
+              <span className="truncate">
+                {lang === 'en' ? 'Valve Isolation:' : 'Isolasi Katup:'}{' '}
+                <span className="font-mono">{highlightedCriticality.targetLinkId}</span>
+              </span>
+            </div>
+            <div className="flex items-center gap-3 text-[9.5px] text-slate-600 dark:text-slate-300 leading-none">
+              <span className="inline-flex items-center gap-1">
+                <span className="inline-block w-2.5 h-1.5 rounded-sm bg-rose-600" />
+                {lang === 'en' ? 'Closed' : 'Ditutup'}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="inline-block w-2.5 h-1.5 rounded-sm bg-amber-500" />
+                {lang === 'en' ? 'Isolated' : 'Terputus'}
+              </span>
+            </div>
+            <div className="text-[9.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400 leading-none">
+              {highlightedCriticality.isolatedNodeIds.length} node ·{' '}
+              {highlightedCriticality.isolatedLinkIds.length}{' '}
+              {lang === 'en' ? 'pipes' : 'pipa'}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Bottom-Right Map Controls + Real-Time Cursor DEM Elevation Readout */}

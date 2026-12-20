@@ -116,6 +116,8 @@ export function parseInpFile(
   const options = createDefaultOptions();
   const rawCoords: Record<string, { x: number; y: number }> = {};
   const rawVertices: Record<string, Array<{ x: number; y: number }>> = {};
+  const rawTags: Array<{ kind: 'NODE' | 'LINK'; id: string; tag: string }> = [];
+  const rawLabels: Array<{ x: number; y: number; text: string; anchorNodeId?: string }> = [];
   const demandsByJunction: Record<string, Array<{ baseDemand: number; patternId?: string; categoryName?: string }>> = {};
 
   let activeRuleBlock: string[] = [];
@@ -591,6 +593,45 @@ export function parseInpFile(
         }
         break;
       }
+      case 'TAGS': {
+        // Format: NODE|LINK  ID  TagText...
+        const kind = (tokens[0] || '').toUpperCase();
+        const id = tokens[1];
+        const tag = tokens.slice(2).join(' ').trim();
+        if ((kind === 'NODE' || kind === 'LINK') && id && tag) {
+          rawTags.push({ kind, id, tag });
+        }
+        break;
+      }
+      case 'LABELS': {
+        // Format: X-Coord  Y-Coord  "Label Text"  [AnchorNodeID]
+        // Also tolerate unquoted single-word labels: X-Coord Y-Coord Label [Anchor]
+        const labelMatch = clean.match(
+          /^([+-]?\d*\.?\d+(?:[eE][+-]?\d+)?)\s+([+-]?\d*\.?\d+(?:[eE][+-]?\d+)?)\s+(?:"((?:[^"]|"")*)"|(\S+))(?:\s+(\S+))?/
+        );
+        if (labelMatch) {
+          const x = parseFloat(labelMatch[1]);
+          const y = parseFloat(labelMatch[2]);
+          const text = (labelMatch[3] !== undefined
+            ? labelMatch[3].replace(/""/g, '"')
+            : labelMatch[4] || ''
+          ).trim();
+          const anchorNodeId = labelMatch[5] ? labelMatch[5].trim() : undefined;
+          if (Number.isFinite(x) && Number.isFinite(y) && text) {
+            rawLabels.push({ x, y, text, ...(anchorNodeId ? { anchorNodeId } : {}) });
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  // Hydrate [TAGS] onto nodes and links
+  for (const t of rawTags) {
+    if (t.kind === 'NODE' && nodes[t.id]) {
+      nodes[t.id].tag = t.tag;
+    } else if (t.kind === 'LINK' && links[t.id]) {
+      links[t.id].tag = t.tag;
     }
   }
 
@@ -655,6 +696,8 @@ export function parseInpFile(
       }
     | undefined;
 
+  const mapLabels: Array<{ id: string; lat: number; lng: number; text: string; anchorNodeId?: string }> = [];
+
   if (coordValues.length > 0) {
     if (isWGS84) {
       for (const [id, c] of Object.entries(rawCoords)) {
@@ -668,6 +711,15 @@ export function parseInpFile(
           links[lid].vertices = pts.map((p) => ({ lng: p.x, lat: p.y }));
         }
       }
+      rawLabels.forEach((lbl, idx) => {
+        mapLabels.push({
+          id: `LBL_${idx + 1}`,
+          lng: lbl.x,
+          lat: lbl.y,
+          text: lbl.text,
+          ...(lbl.anchorNodeId ? { anchorNodeId: lbl.anchorNodeId } : {}),
+        });
+      });
     } else {
       const xs = coordValues.map((c) => c.x);
       const ys = coordValues.map((c) => c.y);
@@ -696,6 +748,16 @@ export function parseInpFile(
             links[lid].vertices = pts.map((pt) => utmToLatLng(pt.x, pt.y, utmZoneMeta.id));
           }
         }
+        rawLabels.forEach((lbl, idx) => {
+          const p = utmToLatLng(lbl.x, lbl.y, utmZoneMeta.id);
+          mapLabels.push({
+            id: `LBL_${idx + 1}`,
+            lat: p.lat,
+            lng: p.lng,
+            text: lbl.text,
+            ...(lbl.anchorNodeId ? { anchorNodeId: lbl.anchorNodeId } : {}),
+          });
+        });
       } else {
         isSchematic = true;
         if (maxAbsX > 180 || maxAbsY > 90) {
@@ -741,6 +803,16 @@ export function parseInpFile(
             links[lid].vertices = pts.map((p) => projectPt(p.x, p.y));
           }
         }
+        rawLabels.forEach((lbl, idx) => {
+          const p = projectPt(lbl.x, lbl.y);
+          mapLabels.push({
+            id: `LBL_${idx + 1}`,
+            lat: p.lat,
+            lng: p.lng,
+            text: lbl.text,
+            ...(lbl.anchorNodeId ? { anchorNodeId: lbl.anchorNodeId } : {}),
+          });
+        });
       }
     }
   } else {
@@ -754,6 +826,15 @@ export function parseInpFile(
       const c = idx % cols;
       n.lat = -6.9175 - r * 0.0025;
       n.lng = 107.6191 + c * 0.0025;
+    });
+    rawLabels.forEach((lbl, idx) => {
+      mapLabels.push({
+        id: `LBL_${idx + 1}`,
+        lat: lbl.y,
+        lng: lbl.x,
+        text: lbl.text,
+        ...(lbl.anchorNodeId ? { anchorNodeId: lbl.anchorNodeId } : {}),
+      });
     });
   }
 
@@ -777,6 +858,7 @@ export function parseInpFile(
     selectionSets: [],
     bookmarks: [],
     zones: [],
+    mapLabels,
     coordinateBounds: {
       isSchematic,
       projectionStatus,

@@ -34,6 +34,20 @@ export default defineConfig(({ command }) => {
       alias: {
         '@': path.resolve(rootDir, '.'),
       },
+      dedupe: ['react', 'react-dom'],
+    },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'epanet-js',
+        'jspdf',
+        'leaflet',
+        'lucide-react',
+      ],
     },
     server: {
       // HMR disabled to prevent WebSocket connection errors in cloud preview.

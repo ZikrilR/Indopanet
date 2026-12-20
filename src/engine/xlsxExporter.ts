@@ -2,6 +2,17 @@ import { HydraulicNetwork, SimulationResult } from './types';
 import { getUnitConversion } from './units';
 import { latLngToUtm } from './utmProjection';
 import { buildZipArchive } from '../utils/zipBuilder';
+import {
+  BoqSettings,
+  computeBoqReport,
+  createDefaultBoqSettings,
+} from './boqEstimator';
+import {
+  IwaBalanceSettings,
+  computeIwaWaterBalance,
+  createDefaultIwaSettings,
+} from './waterBalanceIwa';
+import { computePumpEnergyReport } from './pumpEnergyReport';
 
 function escapeXml(value: string): string {
   return value
@@ -60,7 +71,9 @@ export function exportResultsXlsx(
   network: HydraulicNetwork,
   simResult: SimulationResult | null,
   timestepIndex: number,
-  lang: 'id' | 'en' = 'id'
+  lang: 'id' | 'en' = 'id',
+  boqSettings?: Partial<BoqSettings>,
+  iwaSettings?: Partial<IwaBalanceSettings>
 ): Uint8Array {
   const isEn = lang === 'en';
   const ts = simResult?.timesteps[timestepIndex] ?? simResult?.timesteps[0];
@@ -283,6 +296,241 @@ export function exportResultsXlsx(
     ]);
   }
 
+  const effectiveBoqSettings: BoqSettings = {
+    ...createDefaultBoqSettings(),
+    ...(boqSettings || {}),
+  };
+  const boq = computeBoqReport(network, { settings: effectiveBoqSettings });
+  const boqRows: CellValue[][] = [
+    [
+      isEn ? 'Code' : 'Kode',
+      isEn ? 'Category' : 'Kategori',
+      isEn ? 'Work Item Description' : 'Uraian Pekerjaan',
+      isEn ? 'Specification' : 'Spesifikasi',
+      isEn ? 'Quantity' : 'Volume',
+      isEn ? 'Unit' : 'Satuan',
+      isEn ? 'Unit Price (IDR)' : 'Harga Satuan (Rp)',
+      isEn ? 'Total Price (IDR)' : 'Jumlah Harga (Rp)',
+    ],
+    ...boq.items.map((item) => [
+      item.code,
+      item.category.toUpperCase(),
+      isEn ? item.descriptionEn : item.descriptionId,
+      item.specification,
+      item.quantity,
+      item.unit,
+      item.unitPrice,
+      item.totalPrice,
+    ]),
+    [],
+    ['', '', isEn ? 'Direct Cost Subtotal' : 'Subtotal Pekerjaan Fisik', '', '', '', '', boq.subtotalDirect],
+    ...(boq.contingencyAmount > 0
+      ? [
+          [
+            '',
+            '',
+            isEn
+              ? `Contingency (${effectiveBoqSettings.contingencyPercent}%)`
+              : `Biaya Tak Terduga (${effectiveBoqSettings.contingencyPercent}%)`,
+            '',
+            '',
+            '',
+            '',
+            boq.contingencyAmount,
+          ] as CellValue[],
+        ]
+      : []),
+    ['', '', isEn ? 'Subtotal Before Tax' : 'Subtotal Sebelum PPN', '', '', '', '', boq.subtotalBeforeTax],
+    ...(boq.taxAmount > 0
+      ? [
+          [
+            '',
+            '',
+            `PPN (${effectiveBoqSettings.taxPercent}%)`,
+            '',
+            '',
+            '',
+            '',
+            boq.taxAmount,
+          ] as CellValue[],
+        ]
+      : []),
+    ['', '', isEn ? 'GRAND TOTAL (IDR)' : 'TOTAL RAB (Rp)', '', '', '', '', boq.grandTotal],
+    [],
+    [
+      isEn ? 'DMA Zone Summary' : 'Ringkasan per Zona DMA',
+      isEn ? 'Pipes' : 'Pipa',
+      isEn ? 'Length (m)' : 'Panjang (m)',
+      isEn ? 'Pumps' : 'Pompa',
+      isEn ? 'Valves' : 'Katup',
+      isEn ? 'Tanks' : 'Tangki',
+      isEn ? 'Customers (SR)' : 'Pelanggan (SR)',
+      isEn ? 'Est. Direct Cost (IDR)' : 'Est. Biaya Fisik (Rp)',
+    ],
+    ...boq.zoneBreakdown.map((z) => [
+      z.zone,
+      z.pipeCount,
+      z.pipeLengthM,
+      z.pumpCount,
+      z.valveCount,
+      z.tankCount,
+      z.customerCount,
+      z.estimatedDirectCost,
+    ]),
+  ];
+
+  const effectiveIwaSettings: IwaBalanceSettings = {
+    ...createDefaultIwaSettings(),
+    ...(iwaSettings || {}),
+  };
+  const iwa = computeIwaWaterBalance(network, simResult, effectiveIwaSettings);
+  const iwaRows: CellValue[][] = [
+    [
+      isEn ? 'IWA Water Balance Component' : 'Komponen Neraca Air IWA',
+      isEn ? 'Volume (m3/day)' : 'Volume (m3/hari)',
+      isEn ? `Volume (${effectiveIwaSettings.periodDays}d m3)` : `Volume (${effectiveIwaSettings.periodDays} hr m3)`,
+      isEn ? '% of SIV' : '% dari SIV',
+      isEn ? 'Notes' : 'Keterangan',
+    ],
+    [
+      isEn ? 'System Input Volume (SIV)' : 'Volume Input Sistem (SIV)',
+      Number(iwa.systemInputVolumeM3Day.toFixed(2)),
+      Number((iwa.systemInputVolumeM3Day * effectiveIwaSettings.periodDays).toFixed(1)),
+      100,
+      iwa.usedCustomerMeters
+        ? isEn
+          ? 'Customer meters active'
+          : 'Berbasis meter SR pelanggan'
+        : isEn
+          ? 'Ratio assumptions'
+          : 'Berbasis rasio asumsi',
+    ],
+    [
+      isEn ? 'Authorized Consumption' : 'Konsumsi Resmi',
+      Number(iwa.authorizedConsumptionM3Day.toFixed(2)),
+      Number((iwa.authorizedConsumptionM3Day * effectiveIwaSettings.periodDays).toFixed(1)),
+      Number(iwa.authorizedPct.toFixed(2)),
+      '',
+    ],
+    [
+      isEn ? 'Billed Authorized (Revenue Water)' : 'Konsumsi Resmi Berekening (RW)',
+      Number(iwa.billedAuthorizedM3Day.toFixed(2)),
+      Number(iwa.revenueWaterM3Period.toFixed(1)),
+      Number(iwa.revenueWaterPct.toFixed(2)),
+      '',
+    ],
+    [
+      isEn ? 'Unbilled Authorized' : 'Konsumsi Resmi Tak Berekening',
+      Number(iwa.unbilledAuthorizedM3Day.toFixed(2)),
+      Number((iwa.unbilledAuthorizedM3Day * effectiveIwaSettings.periodDays).toFixed(1)),
+      Number((iwa.systemInputVolumeM3Day > 0 ? (iwa.unbilledAuthorizedM3Day / iwa.systemInputVolumeM3Day) * 100 : 0).toFixed(2)),
+      '',
+    ],
+    [
+      isEn ? 'Apparent Losses (Commercial)' : 'Kehilangan Non-Fisik (Komersial)',
+      Number(iwa.apparentLossesM3Day.toFixed(2)),
+      Number((iwa.apparentLossesM3Day * effectiveIwaSettings.periodDays).toFixed(1)),
+      Number(iwa.apparentLossesPct.toFixed(2)),
+      '',
+    ],
+    [
+      isEn ? 'Real Losses (Physical)' : 'Kehilangan Fisik (Kebocoran)',
+      Number(iwa.realLossesM3Day.toFixed(2)),
+      Number((iwa.realLossesM3Day * effectiveIwaSettings.periodDays).toFixed(1)),
+      Number(iwa.realLossesPct.toFixed(2)),
+      `CARL ${iwa.carlLitersPerConnDay.toFixed(1)} / UARL ${iwa.uarlLitersPerConnDay.toFixed(1)} L/SR/hr`,
+    ],
+    [
+      isEn ? 'Non-Revenue Water (NRW)' : 'Air Tak Berekening (NRW)',
+      Number(iwa.nonRevenueWaterM3Day.toFixed(2)),
+      Number(iwa.nrwM3Period.toFixed(1)),
+      Number(iwa.nrwPct.toFixed(2)),
+      `Status: ${iwa.nrwStatus.toUpperCase()}`,
+    ],
+    [
+      isEn ? 'Estimated Revenue Loss (IDR)' : 'Estimasi Kerugian Pendapatan (Rp)',
+      null,
+      Math.round(iwa.estimatedRevenueLossIdr),
+      null,
+      `${isEn ? 'Tariff' : 'Tarif'} Rp ${effectiveIwaSettings.tariffIdrPerM3}/m3`,
+    ],
+    [
+      'ILI (Infrastructure Leakage Index)',
+      Number(iwa.ili.toFixed(2)),
+      null,
+      null,
+      `${isEn ? 'Band' : 'Kelas'} ${iwa.iliBand}`,
+    ],
+    [],
+    [
+      isEn ? 'DMA Zone' : 'Zona DMA',
+      isEn ? 'Pipe (km)' : 'Pipa (km)',
+      isEn ? 'Customers (SR)' : 'Pelanggan (SR)',
+      isEn ? 'Avg Pressure (m)' : 'Tekanan Rata2 (m)',
+      'SIV (m3/hr)',
+      isEn ? 'Billed (m3/hr)' : 'Berekening (m3/hr)',
+      'NRW (m3/hr)',
+      'NRW (%)',
+      isEn ? 'Est. Loss (IDR)' : 'Est. Rugi (Rp)',
+    ],
+    ...iwa.dmaBreakdown.map((z) => [
+      z.zone,
+      Number(z.pipeLengthKm.toFixed(3)),
+      z.customerCount,
+      Number(z.avgPressureM.toFixed(2)),
+      Number(z.sivM3Day.toFixed(2)),
+      Number(z.billedM3Day.toFixed(2)),
+      Number(z.nrwM3Day.toFixed(2)),
+      Number(z.nrwPct.toFixed(2)),
+      Math.round(z.monthlyRevenueLossIdr),
+    ]),
+  ];
+
+  const energyReport = computePumpEnergyReport(network, simResult);
+  const energyRows: CellValue[][] = [
+    [isEn ? 'EPANET Pump Energy Report' : 'Laporan Energi Pompa (EPANET)', network.name],
+    [isEn ? 'Simulation Duration (h)' : 'Durasi Simulasi (jam)', Number(energyReport.durationHours.toFixed(2))],
+    [isEn ? 'Energy Tariff (per kWh)' : 'Tarif Energi (per kWh)', energyReport.tariffPerKwh],
+    [isEn ? 'Demand Charge (per kW)' : 'Beban Puncak / Demand Charge (per kW)', energyReport.demandChargePerKw],
+    [isEn ? 'Total Energy (kWh)' : 'Total Energi (kWh)', Number(energyReport.totalEnergyKwh.toFixed(2))],
+    [isEn ? 'Total Volume (m3)' : 'Total Volume Pompa (m3)', Number(energyReport.totalVolumeM3.toFixed(2))],
+    [isEn ? 'Specific Energy (kWh/m3)' : 'Energi Spesifik (kWh/m3)', Number(energyReport.avgKwhPerM3.toFixed(4))],
+    [isEn ? 'Peak Demand (kW)' : 'Daya Puncak Total (kW)', Number(energyReport.peakTotalKw.toFixed(2))],
+    [isEn ? 'Combined Sim Cost' : 'Total Biaya Energi + Puncak', Math.round(energyReport.totalCombinedCost)],
+    [isEn ? 'Projected Monthly Total' : 'Proyeksi Biaya / Bulan', Math.round(energyReport.projectedMonthlyTotalCost)],
+    [],
+    [
+      isEn ? 'Pump ID' : 'ID Pompa',
+      'Label',
+      isEn ? 'Utilization (%)' : 'Utilisasi (%)',
+      isEn ? 'Active Hours' : 'Jam Operasi',
+      isEn ? 'Avg Efficiency (%)' : 'Efisiensi Rata2 (%)',
+      isEn ? 'Volume (m3)' : 'Volume (m3)',
+      isEn ? 'Energy (kWh)' : 'Energi (kWh)',
+      'kWh/m3',
+      isEn ? 'Avg kW' : 'kW Rata2',
+      isEn ? 'Peak kW' : 'kW Puncak',
+      isEn ? 'Energy Cost' : 'Biaya Energi',
+      isEn ? 'Demand Charge' : 'Beban Puncak',
+      isEn ? 'Est. Monthly Cost' : 'Proyeksi / Bln',
+    ],
+    ...energyReport.rows.map((r) => [
+      r.pumpId,
+      r.label,
+      Number(r.utilizationPct.toFixed(1)),
+      Number(r.activeHours.toFixed(1)),
+      Number(r.avgEfficiencyPct.toFixed(1)),
+      Number(r.totalVolumeM3.toFixed(1)),
+      Number(r.totalEnergyKwh.toFixed(2)),
+      Number(r.kwhPerM3.toFixed(4)),
+      Number(r.avgKw.toFixed(2)),
+      Number(r.peakKw.toFixed(2)),
+      Math.round(r.energyCost),
+      Math.round(r.demandChargeCost),
+      Math.round(r.projectedMonthlyCost),
+    ]),
+  ];
+
   const sheets: Array<{ name: string; rows: CellValue[][] }> = [
     { name: isEn ? 'Summary' : 'Ringkasan', rows: summaryRows },
     { name: 'Junctions', rows: junctionRows },
@@ -290,6 +538,9 @@ export function exportResultsXlsx(
     { name: isEn ? 'Pumps_Valves' : 'Pompa_Katup', rows: pumpValveRows },
     { name: isEn ? 'Tanks_Reservoirs' : 'Tangki_Reservoir', rows: storageRows },
     { name: isEn ? 'Customer_Points' : 'Titik_Pelanggan', rows: customerRows },
+    { name: isEn ? 'BoQ_Estimate' : 'RAB_BoQ', rows: boqRows },
+    { name: isEn ? 'Water_Balance_IWA' : 'Neraca_Air_IWA', rows: iwaRows },
+    { name: isEn ? 'Pump_Energy' : 'Energi_Pompa', rows: energyRows },
   ];
 
   const contentTypesXml =

@@ -842,7 +842,7 @@ test('Fase 4: Multi-file ZIP archive roundtrip, OOXML .xlsx workbook export, fil
   assert.ok(paths.includes('[Content_Types].xml'));
   assert.ok(paths.includes('xl/workbook.xml'));
   assert.ok(paths.includes('xl/styles.xml'));
-  for (let i = 1; i <= 6; i++) {
+  for (let i = 1; i <= 9; i++) {
     assert.ok(paths.includes(`xl/worksheets/sheet${i}.xml`), `Missing sheet${i}.xml`);
   }
   const jEntry = xlsxEntries.find((e) => e.path === 'xl/worksheets/sheet2.xml');

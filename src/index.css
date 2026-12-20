@@ -21,6 +21,28 @@
     --accent-brand: var(--indopanet-brand);
     --accent-brand-hover: var(--indopanet-brand-hover);
     --accent-soft: var(--indopanet-brand-soft);
+
+    /* Centralized Z-Index Layering Scale (see DESIGN.md) */
+    --ipn-z-map-base: 0;
+    --ipn-z-map-overlay: 240;
+    --ipn-z-map-canvas: 400;
+    --ipn-z-map-labels: 450;
+    --ipn-z-sidebar: 520;
+    --ipn-z-toolbar: 610;
+    --ipn-z-drawer: 640;
+    --ipn-z-dropdown: 720;
+    --ipn-z-flyout: 740;
+    --ipn-z-modal: 900;
+    --ipn-z-toast: 1400;
+    --ipn-z-loading: 2000;
+
+    /* Standardized Motion System Tokens (GPU transform & opacity only) */
+    --ipn-ease-out-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --ipn-ease-in-out-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+    --ipn-ease-spring-subtle: cubic-bezier(0.34, 1.32, 0.64, 1);
+    --ipn-dur-micro: 130ms;
+    --ipn-dur-ui: 190ms;
+    --ipn-dur-panel: 260ms;
   }
 
   .dark {
@@ -101,6 +123,169 @@
   background-size: 24px 24px;
 }
 
+/* Standardized ipn- Motion System (GPU-only transform & opacity, zero CLS) */
+.ipn-icon-btn {
+  transition:
+    transform var(--ipn-dur-micro) var(--ipn-ease-out-snappy),
+    background-color var(--ipn-dur-micro) var(--ipn-ease-out-snappy),
+    color var(--ipn-dur-micro) var(--ipn-ease-out-snappy),
+    border-color var(--ipn-dur-micro) var(--ipn-ease-out-snappy);
+  will-change: transform;
+}
+
+.ipn-icon-btn:hover:not(:disabled) {
+  transform: scale(1.045);
+}
+
+.ipn-icon-btn:active:not(:disabled) {
+  transform: scale(0.94);
+  transition-timing-function: var(--ipn-ease-spring-subtle);
+}
+
+.ipn-btn {
+  transition:
+    transform var(--ipn-dur-micro) var(--ipn-ease-out-snappy),
+    background-color var(--ipn-dur-micro) var(--ipn-ease-out-snappy),
+    border-color var(--ipn-dur-micro) var(--ipn-ease-out-snappy),
+    color var(--ipn-dur-micro) var(--ipn-ease-out-snappy);
+}
+
+.ipn-btn:active:not(:disabled) {
+  transform: translate3d(0, 1px, 0) scale(0.985);
+}
+
+@keyframes ipn-menu-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ipn-menu-enter {
+  transform-origin: top left;
+  animation: ipn-menu-in var(--ipn-dur-ui) var(--ipn-ease-out-snappy) both;
+}
+
+.ipn-menu-enter-right {
+  transform-origin: top right;
+  animation: ipn-menu-in var(--ipn-dur-ui) var(--ipn-ease-out-snappy) both;
+}
+
+@keyframes ipn-panel-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.ipn-panel-fade {
+  animation: ipn-panel-in var(--ipn-dur-ui) var(--ipn-ease-in-out-smooth) both;
+}
+
+@keyframes ipn-drawer-right-in {
+  from {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.ipn-drawer-right-enter {
+  animation: ipn-drawer-right-in var(--ipn-dur-panel) var(--ipn-ease-in-out-smooth) both;
+}
+
+@keyframes ipn-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ipn-modal-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ipn-modal-backdrop-enter {
+  animation: ipn-backdrop-in var(--ipn-dur-ui) var(--ipn-ease-out-snappy) both;
+}
+
+.ipn-modal-enter {
+  animation: ipn-modal-in var(--ipn-dur-panel) var(--ipn-ease-in-out-smooth) both;
+}
+
+/* Smooth CSS grid accordion without height jumps */
+.ipn-accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--ipn-dur-panel) var(--ipn-ease-in-out-smooth);
+}
+
+.ipn-accordion[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+.ipn-accordion-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.ipn-chevron {
+  transition: transform var(--ipn-dur-ui) var(--ipn-ease-out-snappy);
+}
+
+.ipn-chevron[data-open="true"] {
+  transform: rotate(180deg);
+}
+
+/* Subtle loading shimmer & highlight pulse */
+@keyframes ipn-shimmer-move {
+  from { transform: translate3d(-100%, 0, 0); }
+  to { transform: translate3d(100%, 0, 0); }
+}
+
+.ipn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.ipn-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(14, 116, 144, 0.14), transparent);
+  animation: ipn-shimmer-move 1.4s var(--ipn-ease-in-out-smooth) infinite;
+}
+
+.dark .ipn-shimmer::after {
+  background: linear-gradient(90deg, transparent, rgba(34, 211, 238, 0.16), transparent);
+}
+
+@keyframes ipn-pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(14, 116, 144, 0.35); }
+  100% { box-shadow: 0 0 0 6px rgba(14, 116, 144, 0); }
+}
+
+.ipn-highlight-pulse {
+  animation: ipn-pulse-ring 480ms var(--ipn-ease-out-snappy) 1;
+}
+
 /* Compositor-only toast animations (transform & opacity only, ≤200ms entrance) */
 @keyframes indopanet-toast-in {
   from {
@@ -134,11 +319,23 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .indopanet-toast-enter {
-    animation: none;
+  .indopanet-toast-enter,
+  .indopanet-toast-timer,
+  .ipn-menu-enter,
+  .ipn-menu-enter-right,
+  .ipn-panel-fade,
+  .ipn-drawer-right-enter,
+  .ipn-modal-backdrop-enter,
+  .ipn-modal-enter,
+  .ipn-highlight-pulse,
+  .ipn-shimmer::after {
+    animation: none !important;
   }
-  .indopanet-toast-timer {
-    animation: none;
+  .ipn-icon-btn,
+  .ipn-btn,
+  .ipn-accordion,
+  .ipn-chevron {
+    transition: none !important;
   }
 }
 

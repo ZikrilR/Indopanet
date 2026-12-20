@@ -19,6 +19,13 @@ import {
 } from 'lucide-react';
 import { HydraulicAssetIcon, type HydraulicSymbolType } from './HydraulicSymbols';
 import {
+  HeatmapConfig,
+  HeatmapMetric,
+  ScenarioDeltaReport,
+  getDefaultRampForMetric,
+  getHeatmapMetricUnit,
+} from '../engine/pressureHeatmap';
+import {
   AssetSelectionItem,
   BasemapStyle,
   ColorRampId,
@@ -59,6 +66,9 @@ import {
 } from '../utils/colorScales';
 import { getZoneAttributeKeys, ZONE_PALETTES } from '../engine/zoneImporters';
 import { AssetInspectorPanel } from './AssetInspectorPanel';
+import { MapQuerySection } from './MapQuerySection';
+import { MapLabelsSection } from './MapLabelsSection';
+import { AddMapLabelInput, UpdateMapLabelPatch } from '../engine/mapLabels';
 
 export interface RightSidePanelProps {
   lang: 'id' | 'en';
@@ -70,7 +80,7 @@ export interface RightSidePanelProps {
   timestep?: TimestepResult;
   allTimesteps?: TimestepResult[];
   selectedAssets: AssetSelectionItem[];
-  onSelectAssets: (items: AssetSelectionItem[]) => void;
+  onSelectAssets: (items: AssetSelectionItem[], opts?: { keepTab?: boolean }) => void;
   onUpdateNode: (nodeId: string, patch: Partial<NetworkNode>) => void;
   onUpdateLink: (linkId: string, patch: Partial<NetworkLink>) => void;
   onUpdateCustomer: (cpId: string, patch: Partial<CustomerPoint>) => void;
@@ -200,6 +210,16 @@ export interface RightSidePanelProps {
   onToggleDisplayLengthUnit?: () => void;
   onFetchDemNodes?: (nodeIds: string[]) => void;
   onShowElevationProfile?: (linkId: string) => void;
+  heatmapConfig?: HeatmapConfig;
+  onChangeHeatmapConfig?: (next: HeatmapConfig) => void;
+  heatmapDeltaReport?: ScenarioDeltaReport | null;
+  onClearHeatmapDelta?: () => void;
+  showMapLabels?: boolean;
+  onToggleShowMapLabels?: () => void;
+  onAddMapLabel?: (input: AddMapLabelInput) => void;
+  onUpdateMapLabel?: (id: string, patch: UpdateMapLabelPatch) => void;
+  onRemoveMapLabel?: (id: string) => void;
+  onZoomToCoords?: (lat: number, lng: number, zoom?: number) => void;
 }
 
 export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
@@ -330,11 +350,22 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
   onToggleDisplayLengthUnit,
   onFetchDemNodes,
   onShowElevationProfile,
+  heatmapConfig,
+  onChangeHeatmapConfig,
+  heatmapDeltaReport = null,
+  onClearHeatmapDelta,
+  showMapLabels = true,
+  onToggleShowMapLabels,
+  onAddMapLabel,
+  onUpdateMapLabel,
+  onRemoveMapLabel,
+  onZoomToCoords,
 }) => {
   const [symNodeOpen, setSymNodeOpen] = useState(true);
   const [symLinkOpen, setSymLinkOpen] = useState(true);
   const [symZoneOpen, setSymZoneOpen] = useState(true);
   const [symCustomerOpen, setSymCustomerOpen] = useState(true);
+  const [symHeatmapOpen, setSymHeatmapOpen] = useState(true);
   const [elevOpen, setElevOpen] = useState(true);
   const [layersOpen, setLayersOpen] = useState(true);
   const [demDropdownOpen, setDemDropdownOpen] = useState(false);
@@ -1398,6 +1429,252 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                   </div>
                 )}
               </div>
+              {/* Heatmap & Kontur (IDW) */}
+              {heatmapConfig && onChangeHeatmapConfig && (
+                <div
+                  data-testid="symbology-heatmap-section"
+                  className="border-t border-slate-100 dark:border-slate-800 pt-2.5"
+                >
+                  <button
+                    type="button"
+                    data-testid="heatmap-section-toggle"
+                    onClick={() => setSymHeatmapOpen((v) => !v)}
+                    className="w-full flex items-center justify-between gap-1.5 font-semibold text-slate-800 dark:text-slate-200 mb-2"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      {symHeatmapOpen ? (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      )}
+                      <span>{lang === 'id' ? 'Heatmap & Kontur (IDW)' : 'Heatmap & Contours (IDW)'}</span>
+                    </span>
+                    {heatmapConfig.enabled && (
+                      <span className="text-[10px] font-mono font-normal text-sky-700 dark:text-cyan-300">
+                        {lang === 'id' ? 'Aktif' : 'On'}
+                      </span>
+                    )}
+                  </button>
+                  {symHeatmapOpen && (
+                    <div className="space-y-2 pl-2">
+                      <label className="flex items-center justify-between cursor-pointer">
+                        <span className="w-24 text-slate-500">
+                          {lang === 'id' ? 'Aktifkan' : 'Enabled'}
+                        </span>
+                        <div className="flex-1 flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            data-testid="heatmap-toggle-checkbox"
+                            aria-label={lang === 'id' ? 'Aktifkan heatmap kontur IDW' : 'Enable IDW contour heatmap'}
+                            checked={heatmapConfig.enabled}
+                            onChange={(e) =>
+                              onChangeHeatmapConfig({
+                                ...heatmapConfig,
+                                enabled: e.target.checked,
+                              })
+                            }
+                            className="accent-sky-600 rounded"
+                          />
+                          <span className="text-[11px] text-slate-600 dark:text-slate-400">
+                            {lang === 'id' ? 'Raster interpolasi' : 'Interpolated raster'}
+                          </span>
+                        </div>
+                      </label>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="w-24 text-slate-500">
+                          {lang === 'id' ? 'Metrik' : 'Metric'}
+                        </span>
+                        <select
+                          data-testid="heatmap-metric-select"
+                          aria-label={lang === 'id' ? 'Metrik heatmap' : 'Heatmap metric'}
+                          value={heatmapConfig.metric}
+                          onChange={(e) => {
+                            const nextMetric = e.target.value as HeatmapMetric;
+                            onChangeHeatmapConfig({
+                              ...heatmapConfig,
+                              metric: nextMetric,
+                              rampId: getDefaultRampForMetric(nextMetric),
+                            });
+                          }}
+                          className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-[11px]"
+                        >
+                          <option value="pressure">{lang === 'id' ? 'Tekanan' : 'Pressure'}</option>
+                          <option value="head">{lang === 'id' ? 'Head Hidrolik' : 'Hydraulic Head'}</option>
+                          <option value="elevation">{lang === 'id' ? 'Elevasi' : 'Elevation'}</option>
+                          <option value="waterAge">{lang === 'id' ? 'Umur Air' : 'Water Age'}</option>
+                          <option value="deltaPressure" disabled={!heatmapDeltaReport}>
+                            {lang === 'id'
+                              ? heatmapDeltaReport
+                                ? 'Δ Tekanan (Skenario)'
+                                : 'Δ Tekanan (pilih di Skenario)'
+                              : heatmapDeltaReport
+                                ? 'Δ Pressure (Scenario)'
+                                : 'Δ Pressure (pick in Scenarios)'}
+                          </option>
+                        </select>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="w-24 text-slate-500">
+                          {lang === 'id' ? 'Palet warna' : 'Color ramp'}
+                        </span>
+                        <select
+                          aria-label={lang === 'id' ? 'Palet warna heatmap' : 'Heatmap color ramp'}
+                          value={heatmapConfig.rampId}
+                          onChange={(e) =>
+                            onChangeHeatmapConfig({
+                              ...heatmapConfig,
+                              rampId: e.target.value as ColorRampId,
+                            })
+                          }
+                          className="flex-1 min-w-0 px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-[11px]"
+                        >
+                          <option value="epanet-jet">EPANET Classic</option>
+                          <option value="viridis">Viridis</option>
+                          <option value="plasma">Plasma</option>
+                          <option value="yl-gn-bu">Yellow – Navy</option>
+                          <option value="amber-crimson">Amber – Crimson</option>
+                          <option value="diverging-rd-bu">Red – Blue (Δ)</option>
+                        </select>
+                      </div>
+
+                      <div
+                        className="h-2.5 w-full rounded border border-slate-200 dark:border-slate-700"
+                        style={{
+                          background: `linear-gradient(90deg, ${(
+                            COLOR_RAMPS[heatmapConfig.rampId]?.colors ?? COLOR_RAMPS['epanet-jet'].colors
+                          ).join(', ')})`,
+                        }}
+                      />
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="w-24 text-slate-500">
+                          {lang === 'id' ? 'Transparansi' : 'Opacity'}
+                        </span>
+                        <div className="flex-1 flex items-center gap-2">
+                          <input
+                            type="range"
+                            min={0.15}
+                            max={0.9}
+                            step={0.05}
+                            value={heatmapConfig.opacity}
+                            onChange={(e) =>
+                              onChangeHeatmapConfig({
+                                ...heatmapConfig,
+                                opacity: Number(e.target.value),
+                              })
+                            }
+                            className="flex-1 accent-sky-600"
+                          />
+                          <span className="text-[10px] font-mono tabular-nums text-slate-600 dark:text-slate-300 w-8 text-right">
+                            {Math.round(heatmapConfig.opacity * 100)}%
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="w-24 text-slate-500 leading-tight">
+                          {lang === 'id' ? 'Radius IDW' : 'IDW Radius'}
+                        </span>
+                        <div className="flex-1 flex items-center gap-2">
+                          <input
+                            type="range"
+                            min={0.2}
+                            max={0.95}
+                            step={0.05}
+                            value={heatmapConfig.influenceRadiusFactor}
+                            onChange={(e) =>
+                              onChangeHeatmapConfig({
+                                ...heatmapConfig,
+                                influenceRadiusFactor: Number(e.target.value),
+                              })
+                            }
+                            className="flex-1 accent-sky-600"
+                          />
+                          <span className="text-[10px] font-mono tabular-nums text-slate-600 dark:text-slate-300 w-8 text-right">
+                            {Math.round(heatmapConfig.influenceRadiusFactor * 100)}%
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="flex items-center gap-1.5 cursor-pointer text-slate-600 dark:text-slate-300">
+                          <input
+                            type="checkbox"
+                            data-testid="heatmap-contours-checkbox"
+                            checked={heatmapConfig.showContours}
+                            onChange={(e) =>
+                              onChangeHeatmapConfig({
+                                ...heatmapConfig,
+                                showContours: e.target.checked,
+                              })
+                            }
+                            className="accent-sky-600 rounded"
+                          />
+                          <span className="text-[11px]">
+                            {lang === 'id' ? 'Garis kontur' : 'Contour lines'}
+                          </span>
+                        </label>
+                        <select
+                          aria-label={lang === 'id' ? 'Jumlah interval kontur' : 'Contour interval count'}
+                          value={heatmapConfig.contourBands}
+                          disabled={!heatmapConfig.showContours}
+                          onChange={(e) =>
+                            onChangeHeatmapConfig({
+                              ...heatmapConfig,
+                              contourBands: Number(e.target.value),
+                            })
+                          }
+                          className="px-1.5 py-0.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-[10.5px] font-mono disabled:opacity-50"
+                        >
+                          {[5, 8, 10, 12].map((b) => (
+                            <option key={b} value={b}>
+                              {b} {lang === 'id' ? 'band' : 'bands'}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                        {lang === 'id' ? 'Satuan' : 'Unit'}:{' '}
+                        <span className="font-mono font-medium text-slate-700 dark:text-slate-300">
+                          {getHeatmapMetricUnit(heatmapConfig.metric, network)}
+                        </span>
+                        {heatmapConfig.metric === 'pressure' &&
+                          (lang === 'id' ? ' · hanya junction' : ' · junctions only')}
+                      </div>
+
+                      {heatmapDeltaReport && (
+                        <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded border border-sky-200 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/40 text-[10.5px]">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                              ΔP: {heatmapDeltaReport.scenarioName}
+                            </div>
+                            <div className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                              {heatmapDeltaReport.minDelta.toFixed(1)} ..{' '}
+                              {heatmapDeltaReport.maxDelta > 0
+                                ? `+${heatmapDeltaReport.maxDelta.toFixed(1)}`
+                                : heatmapDeltaReport.maxDelta.toFixed(1)}{' '}
+                              {heatmapDeltaReport.pressureUnit}
+                            </div>
+                          </div>
+                          {onClearHeatmapDelta && (
+                            <button
+                              type="button"
+                              onClick={onClearHeatmapDelta}
+                              className="text-[10px] text-sky-700 dark:text-cyan-300 hover:underline shrink-0"
+                            >
+                              {lang === 'id' ? 'Tutup' : 'Clear'}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Compact Hydraulic Asset Symbol Legend */}
               <div className="border-t border-slate-100 dark:border-slate-800 pt-2.5">
                 <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-2">
@@ -2117,6 +2394,28 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                 })()}
               </div>
             </section>
+
+            <MapQuerySection
+              lang={lang}
+              network={network}
+              timestep={timestep}
+              onSelectAssets={onSelectAssets}
+              onZoomToAsset={onZoomToAsset}
+            />
+
+            {onToggleShowMapLabels && onAddMapLabel && onUpdateMapLabel && onRemoveMapLabel && (
+              <MapLabelsSection
+                lang={lang}
+                network={network}
+                showMapLabels={showMapLabels}
+                onToggleShowMapLabels={onToggleShowMapLabels}
+                currentViewport={currentViewport}
+                onAddMapLabel={onAddMapLabel}
+                onUpdateMapLabel={onUpdateMapLabel}
+                onRemoveMapLabel={onRemoveMapLabel}
+                onZoomToCoords={onZoomToCoords}
+              />
+            )}
           </div>
         )}
       </div>

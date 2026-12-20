@@ -1312,10 +1312,42 @@ function formatLocalToolResultsSummary(
         break;
       }
       case 'configure_map_view': {
+        const applied = (res.applied ?? {}) as Record<string, unknown>;
+        const parts: string[] = [];
+        if (typeof applied.bottomTab === 'string') {
+          parts.push(isEn ? `bottom tab \`${applied.bottomTab}\`` : `tab bawah \`${applied.bottomTab}\``);
+        }
+        if (typeof applied.leftTab === 'string') {
+          parts.push(isEn ? `left tab \`${applied.leftTab}\`` : `tab kiri \`${applied.leftTab}\``);
+        }
+        if (typeof applied.openModal === 'string') {
+          parts.push(isEn ? `modal \`${applied.openModal}\`` : `jendela \`${applied.openModal}\``);
+        }
+        if (applied.fitToNetwork) {
+          parts.push(isEn ? 'framed to fit network' : 'kamera diarahkan ke seluruh jaringan');
+        }
+        if (typeof applied.nodeColorBy === 'string') {
+          parts.push(isEn ? `node coloring \`${applied.nodeColorBy}\`` : `warna node \`${applied.nodeColorBy}\``);
+        }
+        if (applied.showFlowArrows === true) {
+          parts.push(isEn ? 'flow arrows on' : 'panah aliran aktif');
+        }
+        if (typeof applied.basemap === 'string') {
+          parts.push(isEn ? `basemap \`${applied.basemap}\`` : `peta dasar \`${applied.basemap}\``);
+        }
+        if (typeof applied.focusAssetId === 'string') {
+          parts.push(isEn ? `focused \`${applied.focusAssetId}\`` : `fokus ke \`${applied.focusAssetId}\``);
+        }
+        const summary =
+          parts.length > 0
+            ? parts.join(', ')
+            : isEn
+              ? 'view preferences updated'
+              : 'pengaturan tampilan diperbarui';
         details.push(
           isEn
-            ? `- **Map Display:** Framed to fit the network with pressure coloring and flow arrows active.`
-            : `- **Tampilan Peta:** Kamera otomatis diarahkan pas ke seluruh jaringan dengan warna tekanan & panah aliran aktif.`
+            ? `- **Workspace / Map View:** Updated (${summary}).`
+            : `- **Tampilan Peta / UI:** Diperbarui (${summary}).`
         );
         break;
       }
@@ -1560,20 +1592,20 @@ const INDOPANET_CAPABILITY_KB: IndopanetCapabilityTopic[] = [
     titleId: 'Simulasi Kualitas Air (Klorin, Umur Air & Trace)',
     titleEn: 'Water Quality Modeling (Chlorine, Water Age & Trace)',
     menuPath: 'Pengaturan Simulasi → Kualitas Air & Panel Kanan → Aset',
-    insightId: 'Indopanet mendukung 3 mode kualitas air resmi EPANET: `AGE` (umur air untuk mendeteksi zona mati/stagnasi), `CHEMICAL` (peluruhan sisa klorin/zat kimia), dan `TRACE` (lacak persentase air dari reservoir tertentu).',
-    insightEn: 'Indopanet supports all 3 EPANET water-quality modes: `AGE` (stagnation/dead zones), `CHEMICAL` (chlorine decay), and `TRACE` (source contribution percentage).',
+    insightId: 'Indopanet mendukung 3 mode kualitas air resmi EPANET: `AGE` (umur air untuk mendeteksi zona mati/stagnasi), `CHEMICAL` (peluruhan sisa klorin/zat kimia), dan `TRACE` (lacak persentase air dari reservoir tertentu). Tab **Kualitas Air** di Laporan Simulasi juga menampilkan **Reaction Report** (laju kehilangan massa *Bulk vs Wall vs Tank* dalam `g/day`).',
+    insightEn: 'Indopanet supports all 3 EPANET water-quality modes: `AGE` (stagnation/dead zones), `CHEMICAL` (chlorine decay), and `TRACE` (source contribution percentage). The **Water Quality** tab inside Simulation Report also displays a **Reaction Report** (*Bulk vs Wall vs Tank* mass loss in `g/day`).',
     stepsId: [
       'Buka **Pengaturan Simulasi → Waktu** dan aktifkan durasi EPS (minimal 24–72 jam agar umur air/klorin stabil).',
       'Di **Pengaturan Simulasi → Kualitas Air**, pilih `AGE`, `CHEMICAL`, atau `TRACE`, lalu atur koefisien reaksi bulk/dinding.',
-      'Jalankan simulasi lalu ubah pewarnaan node di **Panel Kanan → Tab Peta → Simbologi** ke **Umur Air** atau **Kualitas**.',
+      'Jalankan simulasi lalu tinjau tab **Kualitas Air** di **Laporan Simulasi** (termasuk grafik *Reaction Report* & ekspor CSV) atau warnai node di **Panel Kanan → Peta → Simbologi**.',
     ],
     stepsEn: [
       'Open **Simulation Settings → Time** and set an EPS duration (24–72h for stable age/chlorine response).',
       'In **Simulation Settings → Water Quality**, choose `AGE`, `CHEMICAL`, or `TRACE` and configure bulk/wall decay coefficients.',
-      'Run simulation and color nodes by **Water Age** or **Quality** under **Right Panel → Map → Symbology**.',
+      'Run simulation and inspect **Water Quality** inside **Simulation Report** (including the Reaction Report chart & CSV export) or color nodes under **Right Panel → Map → Symbology**.',
     ],
-    altAngleId: 'Untuk uji titik sumber klorin (booster chlorination), klik junction/reservoir lalu isi bagian **Kualitas Awal & Sumber Bahan Kimia** di Inspector Aset.',
-    altAngleEn: 'To test booster chlorination, select a junction/reservoir and fill **Initial Quality & Chemical Source** in the Asset Inspector.',
+    altAngleId: 'Untuk uji titik sumber klorin (booster chlorination), klik junction/reservoir lalu isi bagian **Kualitas Awal & Sumber Bahan Kimia** di Inspector Aset, lalu unduh ringkasan lengkap lewat **Ekspor PDF Eksekutif**.',
+    altAngleEn: 'To test booster chlorination, select a junction/reservoir and fill **Initial Quality & Chemical Source** in the Asset Inspector, then download a unified summary via **Export Executive PDF**.',
     relatedTools: ['update_simulation_options', 'run_simulation', 'configure_map_view'],
   },
   {
@@ -1582,21 +1614,65 @@ const INDOPANET_CAPABILITY_KB: IndopanetCapabilityTopic[] = [
     titleId: 'Fire Flow, Valve Criticality, Profil HGL & Kalibrasi',
     titleEn: 'Fire Flow, Valve Criticality, HGL Profile & Calibration',
     menuPath: 'Panel Bawah → Fire Flow / Valve Criticality / Profil HGL / Kalibrasi',
-    insightId: 'Selain simulasi dasar, Indopanet menyediakan 4 analisis rekayasa terpadu: uji ketersediaan debit kebakaran (**Fire Flow**), dampak penutupan pipa/katup (**Valve Criticality**), gradien hidrolik jalur (**Profil HGL**), dan perbandingan data sensor/SCADA (**Kalibrasi**).',
-    insightEn: 'Beyond baseline hydraulics, Indopanet includes 4 integrated engineering analyses: **Fire Flow**, **Valve Criticality** (isolation impact), **HGL Profile** path plots, and **Calibration** against field sensors.',
+    insightId: 'Selain simulasi dasar, Indopanet menyediakan 4 analisis rekayasa terpadu di Panel Bawah (9 tab): uji ketersediaan debit kebakaran (**Fire Flow**), dampak penutupan pipa/katup (**Valve Criticality**), gradien hidrolik jalur (**Profil HGL**), dan perbandingan data sensor/SCADA (**Kalibrasi** lengkap dengan **Scatter Plot** observasi vs simulasi).',
+    insightEn: 'Beyond baseline hydraulics, Indopanet includes 4 integrated engineering analyses in the 9-tab Bottom Panel: **Fire Flow**, **Valve Criticality** (isolation impact), **HGL Profile** path plots, and **Calibration** against field sensors complete with an observed-vs-simulated **Scatter Plot**.',
     stepsId: [
-      'Buka tab **Fire Flow** untuk menetapkan debit hidran minimum & sisa tekanan minimal (mis. 15 LPS / 14 m).',
-      'Buka **Valve Criticality** untuk melihat jumlah pelanggan terdampak bila satu pipa/katup ditutup untuk perbaikan.',
-      'Buka **Profil HGL** untuk memeriksa apakah tekanan hilang drastis di ruas pipa tertentu.',
+      'Buka tab **Aliran Pemadam (Fire Flow)** untuk menetapkan debit hidran minimum & sisa tekanan minimal (mis. 15 LPS / 14 m).',
+      'Buka **Kekritisan Katup (Valve Criticality)** untuk melihat jumlah pelanggan terdampak bila satu pipa/katup ditutup untuk perbaikan.',
+      'Buka **Profil HGL** atau **Kalibrasi** (Scatter Plot) untuk mengevaluasi kehilangan tekan & akurasi model terhadap data lapangan.',
     ],
     stepsEn: [
       'Open **Fire Flow** tab to test required hydrant flow and minimum residual pressure (e.g., 15 LPS / 14 m).',
       'Open **Valve Criticality** to quantify affected demand when isolating a pipe/valve.',
-      'Open **HGL Profile** to pinpoint steep headloss along a hydraulic path.',
+      'Open **HGL Profile** or **Calibration** (Scatter Plot) to inspect headloss and field accuracy.',
     ],
     altAngleId: 'Anda bisa langsung memerintahkan saya: `"Jalankan analisis Fire Flow"` atau `"Cek Valve Criticality"` agar panel terbuka dan tabel hasilnya langsung terisi otomatis.',
     altAngleEn: 'You can command me directly: `"Run Fire Flow analysis"` or `"Run Valve Criticality"` to execute and open the results tab automatically.',
     relatedTools: ['run_engineering_analysis', 'configure_map_view'],
+  },
+  {
+    id: 'map-query-labels-print',
+    keywords: ['filter kondisi', 'map query', 'query', 'sorot', 'label peta', 'labels', 'anotasi', 'tag', 'tags', 'cetak peta', 'print map', 'layout peta', 'pdf peta'],
+    titleId: 'Filter Kondisi (Map Query), Label Peta [LABELS] & Cetak Peta',
+    titleEn: 'Map Query Filter, Draggable Map [LABELS] & Print Layout',
+    menuPath: 'Panel Kanan → Tab Peta / Toolbar → Cetak Peta',
+    insightId: 'Anda dapat menyorot aset yang memenuhi kriteria kondisi hidrolika lewat **Filter Kondisi (Map Query)**, menaruh anotasi bebas yang dapat digeser pada peta (**Label Peta / `[LABELS]`** lengkap dengan garis jangkar & round-trip `.inp`), serta menyusun tata letak cetak bergrid UTM/WGS84 via **Cetak Peta**.',
+    insightEn: 'Highlight assets matching hydraulic rules using **Map Query**, place draggable canvas annotations (**Map Labels / `[LABELS]`** with dashed leader lines & `.inp` round-trip), and compose UTM/WGS84 gridded exports inside **Print Map Layout**.',
+    stepsId: [
+      'Buka **Panel Kanan → Tab Peta → Filter Kondisi** untuk menyorot node/link dengan kriteria tekanan, kecepatan, headloss, atau status tertentu tanpa berpindah tab.',
+      'Pada bagian **Label Peta (`[LABELS]`)**, klik tambah lalu geser label langsung di kanvas peta; koordinat tersimpan dalam proyek dan file `.inp`.',
+      'Klik ikon **Cetak Peta** di toolbar atas untuk mengatur grid UTM/WGS84, judul, skala, legenda, dan unduh PDF/PNG.',
+    ],
+    stepsEn: [
+      'Open **Right Panel → Map → Map Query** to highlight nodes/links matching pressure, velocity, headloss, or status rules.',
+      'Under **Map Labels (`[LABELS]`)**, add annotations and drag them directly on the map canvas; positions round-trip with `.inp`.',
+      'Click **Print Map** in the top toolbar to configure UTM/WGS84 grids, title, scale bar, legend, and export PDF/PNG.',
+    ],
+    altAngleId: 'Untuk menyaring aset secara terprogram atau mengubah properti massal berdasarkan `[TAGS]`, gunakan **Panel Bawah → Tabel Data** atau jalankan skrip singkat di **JS Scripting Sandbox**.',
+    altAngleEn: 'To filter or batch-edit assets programmatically by `[TAGS]`, use **Bottom Panel → Data Table** or run a short snippet in **JS Scripting Sandbox**.',
+    relatedTools: ['configure_map_view', 'export_model_file', 'run_epanet_script'],
+  },
+  {
+    id: 'audit-iwa-energy-boq',
+    keywords: ['audit teknis', 'spam', 'auto-size', 'saran diameter', 'skeletonisasi', 'skeleton', 'neraca air', 'iwa', 'nrw', 'energi pompa', 'kwh', 'rab', 'boq', 'biaya', 'pdf eksekutif', 'executive pdf'],
+    titleId: 'Audit Teknis SPAM, Skeletonisasi, IWA/NRW, Energi Pompa & RAB/BoQ',
+    titleEn: 'Technical SPAM Audit, Skeletonization, IWA/NRW, Pump Energy & BoQ',
+    menuPath: 'Panel Kiri → Tinjauan Jaringan / Laporan Simulasi / Panel Bawah → RAB / BoQ',
+    insightId: 'Indopanet menyatukan audit teknis tekanan/kecepatan/diameter, **Skeletonisasi Jaringan**, saran diameter otomatis (**Terapkan Ø Otomatis** di Tabel Data Pipa), laporan **Neraca Air IWA & NRW**, **Energi Pompa**, **RAB / BoQ** dengan harga satuan yang dapat diedit, serta **Ekspor PDF Eksekutif**.',
+    insightEn: 'Indopanet combines technical pressure/velocity/diameter checks, **Network Skeletonization**, pipe **Auto-Size** recommendations, **IWA Water Balance & NRW**, **Pump Energy**, editable **BoQ / Cost**, and unified **Executive PDF** export.',
+    stepsId: [
+      'Buka **Panel Kiri → Tinjauan Jaringan** untuk melihat skor **Audit Teknis SPAM** serta opsi **Skeletonisasi Jaringan**.',
+      'Di **Panel Bawah → Tabel Data → Pipa**, tinjau kolom **Saran Ø** dan klik **Terapkan Ø Otomatis** bila perlu penyesuaian diameter.',
+      'Setelah simulasi, buka **Laporan Simulasi** untuk tab **Neraca Air IWA & NRW**, **Energi Pompa**, **Kualitas Air**, dan tombol **Ekspor PDF Eksekutif**; cek biaya konstruksi di tab **RAB / BoQ**.',
+    ],
+    stepsEn: [
+      'Open **Left Panel → Network Review** to inspect **SPAM Technical Audit** and **Network Skeletonization**.',
+      'In **Bottom Panel → Data Table → Pipes**, check **Suggested Ø** and click **Auto-Size** when adjustments are needed.',
+      'After running simulation, open **Simulation Report** for **IWA Water Balance & NRW**, **Pump Energy**, **Water Quality**, and **Export Executive PDF**; review estimates in the **BoQ / Cost** tab.',
+    ],
+    altAngleId: 'Semua metrik audit dan RAB langsung mengikuti perubahan aset di peta maupun Tabel Data Inline (Single Source of Truth), sehingga Anda bisa menguji beberapa alternatif diameter lalu membandingkan selisih biayanya secara instan.',
+    altAngleEn: 'All audit and BoQ numbers update directly from map and Inline Data Table edits so you can test diameter alternatives and compare cost deltas instantly.',
+    relatedTools: ['run_network_review', 'run_simulation', 'configure_map_view'],
   },
   {
     id: 'pumps-valves',
@@ -1654,22 +1730,24 @@ function summarizeLiveWorkspaceContext(
   const nodeCount = counts.nodes ?? 0;
   const linkCount = counts.links ?? 0;
   const customerCount = counts.customerPoints ?? counts.customers ?? 0;
+  const labelCount = counts.mapLabels ?? 0;
   const crs = String(snap.displayCrs ?? 'WGS84');
   const utm = String(snap.preferredUtmZone ?? 'auto');
   const basemap = String(snap.basemap ?? '-');
   const elev = String(snap.elevationSource ?? '-');
   const sim = snap.simulationSummary as Record<string, unknown> | null;
+  const labelSeg = labelCount > 0 ? ` · ${labelCount} label` : '';
 
   if (isEn) {
     const simLine = sim
       ? `Sim: ${sim.convergedAllSteps ? 'Converged' : 'Warning/Unbalanced'} (P=${Number(sim.minPressure ?? 0).toFixed(1)}–${Number(sim.maxPressure ?? 0).toFixed(1)} m, Vmax=${Number(sim.maxVelocity ?? 0).toFixed(2)} m/s)`
       : 'Sim: Not run yet';
-    return `**Workspace Observation (\`${projectName}\`):** ${nodeCount} nodes · ${linkCount} links · ${customerCount} SR · ${crs} (${utm}) · DEM \`${elev}\` · Basemap \`${basemap}\` · ${simLine}`;
+    return `**Workspace Observation (\`${projectName}\`):** ${nodeCount} nodes · ${linkCount} links · ${customerCount} SR${labelSeg} · ${crs} (${utm}) · DEM \`${elev}\` · Basemap \`${basemap}\` · ${simLine}`;
   }
   const simLine = sim
     ? `Simulasi: ${sim.convergedAllSteps ? 'Konvergen' : 'Ada peringatan'} (P=${Number(sim.minPressure ?? 0).toFixed(1)}–${Number(sim.maxPressure ?? 0).toFixed(1)} m, Vmaks=${Number(sim.maxVelocity ?? 0).toFixed(2)} m/s)`
     : 'Simulasi: Belum dijalankan';
-  return `**Observasi Workspace (\`${projectName}\`):** ${nodeCount} node · ${linkCount} link · ${customerCount} SR · ${crs} (${utm}) · DEM \`${elev}\` · Basemap \`${basemap}\` · ${simLine}`;
+  return `**Observasi Workspace (\`${projectName}\`):** ${nodeCount} node · ${linkCount} link · ${customerCount} SR${labelSeg} · ${crs} (${utm}) · DEM \`${elev}\` · Basemap \`${basemap}\` · ${simLine}`;
 }
 
 function findMatchingCapabilities(query: string): IndopanetCapabilityTopic[] {
@@ -2281,6 +2359,12 @@ async function buildLocalFirstResponse(
   if (/\b(buka bantuan|open help|buka help\.indopanet)\b/i.test(q)) {
     plannedCalls.push({ id: 'local_help_1', name: 'configure_map_view', args: { openModal: 'help' } });
   }
+  if (/\b(buka cetak peta|open print map|cetak peta|print layout)\b/i.test(q) && !isQuestionAboutHowOrFeatures) {
+    plannedCalls.push({ id: 'local_print_1', name: 'configure_map_view', args: { openModal: 'printMap' } });
+  }
+  if (/\b(buka rab|buka boq|open boq|open cost)\b/i.test(q) && !isQuestionAboutHowOrFeatures) {
+    plannedCalls.push({ id: 'local_boq_1', name: 'configure_map_view', args: { bottomTab: 'boq' } });
+  }
 
   if (/\b(run simulation|jalankan simulasi|simulasikan)\b/i.test(q) && !isQuestionAboutHowOrFeatures) {
     const counts = (snap?.counts ?? {}) as { nodes?: number; links?: number };
@@ -2460,8 +2544,8 @@ async function buildLocalFirstResponse(
         : '';
 
     const overview = isEn
-      ? `**Indopanet** is a free, open-source (MIT © ZeecDev), 100% local-first browser hydraulic & water quality modeling platform powered by **EPANET 2.2 WASM**.\n\n- **Drawing & Road Topology:** 10 map tools (\`1–8\`, \`M\`, \`B\`), pipe snap/split, road-aligned \`Vertices\`, Inline Editing tables, Touch Mode for tablets/iPads, and BPS Indonesian location search.\n- **Indonesian GIS & DEM:** 17 UTM zones (\`46N–54S\`) with dedicated **Sync** buttons, \`WGS84 / UTM\`, SRTM/DEMNAS/Copernicus/local DEM rasters, adaptive **Monochrome / Dark Canvas** basemaps, and Pipe Elevation Profile.\n- **Engineering Analysis:** Demand Scenarios (\`Base\`, \`All\`, custom multipliers), Customer Points (SR) auto-allocation, Fire Flow, Valve Criticality, HGL Path, Calibration, JS Scripting Sandbox, and local \`.rpt\` / \`.inp\` / \`.geojson\` / \`.xlsx\` export.${obsLine ? `\n\n${obsLine}` : ''}${moduleBullets}`
-      : `**Indopanet** adalah platform pemodelan hidrolika & kualitas air minum berbasis browser (*local-first*, 100% gratis Lisensi MIT © ZeecDev) bertenaga solver resmi **EPANET 2.2 WASM**.\n\n- **Gambar & Topologi Jalan:** 10 alat peta (\`1–8\`, \`M\`, \`B\`), snap/bagi pipa, editor tikungan \`Vertices\`, Inline Editing tabel aset, Mode Sentuh otomatis (tablet/iPad/HP), dan pencarian wilayah BPS Indonesia.\n- **GIS & DEM Indonesia:** 17 Zona UTM (\`46N–54S\`) dengan tombol **Sinkron** masing-masing, toggle \`WGS84 / UTM\`, elevasi SRTM/DEMNAS/Copernicus/DEM lokal, basemap adaptif **Monochrome / Dark Canvas**, dan Profil Ketinggian Pipa.\n- **Analisis & Skenario:** Demand Scenarios (\`Base\`, \`All\`, pengali kustom), Titik Pelanggan (SR) teralokasi otomatis, Fire Flow, Valve Criticality, Profil HGL, Kalibrasi, JS Scripting Sandbox, serta ekspor lokal \`.rpt\`, \`.inp\`, \`.geojson\`, dan \`.xlsx\`.${obsLine ? `\n\n${obsLine}` : ''}${moduleBullets}`;
+      ? `**Indopanet** is a free, open-source (MIT © ZeecDev), 100% local-first browser hydraulic & water quality modeling platform powered by **EPANET 2.2 WASM**.\n\n- **Drawing & Map Annotations:** 10 map tools (\`1–8\`, \`M\`, \`B\`), pipe snap/split, road-aligned \`Vertices\`, **Map Query** filters, draggable **Map Labels (\`[LABELS]\`)**, \`[TAGS]\`, Inline Editing tables with **Auto-Size**, Touch Mode, and BPS Indonesian location search.\n- **Indonesian GIS & Printing:** 17 UTM zones (\`46N–54S\`) with dedicated **Sync** buttons, \`WGS84 / UTM\`, SRTM/DEMNAS/Copernicus/local DEM rasters, adaptive **Monochrome / Dark Canvas** basemaps, Pipe Elevation Profile, and **Print Map Layout**.\n- **Analysis & Reporting:** Demand Scenarios, Customer Points (SR) auto-allocation, **Audit Teknis SPAM** & **Skeletonization**, 9-tab Bottom Panel (Fire Flow, Valve Criticality, HGL Path, **Calibration Scatter Plot**, **BoQ / Cost**, JS Scripting Sandbox), 4-tab Simulation Report (\`.rpt\`, **IWA/NRW**, **Pump Energy**, **Water Quality Reaction Report**), **Executive PDF**, and local \`.inp\` / \`.geojson\` / \`.xlsx\` export.${obsLine ? `\n\n${obsLine}` : ''}${moduleBullets}`
+      : `**Indopanet** adalah platform pemodelan hidrolika & kualitas air minum berbasis browser (*local-first*, 100% gratis Lisensi MIT © ZeecDev) bertenaga solver resmi **EPANET 2.2 WASM**.\n\n- **Gambar & Anotasi Peta:** 10 alat peta (\`1–8\`, \`M\`, \`B\`), snap/bagi pipa, editor tikungan \`Vertices\`, **Filter Kondisi (Map Query)**, **Label Peta (\`[LABELS]\`)** yang dapat digeser, \`[TAGS]\`, tabel Inline Editing lengkap dengan **Saran Ø Otomatis**, Mode Sentuh otomatis, dan pencarian wilayah BPS Indonesia.\n- **GIS & Cetak Peta:** 17 Zona UTM (\`46N–54S\`) dengan tombol **Sinkron** masing-masing, toggle \`WGS84 / UTM\`, elevasi SRTM/DEMNAS/Copernicus/DEM lokal, basemap adaptif **Monochrome / Dark Canvas**, Profil Ketinggian Pipa, dan **Cetak Peta**.\n- **Analisis & Laporan:** Demand Scenarios, Titik Pelanggan (SR) teralokasi otomatis, **Audit Teknis SPAM** & **Skeletonisasi**, Panel Bawah 9 tab (Fire Flow, Valve Criticality, Profil HGL, **Kalibrasi Scatter Plot**, **RAB / BoQ**, JS Scripting Sandbox), Laporan Simulasi 4 tab (\`.rpt\`, **IWA/NRW**, **Energi Pompa**, **Kualitas Air & Reaction Report**), **PDF Eksekutif**, serta ekspor lokal \`.inp\`, \`.geojson\`, dan \`.xlsx\`.${obsLine ? `\n\n${obsLine}` : ''}${moduleBullets}`;
 
     return {
       text: overview,

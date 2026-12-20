@@ -182,9 +182,16 @@ test('help.indopanet documents latest updates: individual Sync buttons, Dark Can
   assert.ok(serialized.includes('Sinkron'), 'Missing individual Sync button docs');
 });
 
-test('PDF manual generator builds >= 100 pages with resolved TOC and WinAnsi-safe text', async () => {
+test('PDF manual generator builds >= 100 pages with resolved TOC, on-image red annotation boxes, and WinAnsi-safe human text', async () => {
   const { generateIndopanetHelpPdf, pdfSafeText } = await import('../services/helpPdfGenerator');
+  const pdfContent = await import('./help/indopanetPdfContent');
   assert.equal(pdfSafeText('A → B · Ø150 × 2 ≤ 10 ΔZ'), 'A -> B · Dia.150 x 2 <= 10 Delta Z');
+
+  const serializedPdfContent = JSON.stringify(pdfContent);
+  const clicheRegex =
+    /fitur ini dirancang|dirancang secara khusus|dalam rangka mempermudah|secara keseluruhan|dengan adanya fitur ini|memungkinkan pengguna untuk|memungkinkan anda untuk|secara komprehensif|secara optimal|terbukti membantu|secara sistematis|secara menyeluruh/i;
+  assert.equal(clicheRegex.test(serializedPdfContent), false, 'Found banned AI cliché phrase in PDF content');
+
   const res = await generateIndopanetHelpPdf({ skipDownload: true });
   assert.ok(res.pageCount >= 100, `Expected >= 100 pages, got ${res.pageCount}`);
   assert.ok(res.tocCount >= 40, `Expected >= 40 TOC entries, got ${res.tocCount}`);

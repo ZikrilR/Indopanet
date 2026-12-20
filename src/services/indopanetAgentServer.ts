@@ -453,7 +453,7 @@ export const INDOPANET_TOOLS: FunctionDeclaration[] = [
   {
     name: 'configure_map_view',
     description:
-      'Change map basemap, symbology colors/labels, flow arrows, dark/light theme, language, or open workspace panels and modals (including help, demands, simSettings, operationalData, modelBuilder, georeference, exportGeoJson, customerWizard, customerAlloc, report).',
+      'Change map basemap, symbology colors/labels, flow arrows, dark/light theme, language, or open workspace panels and modals (including help, demands, simSettings, operationalData, modelBuilder, georeference, exportGeoJson, customerWizard, customerAlloc, report, printMap).',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -468,11 +468,11 @@ export const INDOPANET_TOOLS: FunctionDeclaration[] = [
         darkMode: { type: Type.BOOLEAN },
         lang: { type: Type.STRING, description: 'id or en.' },
         fitToNetwork: { type: Type.BOOLEAN },
-        bottomTab: { type: Type.STRING, description: 'tables, hgl, timeseries, fireflow, criticality, calibration, scripts, scenarios.' },
+        bottomTab: { type: Type.STRING, description: 'tables, hgl, timeseries, fireflow, criticality, calibration, scripts, scenarios, boq.' },
         leftTab: { type: Type.STRING, description: 'review, collections, scripts.' },
         openModal: {
           type: Type.STRING,
-          description: 'help, demands, simSettings, operationalData, modelBuilder, georeference, exportGeoJson, customerWizard, customerAlloc, report, or none.',
+          description: 'help, demands, simSettings, operationalData, modelBuilder, georeference, exportGeoJson, customerWizard, customerAlloc, report, printMap, or none.',
         },
         focusAssetId: { type: Type.STRING },
         focusAssetKind: { type: Type.STRING, description: 'node or link.' },

@@ -182,7 +182,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = React.memo(
         aria-label={lang === 'id' ? 'Notifikasi Indopanet' : 'Indopanet Notifications'}
         aria-live="polite"
         aria-atomic="false"
-        className="absolute top-[108px] sm:top-14 right-2 sm:right-3 z-[670] flex flex-col gap-2.5 w-[min(320px,calc(100%-1rem))] pointer-events-none"
+        className="fixed top-[108px] sm:top-14 right-2 sm:right-3 z-[1400] flex flex-col gap-2.5 w-[min(320px,calc(100%-1rem))] pointer-events-none"
       >
         {items.map((item) => (
           <ToastCard key={item.id} item={item} lang={lang} onDismiss={onDismiss} />

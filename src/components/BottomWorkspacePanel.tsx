@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
+  AlertTriangle,
+  Calculator,
   Check,
+  CheckCircle2,
   Columns3,
   Copy,
   Download,
@@ -9,8 +12,10 @@ import {
   Flame,
   GitBranch,
   LineChart,
+  Loader2,
   Maximize2,
   Plus,
+  Radio,
   Redo2,
   ShieldAlert,
   SlidersHorizontal,
@@ -18,6 +23,8 @@ import {
   Terminal,
   TrendingUp,
   Undo2,
+  Waves,
+  Wrench,
   X,
 } from 'lucide-react';
 import { HydraulicAssetIcon, type HydraulicSymbolType } from './HydraulicSymbols';
@@ -41,6 +48,7 @@ import {
   ValveCriticalityResult,
   ValveType,
 } from '../engine/types';
+import { ScenarioDeltaReport } from '../engine/pressureHeatmap';
 import { computeZoneSummaries, ScriptExecutionResult } from '../engine/reviewAndTools';
 import {
   computeCalibrationProposals,
@@ -59,6 +67,34 @@ import {
 import { DetailModalTarget } from './AssetDetailModal';
 import { InlineNumberCell, InlineTextCell } from './InlineTableCells';
 import { downloadTextFile } from '../services/localFileService';
+import { BoqSettings, createDefaultBoqSettings, formatIdr } from '../engine/boqEstimator';
+import {
+  computePipeAutoSizing,
+  createDefaultSpamCriteria,
+  PipeSizingRecommendation,
+  SpamAuditCriteria,
+} from '../engine/spamComplianceAndSizing';
+import { BoqPanelContent } from './BoqPanelContent';
+import { AutoCalibrationResult } from '../engine/autoCalibration';
+import { computeWaterHammerReport } from '../engine/waterHammer';
+import { CriticalBatchResult } from '../engine/criticalScenariosBatch';
+import { ScadaPollingConfig } from '../engine/scadaPolling';
+import {
+  FrequencyPlotSvg,
+  MultiElementSeriesSvg,
+  SystemFlowBalanceSvg,
+} from './AnalysisChartsSuite';
+import {
+  buildMultiElementSeries,
+  computeFrequencyDistribution,
+  computeSystemFlowBalance,
+  exportFlowBalanceCsv,
+  exportFrequencyCsv,
+  exportMultiSeriesCsv,
+  FrequencyMetric,
+  MULTI_SERIES_PALETTE,
+} from '../engine/analysisCharts';
+import { CalibrationScatterPlot } from './CalibrationScatterPlot';
 
 export type BottomPanelTab =
   | 'tables'
@@ -68,7 +104,8 @@ export type BottomPanelTab =
   | 'criticality'
   | 'calibration'
   | 'scripts'
-  | 'scenarios';
+  | 'scenarios'
+  | 'boq';
 
 export type DataTableCategory =
   | 'junctions'
@@ -101,6 +138,18 @@ export interface BottomWorkspacePanelProps {
   onImportSensorPrompt?: () => void;
   onUpdateObservationValue: (obsId: string, nextValue: number) => void;
   onApplyCalibrationSuggestions: (accepted: CalibrationSuggestion[]) => void;
+  onRunAutoCalibration?: () => void;
+  isAutoCalibrating?: boolean;
+  autoCalResult?: AutoCalibrationResult | null;
+  scadaConfig?: ScadaPollingConfig;
+  onChangeScadaConfig?: (next: ScadaPollingConfig) => void;
+  scadaPollingActive?: boolean;
+  scadaFetching?: boolean;
+  scadaLastSync?: string | null;
+  scadaLastCount?: number;
+  scadaError?: string | null;
+  onFetchScadaOnce?: () => void;
+  onToggleScadaPolling?: () => void;
   scriptOutput: ScriptExecutionResult | null;
   scenarios: ScenarioRecord[];
   activeScenarioId?: string | null;
@@ -110,6 +159,15 @@ export interface BottomWorkspacePanelProps {
   onLoadScenario: (sc: ScenarioRecord) => void;
   onDeleteScenario: (id: string) => void;
   onExportScenarioAsProject?: (sc: ScenarioRecord) => void;
+  onCompareScenarioDelta?: (sc: ScenarioRecord) => void;
+  scenarioDeltaReport?: ScenarioDeltaReport | null;
+  onClearScenarioDelta?: () => void;
+  isComparingScenarioId?: string | null;
+  onRunCriticalBatch?: () => void;
+  isRunningCriticalBatch?: boolean;
+  criticalBatchResults?: CriticalBatchResult[] | null;
+  onSaveBatchScenario?: (item: CriticalBatchResult) => void;
+  onSaveAllBatchScenarios?: () => void;
   elevationSource?: ElevationSourceId;
   datumOffsetM?: number;
   userDem?: UserDemLayerConfig | null;
@@ -122,6 +180,13 @@ export interface BottomWorkspacePanelProps {
   onUndo?: () => void;
   onRedo?: () => void;
   onOpenScriptModal?: () => void;
+  boqSettings?: BoqSettings;
+  onChangeBoqSettings?: (next: BoqSettings) => void;
+  onExportXlsx?: () => void;
+  spamCriteria?: SpamAuditCriteria;
+  onApplyPipeSizingBatch?: (updates: Array<{ linkId: string; diameter: number }>) => void;
+  tableCatRequest?: { cat: DataTableCategory; nonce: number } | null;
+  onUpdateNetwork?: (updater: (prev: HydraulicNetwork) => HydraulicNetwork) => void;
 }
 
 const SR_COLUMN_LABELS_ID: Record<SrColumnKey, string> = {
@@ -180,6 +245,10 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
   onLoadScenario,
   onDeleteScenario,
   onExportScenarioAsProject,
+  onCompareScenarioDelta,
+  scenarioDeltaReport = null,
+  onClearScenarioDelta,
+  isComparingScenarioId = null,
   elevationSource = 'srtm-regional',
   datumOffsetM = 0,
   userDem = null,
@@ -192,16 +261,55 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
   onUndo,
   onRedo,
   onOpenScriptModal,
+  boqSettings,
+  onChangeBoqSettings,
+  onExportXlsx,
+  spamCriteria,
+  onApplyPipeSizingBatch,
+  tableCatRequest,
+  onRunAutoCalibration,
+  isAutoCalibrating = false,
+  autoCalResult = null,
+  scadaConfig,
+  onChangeScadaConfig,
+  scadaPollingActive = false,
+  scadaFetching = false,
+  scadaLastSync = null,
+  scadaLastCount = 0,
+  scadaError = null,
+  onFetchScadaOnce,
+  onToggleScadaPolling,
+  onRunCriticalBatch,
+  isRunningCriticalBatch = false,
+  criticalBatchResults = null,
+  onSaveBatchScenario,
+  onSaveAllBatchScenarios,
+  onUpdateNetwork,
 }) => {
+  const [localBoqSettings, setLocalBoqSettings] = useState<BoqSettings>(() =>
+    createDefaultBoqSettings()
+  );
+  const effectiveBoqSettings = boqSettings ?? localBoqSettings;
+  const handleChangeBoqSettings = onChangeBoqSettings ?? setLocalBoqSettings;
+  const defaultSpamCriteria = useMemo(() => createDefaultSpamCriteria(), []);
+  const effectiveSpamCriteria = spamCriteria ?? defaultSpamCriteria;
   const [tableCat, setTableCat] = useState<DataTableCategory>('junctions');
   const [tableFilter, setTableFilter] = useState('');
   const [selectedOnly, setSelectedOnly] = useState(false);
+
+  useEffect(() => {
+    if (!tableCatRequest) return;
+    setTableCat(tableCatRequest.cat);
+  }, [tableCatRequest?.nonce]);
 
   const nodeIds = useMemo(() => (isOpen ? Object.keys(network.nodes) : []), [isOpen, network.nodes]);
   const linkIds = useMemo(() => (isOpen ? Object.keys(network.links) : []), [isOpen, network.links]);
   const [chartMetric, setChartMetric] = useState<
     'pressure' | 'head' | 'demand' | 'waterAge' | 'quality' | 'flow' | 'velocity'
   >('pressure');
+  const [chartMode, setChartMode] = useState<'series' | 'frequency' | 'balance'>('series');
+  const [freqMetric, setFreqMetric] = useState<FrequencyMetric>('pressure');
+  const [compareIds, setCompareIds] = useState<string[]>([]);
 
   const [profileStart, setProfileStart] = useState<string>(nodeIds[0] || '');
   const [profileEnd, setProfileEnd] = useState<string>(nodeIds[nodeIds.length - 1] || '');
@@ -218,6 +326,14 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
   const [calOverrides, setCalOverrides] = useState<Record<string, number>>({});
   const [calDecisions, setCalDecisions] = useState<Record<string, 'accepted' | 'rejected' | 'pending'>>({});
 
+  // Water Hammer / Joukowsky screening inside Profil HGL
+  const [showWaterHammer, setShowWaterHammer] = useState(false);
+  const [whClosureSec, setWhClosureSec] = useState(2.0);
+  const [whPnBar, setWhPnBar] = useState(10);
+
+  // SCADA / IoT Polling drawer inside Kalibrasi
+  const [showScadaPanel, setShowScadaPanel] = useState(false);
+
   const [newScenarioName, setNewScenarioName] = useState(
     lang === 'en' ? 'Demand +25% Scenario' : 'Skenario Beban +25%'
   );
@@ -231,6 +347,36 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
     () => (isOpen ? computeZoneSummaries(network) : []),
     [isOpen, network]
   );
+
+  const pipeSizingReport = useMemo(() => {
+    if (!isOpen || activeTab !== 'tables' || tableCat !== 'pipes') return null;
+    return computePipeAutoSizing(
+      network,
+      simResult,
+      timestepIndex,
+      effectiveSpamCriteria,
+      effectiveBoqSettings.customDiametersMm,
+      effectiveBoqSettings.pipePriceOverrides
+    );
+  }, [
+    isOpen,
+    activeTab,
+    tableCat,
+    network,
+    simResult,
+    timestepIndex,
+    effectiveSpamCriteria,
+    effectiveBoqSettings.customDiametersMm,
+    effectiveBoqSettings.pipePriceOverrides,
+  ]);
+
+  const pipeSizingMap = useMemo(() => {
+    const map = new Map<string, PipeSizingRecommendation>();
+    if (pipeSizingReport) {
+      for (const r of pipeSizingReport.recommendations) map.set(r.pipeId, r);
+    }
+    return map;
+  }, [pipeSizingReport]);
   const demCacheVersion = useSyncExternalStore(
     subscribeDemCache,
     getDemCacheVersion,
@@ -247,26 +393,90 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
     return null;
   }, [isOpen, selectedAssets, nodeIds]);
 
+  const resolvedChartMetric = useMemo<
+    'pressure' | 'head' | 'demand' | 'waterAge' | 'quality' | 'flow' | 'velocity'
+  >(() => {
+    if (effectiveTarget?.kind === 'link') {
+      return chartMetric === 'velocity' ? 'velocity' : 'flow';
+    }
+    return chartMetric === 'head' ||
+      chartMetric === 'demand' ||
+      chartMetric === 'waterAge' ||
+      chartMetric === 'quality'
+      ? chartMetric
+      : 'pressure';
+  }, [effectiveTarget?.kind, chartMetric]);
+
+  const activeCompareIds = useMemo(() => {
+    if (!effectiveTarget) return [];
+    const pool = effectiveTarget.kind === 'node' ? network.nodes : network.links;
+    return compareIds
+      .filter((id) => id !== effectiveTarget.id && Boolean(pool[id]))
+      .slice(0, MULTI_SERIES_PALETTE.length - 1);
+  }, [compareIds, effectiveTarget, network.nodes, network.links]);
+
+  const comparableCandidateIds = useMemo(() => {
+    if (!isOpen || activeTab !== 'timeseries' || chartMode !== 'series' || !effectiveTarget) {
+      return [];
+    }
+    const sourceIds = effectiveTarget.kind === 'node' ? nodeIds : linkIds;
+    return sourceIds.filter((id) => id !== effectiveTarget.id && !activeCompareIds.includes(id));
+  }, [isOpen, activeTab, chartMode, effectiveTarget, nodeIds, linkIds, activeCompareIds]);
+
   const seriesData = useMemo(() => {
-    if (!isOpen || activeTab !== 'timeseries' || !simResult || !effectiveTarget) return [];
+    if (!isOpen || activeTab !== 'timeseries' || chartMode !== 'series' || !simResult || !effectiveTarget) {
+      return [];
+    }
     return simResult.timesteps.map((step) => {
       let val = 0;
       if (effectiveTarget.kind === 'node') {
         const nr = step.nodes[effectiveTarget.id];
         if (nr) {
-          if (chartMetric === 'head') val = nr.head;
-          else if (chartMetric === 'demand') val = nr.demand;
-          else if (chartMetric === 'waterAge') val = nr.waterAge;
-          else if (chartMetric === 'quality') val = nr.quality;
+          if (resolvedChartMetric === 'head') val = nr.head;
+          else if (resolvedChartMetric === 'demand') val = nr.demand;
+          else if (resolvedChartMetric === 'waterAge') val = nr.waterAge;
+          else if (resolvedChartMetric === 'quality') val = nr.quality;
           else val = nr.pressure;
         }
       } else {
         const lr = step.links[effectiveTarget.id];
-        if (lr) val = chartMetric === 'velocity' ? lr.velocity : lr.flow;
+        if (lr) val = resolvedChartMetric === 'velocity' ? lr.velocity : lr.flow;
       }
       return { label: step.timeLabel, val };
     });
-  }, [isOpen, activeTab, simResult, effectiveTarget, chartMetric]);
+  }, [isOpen, activeTab, chartMode, simResult, effectiveTarget, resolvedChartMetric]);
+
+  const multiSeriesReport = useMemo(() => {
+    if (!isOpen || activeTab !== 'timeseries' || chartMode !== 'series' || !effectiveTarget) {
+      return null;
+    }
+    return buildMultiElementSeries(
+      network,
+      simResult,
+      effectiveTarget.kind,
+      [effectiveTarget.id, ...activeCompareIds],
+      resolvedChartMetric
+    );
+  }, [
+    isOpen,
+    activeTab,
+    chartMode,
+    network,
+    simResult,
+    effectiveTarget,
+    activeCompareIds,
+    resolvedChartMetric,
+  ]);
+
+  const frequencyReport = useMemo(() => {
+    if (!isOpen || activeTab !== 'timeseries' || chartMode !== 'frequency') return null;
+    return computeFrequencyDistribution(network, simResult, timestepIndex, freqMetric);
+  }, [isOpen, activeTab, chartMode, network, simResult, timestepIndex, freqMetric]);
+
+  const flowBalanceReport = useMemo(() => {
+    if (!isOpen || activeTab !== 'timeseries' || chartMode !== 'balance') return null;
+    return computeSystemFlowBalance(network, simResult);
+  }, [isOpen, activeTab, chartMode, network, simResult]);
 
   const resolvedProfileStart = network.nodes[profileStart] ? profileStart : (nodeIds[0] || '');
   const resolvedProfileEnd = network.nodes[profileEnd]
@@ -344,7 +554,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
       });
     }
 
-    return { nodesData, terrainSamples };
+    return { nodesData, terrainSamples, linkIds: path.linkIds };
   }, [
     isOpen,
     activeTab,
@@ -380,6 +590,15 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
     if (lastNode) pts.push({ lat: lastNode.lat, lng: lastNode.lng });
     if (pts.length > 0) void prefetchCopernicusElevations(pts);
   }, [isOpen, activeTab, elevationSource, network, resolvedProfileStart, resolvedProfileEnd]);
+
+  const waterHammerReport = useMemo(() => {
+    if (!isOpen || activeTab !== 'hgl' || !showWaterHammer || !ts || !hglProfile) return null;
+    if (hglProfile.linkIds.length === 0) return null;
+    return computeWaterHammerReport(network, ts, hglProfile.linkIds, {
+      closureTimeSec: whClosureSec,
+      pipePnBar: whPnBar,
+    });
+  }, [isOpen, activeTab, showWaterHammer, ts, hglProfile, network, whClosureSec, whPnBar]);
 
   const calibrationAnalysis = useMemo(
     () =>
@@ -455,6 +674,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
               { id: 'calibration', label: isEn ? 'Calibration' : 'Kalibrasi', icon: SlidersHorizontal },
               { id: 'scripts', label: isEn ? 'Script output' : 'Output Skrip', icon: Terminal },
               { id: 'scenarios', label: `${isEn ? 'Scenarios' : 'Skenario'} (${scenarios.length})`, icon: GitBranch },
+              { id: 'boq', label: isEn ? 'BoQ / Cost' : 'RAB / BoQ', icon: Calculator },
             ] as const
           ).map((t) => {
             const Icon = t.icon;
@@ -547,6 +767,49 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                       <Redo2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
+                )}
+                {tableCat === 'pipes' && pipeSizingReport && pipeSizingReport.hasSimulation && (
+                  <button
+                    type="button"
+                    data-testid="apply-all-autosizing-btn"
+                    disabled={pipeSizingReport.actionableCount === 0}
+                    title={
+                      pipeSizingReport.actionableCount > 0
+                        ? isEn
+                          ? `Apply ${pipeSizingReport.actionableCount} recommended diameter updates (Δ est. ${formatIdr(pipeSizingReport.totalDeltaCostIdr, true)})`
+                          : `Terapkan ${pipeSizingReport.actionableCount} saran Ø otomatis (estimasi Δ biaya ${formatIdr(pipeSizingReport.totalDeltaCostIdr, true)})`
+                        : isEn
+                          ? 'All flowing pipes already meet technical criteria'
+                          : 'Semua pipa sudah memenuhi kriteria teknis'
+                    }
+                    onClick={() => {
+                      const updates = pipeSizingReport.recommendations
+                        .filter((r) => r.status === 'upsize' || r.status === 'downsize')
+                        .map((r) => ({ linkId: r.pipeId, diameter: r.recommendedDiameterModel }));
+                      if (updates.length === 0) return;
+                      if (onApplyPipeSizingBatch) {
+                        onApplyPipeSizingBatch(updates);
+                      } else if (onUpdateLink) {
+                        for (const u of updates) onUpdateLink(u.linkId, { diameter: u.diameter });
+                      }
+                    }}
+                    className={`flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border transition-colors ${
+                      pipeSizingReport.actionableCount > 0
+                        ? 'border-[#0E7490] bg-[#0E7490] hover:bg-[#0c627a] text-white'
+                        : 'border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/30 opacity-85 cursor-default'
+                    }`}
+                  >
+                    <Wrench className="w-3 h-3" />
+                    <span>
+                      {pipeSizingReport.actionableCount > 0
+                        ? isEn
+                          ? `Auto-Size (${pipeSizingReport.actionableCount})`
+                          : `Terapkan Ø Otomatis (${pipeSizingReport.actionableCount})`
+                        : isEn
+                          ? 'Ø Optimal'
+                          : 'Ø Optimal'}
+                    </span>
+                  </button>
                 )}
                 {tableCat === 'customers' && (
                   <button
@@ -976,6 +1239,9 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                       <th className="py-1.5 px-2.5 whitespace-nowrap">
                         Diameter ({conv.diamLabel})
                       </th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap">
+                        {isEn ? 'Suggested Ø' : 'Saran Ø'}
+                      </th>
                       <th className="py-1.5 px-2.5 whitespace-nowrap">Material</th>
                       <th className="py-1.5 px-2.5 whitespace-nowrap">
                         {isEn ? 'Roughness' : 'Kekasaran'}
@@ -1044,6 +1310,47 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                                   onUpdateLink(l.id, { diameter: v });
                                 }}
                               />
+                            </td>
+                            <td className="py-1 px-2 whitespace-nowrap">
+                              {(() => {
+                                const rec = pipeSizingMap.get(l.id);
+                                if (!rec || !pipeSizingReport?.hasSimulation || rec.status === 'no-flow') {
+                                  return <span className="text-slate-400">—</span>;
+                                }
+                                if (rec.status === 'optimal') {
+                                  return (
+                                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold text-[10px]">
+                                      OK
+                                    </span>
+                                  );
+                                }
+                                const isUp = rec.status === 'upsize';
+                                const tip = `${isEn ? rec.reasonEn : rec.reasonId} | V: ${rec.currentVelocityMs.toFixed(2)} → ${rec.estimatedNewVelocityMs.toFixed(2)} m/s | Δ ${formatIdr(rec.deltaCostIdr, true)}`;
+                                return (
+                                  <button
+                                    type="button"
+                                    title={tip}
+                                    data-testid={`apply-sizing-${l.id}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (onApplyPipeSizingBatch) {
+                                        onApplyPipeSizingBatch([
+                                          { linkId: l.id, diameter: rec.recommendedDiameterModel },
+                                        ]);
+                                      } else {
+                                        onUpdateLink?.(l.id, { diameter: rec.recommendedDiameterModel });
+                                      }
+                                    }}
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-semibold tabular-nums transition-colors ${
+                                      isUp
+                                        ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 hover:bg-amber-100 dark:hover:bg-amber-900/60'
+                                        : 'bg-sky-50 dark:bg-sky-950/60 text-[#0E7490] dark:text-cyan-300 border border-sky-300 dark:border-sky-700 hover:bg-sky-100 dark:hover:bg-sky-900/60'
+                                    }`}
+                                  >
+                                    {isUp ? '↑' : '↓'} Ø{rec.recommendedDiameterMm}
+                                  </button>
+                                );
+                              })()}
                             </td>
                             <td className="py-1 px-2">
                               <select
@@ -1554,42 +1861,268 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
         )}
 
         {activeTab === 'hgl' && (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-1.5">
-                <span className="text-slate-500">{isEn ? 'Start Node:' : 'Node Awal:'}</span>
-                <select
-                  value={resolvedProfileStart}
-                  onChange={(e) => setProfileStart(e.target.value)}
-                  className="px-2 py-1 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                >
-                  {nodeIds.map((id) => (
-                    <option key={id} value={id}>
-                      {id}
-                    </option>
-                  ))}
-                </select>
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-slate-500">{isEn ? 'Start Node:' : 'Node Awal:'}</span>
+                  <select
+                    value={resolvedProfileStart}
+                    onChange={(e) => setProfileStart(e.target.value)}
+                    className="px-2 py-1 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                  >
+                    {nodeIds.map((id) => (
+                      <option key={id} value={id}>
+                        {id}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-slate-500">{isEn ? 'End Node:' : 'Node Tujuan:'}</span>
+                  <select
+                    value={resolvedProfileEnd}
+                    onChange={(e) => setProfileEnd(e.target.value)}
+                    className="px-2 py-1 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                  >
+                    {nodeIds.map((id) => (
+                      <option key={id} value={id}>
+                        {id}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {hglProfile && (
+                  <span className="text-[11px] font-mono text-slate-500">
+                    {isEn ? 'Path:' : 'Jalur:'}{' '}
+                    {hglProfile.nodesData.map((p) => p.nodeId).join(' → ')}
+                  </span>
+                )}
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-slate-500">{isEn ? 'End Node:' : 'Node Tujuan:'}</span>
-                <select
-                  value={resolvedProfileEnd}
-                  onChange={(e) => setProfileEnd(e.target.value)}
-                  className="px-2 py-1 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                >
-                  {nodeIds.map((id) => (
-                    <option key={id} value={id}>
-                      {id}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {hglProfile && (
-                <span className="text-[11px] font-mono text-slate-500">
-                  {isEn ? 'Path:' : 'Jalur:'} {hglProfile.nodesData.map((p) => p.nodeId).join(' → ')}
-                </span>
-              )}
+
+              <button
+                type="button"
+                data-testid="toggle-water-hammer-btn"
+                onClick={() => setShowWaterHammer((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-[11px] font-semibold transition-colors ${
+                  showWaterHammer
+                    ? 'bg-sky-600 text-white border-sky-600'
+                    : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-sky-400'
+                }`}
+              >
+                <Waves className="w-3.5 h-3.5" />
+                {isEn ? 'Water Hammer (Joukowsky)' : 'Water Hammer (Joukowsky)'}
+              </button>
             </div>
+
+            {showWaterHammer && (
+              <div
+                data-testid="water-hammer-panel"
+                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/70 p-2.5 space-y-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                    <label className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                      <span>{isEn ? 'Valve closure (s):' : 'Tutup katup (dtk):'}</span>
+                      <input
+                        type="number"
+                        data-testid="wh-closure-input"
+                        min="0.2"
+                        max="180"
+                        step="0.5"
+                        value={whClosureSec}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (Number.isFinite(v) && v >= 0.2) setWhClosureSec(v);
+                        }}
+                        className="w-16 px-1.5 py-0.5 font-mono tabular-nums bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded"
+                      />
+                    </label>
+                    <label className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                      <span>{isEn ? 'Pipe PN (bar):' : 'Rating PN (bar):'}</span>
+                      <select
+                        data-testid="wh-pn-select"
+                        value={whPnBar}
+                        onChange={(e) => setWhPnBar(Number(e.target.value))}
+                        className="px-1.5 py-0.5 font-mono tabular-nums bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded"
+                      >
+                        {[6, 10, 16, 20].map((pn) => (
+                          <option key={pn} value={pn}>
+                            PN {pn} ({(pn * 10.197).toFixed(0)} m)
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  {waterHammerReport && (
+                    <div
+                      data-testid="wh-status-indicator"
+                      className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                        waterHammerReport.overallStatus === 'bahaya'
+                          ? 'text-red-600 dark:text-red-400'
+                          : waterHammerReport.overallStatus === 'waspada'
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-emerald-600 dark:text-emerald-400'
+                      }`}
+                    >
+                      {waterHammerReport.overallStatus === 'aman' ? (
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      ) : (
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                      )}
+                      {waterHammerReport.overallStatus === 'bahaya'
+                        ? isEn
+                          ? 'Danger'
+                          : 'Bahaya'
+                        : waterHammerReport.overallStatus === 'waspada'
+                          ? isEn
+                            ? 'Caution'
+                            : 'Waspada'
+                          : isEn
+                            ? 'Safe'
+                            : 'Aman'}
+                    </div>
+                  )}
+                </div>
+
+                {waterHammerReport ? (
+                  <>
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-[11px] font-mono tabular-nums">
+                      <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 px-2 py-1">
+                        <div className="font-sans text-[10px] text-slate-500">
+                          {isEn ? 'Wave speed a' : 'Gelombang a'}
+                        </div>
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">
+                          {waterHammerReport.avgWaveSpeedMs.toFixed(0)} m/s
+                        </div>
+                      </div>
+                      <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 px-2 py-1">
+                        <div className="font-sans text-[10px] text-slate-500">
+                          {isEn ? 'Critical Tc' : 'Waktu kritis Tc'}
+                        </div>
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">
+                          {waterHammerReport.criticalTimeSec.toFixed(2)} {isEn ? 's' : 'dtk'}
+                        </div>
+                      </div>
+                      <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 px-2 py-1">
+                        <div className="font-sans text-[10px] text-slate-500">
+                          {isEn ? 'Max surge ΔH' : 'Lonjakan ΔH'}
+                        </div>
+                        <div
+                          data-testid="wh-max-surge"
+                          className="font-semibold text-sky-700 dark:text-cyan-400"
+                        >
+                          +{waterHammerReport.maxSurgeHeadM.toFixed(1)} m
+                        </div>
+                      </div>
+                      <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 px-2 py-1">
+                        <div className="font-sans text-[10px] text-slate-500">
+                          {isEn ? 'Peak P maks' : 'Puncak P maks'}
+                        </div>
+                        <div
+                          className={`font-semibold ${
+                            waterHammerReport.exceedsPnCount > 0
+                              ? 'text-red-600 dark:text-red-400'
+                              : 'text-slate-900 dark:text-slate-100'
+                          }`}
+                        >
+                          {waterHammerReport.maxPeakPressureM.toFixed(1)} m
+                        </div>
+                      </div>
+                      <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 px-2 py-1">
+                        <div className="font-sans text-[10px] text-slate-500">
+                          {isEn ? 'Min P transient' : 'Min P transien'}
+                        </div>
+                        <div
+                          className={`font-semibold ${
+                            waterHammerReport.cavitationRiskCount > 0
+                              ? 'text-red-600 dark:text-red-400'
+                              : 'text-slate-900 dark:text-slate-100'
+                          }`}
+                        >
+                          {waterHammerReport.minTransientPressureM.toFixed(1)} m
+                        </div>
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                      {isEn
+                        ? waterHammerReport.mitigationAdviceEn
+                        : waterHammerReport.mitigationAdviceId}
+                    </p>
+
+                    <div className="max-h-28 overflow-auto rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/50">
+                      <table className="w-full text-left border-collapse font-mono text-[10.5px] tabular-nums">
+                        <thead className="sticky top-0 bg-slate-100 dark:bg-slate-800 text-slate-500 font-sans">
+                          <tr>
+                            <th className="py-1 px-2">{isEn ? 'Pipe' : 'Pipa'}</th>
+                            <th className="py-1 px-2">{isEn ? 'Material' : 'Material'}</th>
+                            <th className="py-1 px-2 text-right">L (m)</th>
+                            <th className="py-1 px-2 text-right">v (m/s)</th>
+                            <th className="py-1 px-2 text-right">a (m/s)</th>
+                            <th className="py-1 px-2 text-right">ΔH (m)</th>
+                            <th className="py-1 px-2 text-right">P maks (m)</th>
+                            <th className="py-1 px-2 text-right">P min (m)</th>
+                            <th className="py-1 px-2 font-sans">{isEn ? 'Regime' : 'Rezim'}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          {waterHammerReport.items.map((item) => (
+                            <tr
+                              key={item.linkId}
+                              className={
+                                item.exceedsPn || item.cavitationRisk
+                                  ? 'bg-red-50/60 dark:bg-red-950/20'
+                                  : ''
+                              }
+                            >
+                              <td className="py-1 px-2 font-semibold">{item.linkId}</td>
+                              <td className="py-1 px-2 font-sans">{item.material}</td>
+                              <td className="py-1 px-2 text-right">{item.lengthM.toFixed(0)}</td>
+                              <td className="py-1 px-2 text-right">{item.velocityMs.toFixed(2)}</td>
+                              <td className="py-1 px-2 text-right">{item.waveSpeedMs.toFixed(0)}</td>
+                              <td className="py-1 px-2 text-right text-sky-700 dark:text-cyan-400">
+                                +{item.surgeHeadM.toFixed(1)}
+                              </td>
+                              <td
+                                className={`py-1 px-2 text-right font-semibold ${
+                                  item.exceedsPn ? 'text-red-600 dark:text-red-400' : ''
+                                }`}
+                              >
+                                {item.peakPressureM.toFixed(1)}
+                              </td>
+                              <td
+                                className={`py-1 px-2 text-right ${
+                                  item.cavitationRisk ? 'text-red-600 dark:text-red-400 font-semibold' : ''
+                                }`}
+                              >
+                                {item.minPressureM.toFixed(1)}
+                              </td>
+                              <td className="py-1 px-2 font-sans text-slate-500">
+                                {item.closureRegime === 'rapid'
+                                  ? isEn
+                                    ? 'Rapid'
+                                    : 'Cepat'
+                                  : isEn
+                                    ? 'Gradual'
+                                    : 'Bertahap'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-[11px] text-slate-500">
+                    {isEn
+                      ? 'Select a connected start and end node with pipes and run simulation to inspect Water Hammer surge.'
+                      : 'Pilih node awal dan tujuan yang terhubung pipa serta jalankan simulasi untuk screening Water Hammer.'}
+                  </p>
+                )}
+              </div>
+            )}
 
             {hglProfile && hglProfile.nodesData.length >= 2 ? (
               <HglProfileSvg
@@ -1608,52 +2141,237 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
         )}
 
         {activeTab === 'timeseries' && (
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 font-medium">
-                <span>{isEn ? 'Element:' : 'Elemen:'}</span>
-                <span className="font-mono font-semibold text-sky-600 dark:text-cyan-400">
-                  {effectiveTarget ? `${effectiveTarget.kind.toUpperCase()} ${effectiveTarget.id}` : '—'}
-                </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="tablist"
+                  aria-label={isEn ? 'Analysis chart mode' : 'Mode grafik analisis'}
+                  className="inline-flex rounded border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-900"
+                >
+                  {(
+                    [
+                      { id: 'series', label: isEn ? 'Time-Series' : 'Waktu' },
+                      { id: 'frequency', label: isEn ? 'Frequency' : 'Distribusi Frekuensi' },
+                      { id: 'balance', label: isEn ? 'Flow Balance' : 'Keseimbangan Aliran' },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={chartMode === m.id}
+                      data-testid={`chart-mode-${m.id}`}
+                      onClick={() => setChartMode(m.id)}
+                      className={`px-2.5 py-1 text-[11px] font-medium transition-colors border-r last:border-r-0 border-slate-200 dark:border-slate-700 cursor-pointer ${
+                        chartMode === m.id
+                          ? 'bg-sky-600 text-white dark:bg-cyan-600'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+
+                {chartMode === 'series' && (
+                  <div className="flex items-center gap-1.5 text-[11px]">
+                    <span className="text-slate-500">{isEn ? 'Element:' : 'Elemen:'}</span>
+                    <span className="font-mono font-semibold text-sky-600 dark:text-cyan-400">
+                      {effectiveTarget ? `${effectiveTarget.kind.toUpperCase()} ${effectiveTarget.id}` : '—'}
+                    </span>
+                  </div>
+                )}
               </div>
-              <select
-                value={chartMetric}
-                onChange={(e) => setChartMetric(e.target.value as typeof chartMetric)}
-                className="px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-              >
-                {effectiveTarget?.kind === 'node' ? (
+
+              <div className="flex flex-wrap items-center gap-2">
+                {chartMode === 'series' && (
                   <>
-                    <option value="pressure">
-                      {isEn ? 'Pressure' : 'Tekanan'} ({conv.pressureLabel})
-                    </option>
-                    <option value="head">{isEn ? 'Hydraulic Head' : 'Tinggi Tekan (Head)'} ({conv.lengthLabel})</option>
-                    <option value="demand">{isEn ? 'Demand' : 'Kebutuhan'} ({conv.flowLabel})</option>
-                    <option value="waterAge">{isEn ? 'Water Age' : 'Umur Air'} ({isEn ? 'Hours' : 'Jam'})</option>
-                    <option value="quality">
-                      {isEn ? 'Quality' : 'Kualitas'} (
-                      {network.options.qualityType === 'TRACE' ? '% Trace' : network.options.chemicalName})
-                    </option>
-                  </>
-                ) : (
-                  <>
-                    <option value="flow">
-                      {isEn ? 'Flow' : 'Debit'} ({conv.flowLabel})
-                    </option>
-                    <option value="velocity">
-                      {isEn ? 'Velocity' : 'Kecepatan'} ({conv.velocityLabel})
-                    </option>
+                    <select
+                      value={resolvedChartMetric}
+                      onChange={(e) => setChartMetric(e.target.value as typeof chartMetric)}
+                      className="px-2 py-1 text-[11px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                    >
+                      {effectiveTarget?.kind === 'node' ? (
+                        <>
+                          <option value="pressure">
+                            {isEn ? 'Pressure' : 'Tekanan'} ({conv.pressureLabel})
+                          </option>
+                          <option value="head">
+                            {isEn ? 'Hydraulic Head' : 'Tinggi Tekan (Head)'} ({conv.lengthLabel})
+                          </option>
+                          <option value="demand">
+                            {isEn ? 'Demand' : 'Kebutuhan'} ({conv.flowLabel})
+                          </option>
+                          <option value="waterAge">
+                            {isEn ? 'Water Age' : 'Umur Air'} ({isEn ? 'Hours' : 'Jam'})
+                          </option>
+                          <option value="quality">
+                            {isEn ? 'Quality' : 'Kualitas'} (
+                            {network.options.qualityType === 'TRACE'
+                              ? '% Trace'
+                              : network.options.chemicalName}
+                            )
+                          </option>
+                        </>
+                      ) : (
+                        <>
+                          <option value="flow">
+                            {isEn ? 'Flow' : 'Debit'} ({conv.flowLabel})
+                          </option>
+                          <option value="velocity">
+                            {isEn ? 'Velocity' : 'Kecepatan'} ({conv.velocityLabel})
+                          </option>
+                        </>
+                      )}
+                    </select>
+
+                    {effectiveTarget &&
+                      comparableCandidateIds.length > 0 &&
+                      activeCompareIds.length < MULTI_SERIES_PALETTE.length - 1 && (
+                        <select
+                          aria-label={isEn ? 'Compare element' : 'Bandingkan elemen'}
+                          data-testid="chart-compare-select"
+                          value=""
+                          onChange={(e) => {
+                            const id = e.target.value;
+                            if (!id) return;
+                            setCompareIds((prev) =>
+                              prev.includes(id)
+                                ? prev
+                                : [...prev, id].slice(0, MULTI_SERIES_PALETTE.length - 1)
+                            );
+                          }}
+                          className="px-2 py-1 text-[11px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-700 dark:text-slate-200"
+                        >
+                          <option value="">
+                            {isEn ? '+ Compare' : '+ Bandingkan'} ({activeCompareIds.length}/
+                            {MULTI_SERIES_PALETTE.length - 1})
+                          </option>
+                          {comparableCandidateIds.slice(0, 80).map((id) => (
+                            <option key={id} value={id}>
+                              {id}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                   </>
                 )}
-              </select>
+
+                {chartMode === 'frequency' && (
+                  <select
+                    aria-label={isEn ? 'Frequency metric' : 'Metrik frekuensi'}
+                    data-testid="frequency-metric-select"
+                    value={freqMetric}
+                    onChange={(e) => setFreqMetric(e.target.value as FrequencyMetric)}
+                    className="px-2 py-1 text-[11px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                  >
+                    <option value="pressure">
+                      {isEn ? 'Junction Pressure' : 'Tekanan Junction'} ({conv.pressureLabel})
+                    </option>
+                    <option value="velocity">
+                      {isEn ? 'Pipe Velocity' : 'Kecepatan Pipa'} ({conv.velocityLabel})
+                    </option>
+                    <option value="unitHeadloss">
+                      {isEn ? 'Pipe Headloss' : 'Headloss Pipa'} ({conv.isSI ? 'm/km' : 'ft/kft'})
+                    </option>
+                  </select>
+                )}
+
+                <button
+                  type="button"
+                  data-testid="chart-export-csv-btn"
+                  onClick={() => {
+                    if (chartMode === 'frequency' && frequencyReport && frequencyReport.points.length > 0) {
+                      downloadTextFile(
+                        `indopanet_frekuensi_${freqMetric}.csv`,
+                        exportFrequencyCsv(frequencyReport),
+                        'text/csv'
+                      );
+                    } else if (
+                      chartMode === 'balance' &&
+                      flowBalanceReport &&
+                      flowBalanceReport.points.length > 0
+                    ) {
+                      downloadTextFile(
+                        'indopanet_keseimbangan_aliran.csv',
+                        exportFlowBalanceCsv(flowBalanceReport),
+                        'text/csv'
+                      );
+                    } else if (
+                      chartMode === 'series' &&
+                      multiSeriesReport &&
+                      multiSeriesReport.lines.length > 0
+                    ) {
+                      downloadTextFile(
+                        `indopanet_grafik_${resolvedChartMetric}.csv`,
+                        exportMultiSeriesCsv(multiSeriesReport),
+                        'text/csv'
+                      );
+                    }
+                  }}
+                  disabled={
+                    (chartMode === 'frequency' && (!frequencyReport || frequencyReport.points.length === 0)) ||
+                    (chartMode === 'balance' && (!flowBalanceReport || flowBalanceReport.points.length === 0)) ||
+                    (chartMode === 'series' && (!multiSeriesReport || multiSeriesReport.lines.length === 0 || (multiSeriesReport.lines[0]?.values.length ?? 0) === 0))
+                  }
+                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Export CSV' : 'Ekspor CSV'}</span>
+                </button>
+              </div>
             </div>
-            {seriesData.length > 1 ? (
-              <TimeSeriesSvg data={seriesData} />
-            ) : (
-              <p className="text-slate-500">
-                {isEn
-                  ? 'Enable EPS simulation (>0 hours) and run Simulate to view time-series plots.'
-                  : 'Aktifkan simulasi EPS (>0 jam) dan jalankan Simulasi untuk melihat grafik waktu.'}
-              </p>
+
+            {chartMode === 'series' && (
+              <div className="space-y-1.5">
+                {activeCompareIds.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-slate-500">
+                      {isEn ? 'Overlay:' : 'Perbandingan:'}
+                    </span>
+                    {activeCompareIds.map((id, i) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setCompareIds((prev) => prev.filter((item) => item !== id))}
+                        title={isEn ? 'Remove comparison' : 'Hapus perbandingan'}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-mono text-slate-700 dark:text-slate-200 hover:border-rose-400 cursor-pointer"
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full inline-block"
+                          style={{
+                            backgroundColor:
+                              MULTI_SERIES_PALETTE[(i + 1) % MULTI_SERIES_PALETTE.length],
+                          }}
+                        />
+                        <span>{id}</span>
+                        <X className="w-3 h-3 text-slate-400" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {activeCompareIds.length > 0 && multiSeriesReport ? (
+                  <MultiElementSeriesSvg report={multiSeriesReport} lang={lang} />
+                ) : seriesData.length > 1 ? (
+                  <TimeSeriesSvg data={seriesData} />
+                ) : (
+                  <p className="text-slate-500 text-xs">
+                    {isEn
+                      ? 'Enable EPS simulation (>0 hours) and run Simulate to view time-series plots.'
+                      : 'Aktifkan simulasi EPS (>0 jam) dan jalankan Simulasi untuk melihat grafik waktu.'}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {chartMode === 'frequency' && frequencyReport && (
+              <FrequencyPlotSvg report={frequencyReport} lang={lang} />
+            )}
+
+            {chartMode === 'balance' && flowBalanceReport && (
+              <SystemFlowBalanceSvg report={flowBalanceReport} lang={lang} />
             )}
           </div>
         )}
@@ -1806,6 +2524,45 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
               )}
             </div>
 
+            {critResults && critResults.length > 0 && (
+              <div
+                data-testid="criticality-summary-bar"
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 text-[11px] font-mono tabular-nums"
+              >
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="font-sans text-slate-500">
+                    {isEn ? 'Summary:' : 'Ringkasan:'} <strong>{critResults.length}</strong>{' '}
+                    {isEn ? 'assets' : 'aset'}
+                  </span>
+                  <span className="text-red-600 dark:text-red-400">
+                    {isEn ? 'High:' : 'Tinggi:'}{' '}
+                    <strong>{critResults.filter((c) => c.severity === 'Tinggi').length}</strong>
+                  </span>
+                  <span className="text-amber-600 dark:text-amber-400">
+                    {isEn ? 'Medium:' : 'Sedang:'}{' '}
+                    <strong>{critResults.filter((c) => c.severity === 'Sedang').length}</strong>
+                  </span>
+                  <span className="text-emerald-600 dark:text-emerald-400">
+                    {isEn ? 'Low:' : 'Rendah:'}{' '}
+                    <strong>{critResults.filter((c) => c.severity === 'Rendah').length}</strong>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const top = critResults[0];
+                    if (top) {
+                      onHighlightCriticality(top);
+                      onSelectAsset('link', top.targetLinkId);
+                    }
+                  }}
+                  className="font-sans text-[11px] font-semibold text-rose-700 dark:text-rose-300 hover:underline"
+                >
+                  {isEn ? 'Focus Most Critical' : 'Sorot Paling Kritis'}
+                </button>
+              </div>
+            )}
+
             {critResults ? (
               <div className="border border-slate-200 dark:border-slate-800 rounded overflow-auto max-h-44">
                 <table className="w-full text-left border-collapse font-mono text-[11px] tabular-nums">
@@ -1866,17 +2623,31 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                               : c.severity}
                           </td>
                           <td className="py-1.5 px-2.5 text-right font-sans">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onHighlightCriticality(c);
-                                onSimulateIsolationClose(c.targetLinkId);
-                              }}
-                              className="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-semibold whitespace-nowrap"
-                            >
-                              {isEn ? 'Close & Simulate' : 'Tutup & Simulasikan'}
-                            </button>
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onHighlightCriticality(c);
+                                  onSelectAsset('link', c.targetLinkId);
+                                }}
+                                title={isEn ? 'Highlight & focus on map' : 'Sorot & fokus di peta'}
+                                className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-sky-400 text-[10px] font-medium whitespace-nowrap"
+                              >
+                                {isEn ? 'Map' : 'Peta'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onHighlightCriticality(c);
+                                  onSimulateIsolationClose(c.targetLinkId);
+                                }}
+                                className="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-semibold whitespace-nowrap"
+                              >
+                                {isEn ? 'Close & Simulate' : 'Tutup & Simulasikan'}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1908,8 +2679,62 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                     {isEn ? 'Import Sensor Data (.csv/.json/.zip)' : 'Impor Data Sensor (.csv/.json/.zip)'}
                   </button>
                 )}
+                {onRunAutoCalibration && (
+                  <button
+                    type="button"
+                    data-testid="auto-calibrate-btn"
+                    onClick={onRunAutoCalibration}
+                    disabled={isAutoCalibrating || !simResult || sensorObservations.length === 0}
+                    title={
+                      sensorObservations.length === 0
+                        ? isEn
+                          ? 'Import field sensor data first'
+                          : 'Impor data sensor lapangan terlebih dahulu'
+                        : isEn
+                          ? 'Automatically tune pipe roughness and demand multiplier to minimize RMSE'
+                          : 'Optimasi otomatis kekasaran pipa & faktor demand untuk meminimalkan RMSE'
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded border border-sky-600 bg-sky-600 hover:bg-sky-700 text-white font-semibold disabled:bg-slate-100 disabled:text-slate-400 disabled:border-slate-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700 disabled:cursor-not-allowed transition-colors"
+                  >
+                    {isAutoCalibrating ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                    )}
+                    {isAutoCalibrating
+                      ? isEn
+                        ? 'Optimizing...'
+                        : 'Mengoptimasi...'
+                      : isEn
+                        ? 'Auto-Calibrate (C & Demand)'
+                        : 'Auto-Kalibrasi (C & Demand)'}
+                  </button>
+                )}
+                {scadaConfig && onChangeScadaConfig && (
+                  <button
+                    type="button"
+                    data-testid="toggle-scada-polling-btn"
+                    onClick={() => setShowScadaPanel((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded border text-[11px] font-semibold transition-colors ${
+                      scadaPollingActive || showScadaPanel
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-500'
+                    }`}
+                  >
+                    <Radio
+                      className={`w-3.5 h-3.5 ${scadaPollingActive ? 'animate-pulse' : ''}`}
+                    />
+                    {scadaPollingActive
+                      ? isEn
+                        ? `SCADA Active (${scadaConfig.intervalSec}s)`
+                        : `SCADA Aktif (${scadaConfig.intervalSec}d)`
+                      : isEn
+                        ? 'SCADA / IoT Polling'
+                        : 'Polling SCADA / IoT'}
+                  </button>
+                )}
                 {calibrationAnalysis.comparisons.length > 0 && (
-                  <div className="flex items-center gap-3 font-mono text-[11px] bg-sky-50/80 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 px-3 py-1 rounded">
+                  <div className="flex items-center gap-3 font-mono text-[11px] bg-sky-50/80 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 px-3 py-1 rounded tabular-nums">
                     <span>MAE: <strong>{calibrationAnalysis.mae}</strong></span>
                     <span>RMSE: <strong>{calibrationAnalysis.rmse}</strong></span>
                     <span>R²: <strong>{calibrationAnalysis.correlationR2}</strong></span>
@@ -1936,6 +2761,139 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                 </button>
               )}
             </div>
+
+            {calibrationAnalysis.comparisons.length > 0 && (
+              <CalibrationScatterPlot analysis={calibrationAnalysis} lang={lang} />
+            )}
+
+            {showScadaPanel && scadaConfig && onChangeScadaConfig && (
+              <div
+                data-testid="scada-polling-panel"
+                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 p-2.5 space-y-1.5"
+              >
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <input
+                    type="url"
+                    data-testid="scada-url-input"
+                    value={scadaConfig.endpointUrl}
+                    onChange={(e) =>
+                      onChangeScadaConfig({ ...scadaConfig, endpointUrl: e.target.value })
+                    }
+                    placeholder="https://scada.pdam.local/api/telemetry"
+                    className="flex-1 min-w-[220px] px-2.5 py-1 font-mono bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded"
+                  />
+                  <label className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                    <span>{isEn ? 'Interval (s):' : 'Interval (dtk):'}</span>
+                    <input
+                      type="number"
+                      data-testid="scada-interval-input"
+                      min={5}
+                      max={3600}
+                      step={5}
+                      value={scadaConfig.intervalSec}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (Number.isFinite(v)) {
+                          onChangeScadaConfig({
+                            ...scadaConfig,
+                            intervalSec: Math.max(5, Math.min(3600, Math.round(v))),
+                          });
+                        }
+                      }}
+                      className="w-16 px-1.5 py-1 font-mono tabular-nums bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded"
+                    />
+                  </label>
+                  {onFetchScadaOnce && (
+                    <button
+                      type="button"
+                      data-testid="scada-fetch-now-btn"
+                      disabled={scadaFetching}
+                      onClick={onFetchScadaOnce}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-sky-400 font-semibold text-slate-700 dark:text-slate-200 disabled:opacity-50"
+                    >
+                      {scadaFetching && <Loader2 className="w-3 h-3 animate-spin" />}
+                      {isEn ? 'Pull Now' : 'Tarik Sekarang'}
+                    </button>
+                  )}
+                  {onToggleScadaPolling && (
+                    <button
+                      type="button"
+                      data-testid="scada-toggle-poll-btn"
+                      onClick={onToggleScadaPolling}
+                      className={`px-2.5 py-1 rounded font-semibold text-white transition-colors ${
+                        scadaPollingActive
+                          ? 'bg-rose-600 hover:bg-rose-700'
+                          : 'bg-emerald-600 hover:bg-emerald-700'
+                      }`}
+                    >
+                      {scadaPollingActive
+                        ? isEn
+                          ? 'Stop Polling'
+                          : 'Hentikan'
+                        : isEn
+                          ? 'Start Polling'
+                          : 'Mulai Polling'}
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                  <span className="font-mono text-slate-500 dark:text-slate-400">
+                    {isEn
+                      ? 'JSON: { "readings": [{ "nodeId": "J-1", "metric": "pressure", "value": 24.5 }] }'
+                      : 'JSON: { "readings": [{ "nodeId": "J-1", "metric": "pressure", "value": 24.5 }] }'}
+                  </span>
+                  {scadaError ? (
+                    <span
+                      data-testid="scada-status-error"
+                      className="font-medium text-rose-600 dark:text-rose-400"
+                    >
+                      {scadaError}
+                    </span>
+                  ) : scadaLastSync ? (
+                    <span
+                      data-testid="scada-status-ok"
+                      className="font-mono tabular-nums text-emerald-700 dark:text-emerald-300"
+                    >
+                      {isEn ? 'Last sync:' : 'Sinkron terakhir:'} {scadaLastSync} ({scadaLastCount}{' '}
+                      {isEn ? 'readings' : 'sensor'})
+                    </span>
+                  ) : (
+                    <span className="text-slate-500 dark:text-slate-400">
+                      {isEn
+                        ? 'Enter an HTTP(S) CORS-enabled SCADA/IoT JSON gateway URL.'
+                        : 'Masukkan URL gateway JSON SCADA/IoT HTTP(S) yang mendukung CORS.'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {autoCalResult && (
+              <div
+                data-testid="auto-cal-result-banner"
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-[11px] text-emerald-900 dark:text-emerald-200 font-mono tabular-nums"
+              >
+                <span className="font-sans font-semibold">
+                  {isEn ? 'Auto-Calibration Summary:' : 'Ringkasan Auto-Kalibrasi:'}
+                </span>
+                <span>
+                  RMSE {autoCalResult.initialRmse.toFixed(2)} →{' '}
+                  <strong>{autoCalResult.finalRmse.toFixed(2)}</strong> (-
+                  {autoCalResult.improvementPct.toFixed(0)}%)
+                </span>
+                <span>
+                  Demand ×{autoCalResult.baseDemandMultiplier.toFixed(2)} → ×
+                  {autoCalResult.bestDemandMultiplier.toFixed(2)}
+                </span>
+                <span>
+                  {isEn ? 'Roughness' : 'Kekasaran'} ×{autoCalResult.bestRoughnessScale.toFixed(2)}
+                </span>
+                <span className="text-slate-600 dark:text-slate-300 font-sans">
+                  {autoCalResult.evaluations} {isEn ? 'evals' : 'iterasi'}
+                </span>
+              </div>
+            )}
 
             {sensorObservations.length === 0 ? (
               <p className="text-slate-500">
@@ -2203,17 +3161,220 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                 <Plus className="w-3.5 h-3.5" />
                 <span>{isEn ? 'Save Scenario Branch' : 'Simpan Cabang Skenario'}</span>
               </button>
+              {onRunCriticalBatch && (
+                <button
+                  type="button"
+                  data-testid="run-critical-batch-btn"
+                  disabled={isRunningCriticalBatch}
+                  onClick={onRunCriticalBatch}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded border border-amber-500/80 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 font-semibold disabled:opacity-50 transition-colors"
+                >
+                  {isRunningCriticalBatch ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isRunningCriticalBatch
+                      ? isEn
+                        ? 'Running Batch...'
+                        : 'Menjalankan Batch...'
+                      : isEn
+                        ? 'Run Critical Scenarios Batch'
+                        : 'Batch Skenario Kritis'}
+                  </span>
+                </button>
+              )}
             </div>
+
+            {criticalBatchResults && criticalBatchResults.length > 0 && (
+              <div
+                data-testid="critical-batch-panel"
+                className="rounded-lg border border-amber-200 dark:border-amber-800/70 bg-amber-50/40 dark:bg-amber-950/20 overflow-hidden"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 border-b border-amber-200/80 dark:border-amber-800/60 text-[11px]">
+                  <span className="font-semibold text-amber-900 dark:text-amber-200">
+                    {isEn
+                      ? `Critical Stress-Test Results (${criticalBatchResults.length})`
+                      : `Hasil Uji Beban Skenario Kritis (${criticalBatchResults.length})`}
+                  </span>
+                  {onSaveAllBatchScenarios && (
+                    <button
+                      type="button"
+                      data-testid="save-all-batch-btn"
+                      onClick={onSaveAllBatchScenarios}
+                      className="text-[11px] font-semibold text-sky-700 dark:text-cyan-300 hover:underline"
+                    >
+                      {isEn ? 'Save All to Scenarios' : 'Simpan Semua ke Skenario'}
+                    </button>
+                  )}
+                </div>
+                <div className="overflow-auto max-h-36">
+                  <table className="w-full text-left border-collapse font-mono text-[10.5px] tabular-nums">
+                    <thead className="sticky top-0 bg-amber-100/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-sans">
+                      <tr>
+                        <th className="py-1 px-2.5">{isEn ? 'Scenario' : 'Skenario'}</th>
+                        <th className="py-1 px-2 text-right">
+                          P Min ({conv.pressureLabel})
+                        </th>
+                        <th className="py-1 px-2 text-right">ΔP Min</th>
+                        <th className="py-1 px-2 text-right">
+                          {isEn ? 'Neg. Nodes' : 'Node Neg.'}
+                        </th>
+                        <th className="py-1 px-2 font-sans">Status</th>
+                        <th className="py-1 px-2.5 text-right font-sans">
+                          {isEn ? 'Action' : 'Aksi'}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-amber-200/50 dark:divide-slate-800 bg-white/80 dark:bg-slate-950/40">
+                      {criticalBatchResults.map((item) => (
+                        <tr key={item.id}>
+                          <td className="py-1 px-2.5 font-sans">
+                            <div className="font-semibold text-slate-900 dark:text-slate-100">
+                              {isEn ? item.nameEn : item.nameId}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              {isEn ? item.descriptionEn : item.descriptionId}
+                            </div>
+                          </td>
+                          <td
+                            className="py-1 px-2 text-right"
+                            title={
+                              item.summary ? item.summary.minPressure.toFixed(2) : undefined
+                            }
+                          >
+                            {item.summary
+                              ? Math.abs(item.summary.minPressure) > 500
+                                ? item.summary.minPressure < 0
+                                  ? '< -500'
+                                  : '> +500'
+                                : item.summary.minPressure.toFixed(1)
+                              : '—'}
+                          </td>
+                          <td
+                            title={
+                              item.deltaMinPressure !== null
+                                ? item.deltaMinPressure.toFixed(2)
+                                : undefined
+                            }
+                            className={`py-1 px-2 text-right ${
+                              item.deltaMinPressure !== null && item.deltaMinPressure < -0.5
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            {item.deltaMinPressure !== null
+                              ? Math.abs(item.deltaMinPressure) > 500
+                                ? item.deltaMinPressure < 0
+                                  ? isEn
+                                    ? 'Extreme drop'
+                                    : 'Turun ekstrem'
+                                  : isEn
+                                    ? 'Extreme rise'
+                                    : 'Naik ekstrem'
+                                : `${item.deltaMinPressure > 0 ? '+' : ''}${item.deltaMinPressure.toFixed(1)}`
+                              : '—'}
+                          </td>
+                          <td className="py-1 px-2 text-right">{item.negativeNodeCount}</td>
+                          <td
+                            className={`py-1 px-2 font-sans font-semibold ${
+                              item.status === 'kritis'
+                                ? 'text-red-600 dark:text-red-400'
+                                : item.status === 'waspada'
+                                  ? 'text-amber-600 dark:text-amber-400'
+                                  : 'text-emerald-600 dark:text-emerald-400'
+                            }`}
+                          >
+                            {item.status === 'kritis'
+                              ? isEn
+                                ? 'Critical'
+                                : 'Kritis'
+                              : item.status === 'waspada'
+                                ? isEn
+                                  ? 'Caution'
+                                  : 'Waspada'
+                                : isEn
+                                  ? 'Safe'
+                                  : 'Aman'}
+                          </td>
+                          <td className="py-1 px-2.5 text-right font-sans">
+                            {onSaveBatchScenario && item.summary && (
+                              <button
+                                type="button"
+                                onClick={() => onSaveBatchScenario(item)}
+                                className="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-semibold"
+                              >
+                                {isEn ? 'Save' : 'Simpan'}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+            {scenarioDeltaReport && (
+              <div
+                data-testid="scenario-delta-banner"
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-sky-300/80 dark:border-sky-800 bg-sky-50/80 dark:bg-sky-950/40 text-[11px]"
+              >
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums">
+                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                    ΔP: {scenarioDeltaReport.scenarioName}
+                    <span className="ml-1 font-normal text-slate-500">
+                      ({scenarioDeltaReport.timestepLabel})
+                    </span>
+                  </span>
+                  <span className="font-mono text-rose-700 dark:text-rose-300">
+                    Min {scenarioDeltaReport.minDelta.toFixed(2)} {scenarioDeltaReport.pressureUnit}
+                  </span>
+                  <span className="font-mono text-sky-700 dark:text-sky-300">
+                    Maks{' '}
+                    {scenarioDeltaReport.maxDelta > 0
+                      ? `+${scenarioDeltaReport.maxDelta.toFixed(2)}`
+                      : scenarioDeltaReport.maxDelta.toFixed(2)}{' '}
+                    {scenarioDeltaReport.pressureUnit}
+                  </span>
+                  <span className="font-mono text-slate-700 dark:text-slate-300">
+                    {isEn ? 'Avg' : 'Rata²'}{' '}
+                    {scenarioDeltaReport.avgDelta > 0
+                      ? `+${scenarioDeltaReport.avgDelta.toFixed(2)}`
+                      : scenarioDeltaReport.avgDelta.toFixed(2)}{' '}
+                    {scenarioDeltaReport.pressureUnit}
+                  </span>
+                  <span className="font-mono text-slate-600 dark:text-slate-400">
+                    ↑{scenarioDeltaReport.improvedCount} ↓{scenarioDeltaReport.worsenedCount} ={scenarioDeltaReport.unchangedCount}
+                  </span>
+                </div>
+                {onClearScenarioDelta && (
+                  <button
+                    type="button"
+                    data-testid="clear-scenario-delta-btn"
+                    onClick={onClearScenarioDelta}
+                    className="text-[11px] font-medium text-sky-700 dark:text-cyan-300 hover:underline shrink-0"
+                  >
+                    {isEn ? 'Clear ΔP map' : 'Tutup Peta ΔP'}
+                  </button>
+                )}
+              </div>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
               {scenarios.map((sc) => {
                 const isActive = activeScenarioId === sc.id;
+                const isCompared = scenarioDeltaReport?.scenarioId === sc.id;
+                const isBusy = isComparingScenarioId === sc.id;
                 return (
                   <div
                     key={sc.id}
                     className={`p-2.5 rounded-lg border flex items-center justify-between gap-2 transition-colors ${
                       isActive
                         ? 'border-sky-500 ring-1 ring-cyan-400/50 bg-sky-100/60 dark:bg-sky-950/50'
-                        : 'border-sky-200/80 dark:border-sky-800/70 bg-sky-50/30 dark:bg-slate-950/40'
+                        : isCompared
+                          ? 'border-rose-400/80 dark:border-rose-700 bg-rose-50/40 dark:bg-rose-950/25'
+                          : 'border-sky-200/80 dark:border-sky-800/70 bg-sky-50/30 dark:bg-slate-950/40'
                     }`}
                   >
                     <div className="min-w-0">
@@ -2225,6 +3386,26 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
+                      {onCompareScenarioDelta && (
+                        <button
+                          type="button"
+                          data-testid="compare-scenario-delta-btn"
+                          disabled={isBusy}
+                          onClick={() => onCompareScenarioDelta(sc)}
+                          title={
+                            isEn
+                              ? 'Compare pressure difference (ΔP) heatmap against active model'
+                              : 'Bandingkan peta selisih tekanan (ΔP) terhadap model aktif'
+                          }
+                          className={`px-1.5 py-1 text-[10.5px] font-medium rounded border transition-colors ${
+                            isCompared
+                              ? 'border-rose-500 bg-rose-600 text-white'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:border-sky-400 hover:text-sky-700 dark:hover:text-cyan-300'
+                          } disabled:opacity-60`}
+                        >
+                          {isBusy ? '…' : 'ΔP'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => onLoadScenario(sc)}
@@ -2339,6 +3520,19 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
               </div>
             )}
           </div>
+        )}
+
+        {activeTab === 'boq' && (
+          <BoqPanelContent
+            lang={lang}
+            network={network}
+            selectedAssets={selectedAssets}
+            boqSettings={effectiveBoqSettings}
+            onChangeBoqSettings={handleChangeBoqSettings}
+            onExportXlsx={onExportXlsx}
+            onUpdateNetwork={onUpdateNetwork}
+            onSelectPipe={(pipeId) => onSelectAsset('link', pipeId)}
+          />
         )}
       </div>
     </section>

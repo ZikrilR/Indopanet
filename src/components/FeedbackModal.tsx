@@ -131,7 +131,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, lang = 'id
             <a
               href={mailtoHref}
               onClick={onClose}
-              className="w-full py-2.5 px-4 bg-[#0E7490] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold rounded-xl shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-1"
+              className="ipn-btn w-full py-2.5 px-4 bg-[#0E7490] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold rounded-xl shadow-md flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-1"
             >
               <Mail className="w-4 h-4 shrink-0" />
               <span>{isId ? 'Kirim Email ke Pengembang' : 'Send Email to Developer'}</span>

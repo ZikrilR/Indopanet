@@ -156,7 +156,10 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
   }, []);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    endRef.current?.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth' });
   }, [messages, isLoading]);
 
   useEffect(() => {
@@ -348,7 +351,7 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
       data-testid="indopanet-agent-drawer"
       data-agent-status={agentStatus}
       aria-label={aiText.ariaLabel}
-      className="fixed right-2 sm:right-3 bottom-7 sm:bottom-8 top-[136px] sm:top-[86px] w-[calc(100vw-1rem)] sm:w-[410px] max-h-[calc(100dvh-10rem)] sm:max-h-[calc(100dvh-7.5rem)] z-[640] bg-white/98 dark:bg-[#0D131F]/98 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-xl shadow-[0_24px_56px_-16px_rgba(15,23,42,0.35)] dark:shadow-[0_28px_64px_-16px_rgba(0,0,0,0.8)] flex flex-col overflow-hidden"
+      className="ipn-drawer-right-enter fixed right-2 sm:right-3 bottom-7 sm:bottom-8 top-[136px] sm:top-[86px] w-[calc(100vw-1rem)] sm:w-[410px] max-h-[calc(100dvh-10rem)] sm:max-h-[calc(100dvh-7.5rem)] z-[640] bg-white/98 dark:bg-[#0D131F]/98 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-xl shadow-[0_24px_56px_-16px_rgba(15,23,42,0.35)] dark:shadow-[0_28px_64px_-16px_rgba(0,0,0,0.8)] flex flex-col overflow-hidden"
     >
       {/* Header */}
       <div className="px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#090E17] indopanet-blueprint-grid flex items-center justify-between gap-2 shrink-0">
@@ -378,7 +381,7 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
             }}
             title={aiText.configBtnTitle}
             aria-label={aiText.configBtnTitle}
-            className={`p-1.5 rounded-md transition-colors ${
+            className={`ipn-icon-btn p-1.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
               configOpen
                 ? 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-sky-100/60 dark:hover:bg-slate-800'
@@ -392,7 +395,7 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
               onClick={handleClear}
               title={aiText.clearChat}
               aria-label={aiText.clearChat}
-              className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-md hover:bg-sky-100/60 dark:hover:bg-slate-800"
+              className="ipn-icon-btn p-1.5 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-md hover:bg-sky-100/60 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -401,7 +404,7 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label={aiText.closeAgent}
-            className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 rounded-md hover:bg-sky-100/60 dark:hover:bg-slate-800"
+            className="ipn-icon-btn p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 rounded-md hover:bg-sky-100/60 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
           >
             <X className="w-4 h-4" />
           </button>
@@ -413,7 +416,7 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
         <form
           onSubmit={handleSaveSlot}
           data-testid="ai-local-config-panel"
-          className="px-3.5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-[#0B111D] space-y-2 text-[11px] max-h-[45dvh] overflow-y-auto shrink-0"
+          className="ipn-panel-fade px-3.5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-[#0B111D] space-y-2 text-[11px] max-h-[45dvh] overflow-y-auto shrink-0"
         >
           <div className="font-semibold text-slate-900 dark:text-slate-100">
             {aiText.configPanelTitle}

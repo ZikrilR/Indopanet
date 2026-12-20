@@ -36,6 +36,9 @@ export class ErrorBoundary extends React.Component<
     try {
       localStorage.removeItem('indopanet_autosave_v1');
       localStorage.removeItem('indopanet_symbology_themes_v1');
+      localStorage.removeItem('indopanet_boq_settings_v1');
+      localStorage.removeItem('indopanet_iwa_settings_v1');
+      localStorage.removeItem('indopanet_scada_polling_v1');
     } catch {
       // ignore storage errors
     }

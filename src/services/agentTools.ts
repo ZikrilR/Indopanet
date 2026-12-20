@@ -182,6 +182,7 @@ export function buildWorkspaceContextSummary(deps: AgentWorkspaceSnapshotDeps): 
       customerPoints: Object.keys(network.customerPoints ?? {}).length,
       patterns: Object.keys(network.patterns).length,
       curves: Object.keys(network.curves).length,
+      mapLabels: (network.mapLabels ?? []).length,
     },
     options: network.options,
     demandScenario: {
@@ -1178,7 +1179,19 @@ export async function executeIndopanetToolCall(
         if (typeof args.focusAssetId === 'string' && args.focusAssetId.trim()) {
           cb.onFocusAsset(args.focusAssetKind === 'link' ? 'link' : 'node', args.focusAssetId.trim());
         }
-        return { actionLabel: 'Update Map / UI View', result: { ok: true } };
+        const applied: Record<string, unknown> = {};
+        if (typeof args.basemap === 'string') applied.basemap = args.basemap;
+        if (typeof args.nodeColorBy === 'string') applied.nodeColorBy = args.nodeColorBy;
+        if (typeof args.linkColorBy === 'string') applied.linkColorBy = args.linkColorBy;
+        if (typeof args.nodeLabelBy === 'string') applied.nodeLabelBy = args.nodeLabelBy;
+        if (typeof args.linkLabelBy === 'string') applied.linkLabelBy = args.linkLabelBy;
+        if (typeof args.showFlowArrows === 'boolean') applied.showFlowArrows = args.showFlowArrows;
+        if (typeof args.fitToNetwork === 'boolean' && args.fitToNetwork) applied.fitToNetwork = true;
+        if (typeof args.bottomTab === 'string') applied.bottomTab = args.bottomTab;
+        if (typeof args.leftTab === 'string') applied.leftTab = args.leftTab;
+        if (typeof args.openModal === 'string' && args.openModal !== 'none') applied.openModal = args.openModal;
+        if (typeof args.focusAssetId === 'string' && args.focusAssetId.trim()) applied.focusAssetId = args.focusAssetId.trim();
+        return { actionLabel: 'Update Map / UI View', result: { ok: true, applied } };
       }
 
       case 'export_model_file': {

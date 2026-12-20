@@ -7,16 +7,27 @@ import {
   ChevronRight,
   Copy,
   Download,
+  Droplets,
   FileText,
   FileUp,
+  FlaskConical,
   FolderOpen,
   Globe,
   Maximize2,
   Minimize2,
+  Printer,
   Search,
   Sparkles,
   X,
+  Zap,
 } from 'lucide-react';
+import { WaterBalanceIwaContent } from './WaterBalanceIwaContent';
+import { PumpEnergyReportContent } from './PumpEnergyReportContent';
+import { WaterQualityReportContent } from './WaterQualityReportContent';
+import {
+  IwaBalanceSettings,
+  createDefaultIwaSettings,
+} from '../engine/waterBalanceIwa';
 import { IndopanetLogo } from './IndopanetLogo';
 import { HydraulicAssetIcon, type HydraulicSymbolType } from './HydraulicSymbols';
 import {
@@ -414,8 +425,14 @@ export interface SimulationReportModalProps {
   displayLengthUnit?: ElevationUnit;
   onClose: () => void;
   onOpenTables: () => void;
+  onOpenMapPrint?: () => void;
   onSelectAsset?: (kind: 'node' | 'link' | 'customer', id: string) => void;
   onOpenOperational?: (tab: ReportOperationalTab) => void;
+  iwaSettings?: IwaBalanceSettings;
+  onChangeIwaSettings?: (next: IwaBalanceSettings) => void;
+  onUpdateNetwork?: (updater: (prev: HydraulicNetwork) => HydraulicNetwork) => void;
+  onExportDxf?: () => void;
+  onExportExecutivePdf?: () => void;
 }
 
 function getDefaultReportModalSize(): { width: number; height: number } {
@@ -436,11 +453,23 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
   displayLengthUnit,
   onClose,
   onOpenTables,
+  onOpenMapPrint,
   onSelectAsset,
   onOpenOperational,
+  iwaSettings,
+  onChangeIwaSettings,
+  onUpdateNetwork,
+  onExportDxf,
+  onExportExecutivePdf,
 }) => {
   const [copiedRpt, setCopiedRpt] = useState(false);
   const [rptExpanded, setRptExpanded] = useState(true);
+  const [reportViewTab, setReportViewTab] = useState<'rpt' | 'iwa' | 'energy' | 'quality'>('rpt');
+  const [localIwaSettings, setLocalIwaSettings] = useState<IwaBalanceSettings>(() =>
+    createDefaultIwaSettings()
+  );
+  const effectiveIwaSettings = iwaSettings ?? localIwaSettings;
+  const handleChangeIwaSettings = onChangeIwaSettings ?? setLocalIwaSettings;
   const [isMaximized, setIsMaximized] = useState(false);
   const [modalSize, setModalSize] = useState<{ width: number; height: number }>(
     getDefaultReportModalSize
@@ -456,6 +485,11 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setRptExpanded(true);
+    setReportViewTab('rpt');
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     const syncMax = () => {
       if (typeof window === 'undefined') return;
       const maxW = Math.max(280, window.innerWidth - 16);
@@ -686,12 +720,12 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={tr.reportTitle}
-      className="fixed inset-0 z-[900] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+      className="ipn-modal-backdrop-enter fixed inset-0 z-[900] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
     >
       <div
         data-testid="simulation-report-dialog"
         style={effectiveStyle}
-        className="relative min-w-0 bg-white dark:bg-[#0D131F] border border-sky-200/80 dark:border-slate-800 rounded-xl shadow-[0_24px_60px_-16px_rgba(15,23,42,0.35)] flex flex-col overflow-hidden text-xs"
+        className="ipn-modal-enter relative min-w-0 bg-white dark:bg-[#0D131F] border border-sky-200/80 dark:border-slate-800 rounded-xl shadow-[0_24px_60px_-16px_rgba(15,23,42,0.35)] flex flex-col overflow-hidden text-xs"
       >
         {/* Sticky Top Modal Header */}
         <div
@@ -832,7 +866,105 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                   </div>
                 </div>
               </div>
+
+              <div
+                role="tablist"
+                aria-label={isId ? 'Bagian Laporan Simulasi' : 'Simulation Report Sections'}
+                className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 shrink-0"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  data-testid="report-tab-rpt"
+                  aria-selected={reportViewTab === 'rpt'}
+                  onClick={() => setReportViewTab('rpt')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors ${
+                    reportViewTab === 'rpt'
+                      ? 'border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
+                      : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>{isId ? 'Laporan .rpt & Diagnostik' : 'Report .rpt & Diagnostics'}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  data-testid="report-tab-iwa"
+                  aria-selected={reportViewTab === 'iwa'}
+                  onClick={() => setReportViewTab('iwa')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors ${
+                    reportViewTab === 'iwa'
+                      ? 'border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
+                      : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Droplets className="w-3.5 h-3.5" />
+                  <span>{isId ? 'Neraca Air IWA & NRW' : 'IWA Water Balance & NRW'}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  data-testid="report-tab-energy"
+                  aria-selected={reportViewTab === 'energy'}
+                  onClick={() => setReportViewTab('energy')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors ${
+                    reportViewTab === 'energy'
+                      ? 'border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
+                      : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>{isId ? 'Energi Pompa' : 'Pump Energy'}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  data-testid="report-tab-quality"
+                  aria-selected={reportViewTab === 'quality'}
+                  onClick={() => setReportViewTab('quality')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors ${
+                    reportViewTab === 'quality'
+                      ? 'border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
+                      : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <FlaskConical className="w-3.5 h-3.5" />
+                  <span>{isId ? 'Kualitas Air' : 'Water Quality'}</span>
+                </button>
+              </div>
             </>
+          )}
+
+          {!isFailedRun && reportViewTab === 'iwa' && (
+            <WaterBalanceIwaContent
+              network={network}
+              simResult={simResult}
+              lang={lang}
+              settings={effectiveIwaSettings}
+              onChangeSettings={handleChangeIwaSettings}
+              onUpdateNetwork={onUpdateNetwork}
+            />
+          )}
+
+          {!isFailedRun && reportViewTab === 'energy' && (
+            <PumpEnergyReportContent
+              network={network}
+              simResult={simResult}
+              lang={lang}
+            />
+          )}
+
+          {!isFailedRun && reportViewTab === 'quality' && (
+            <WaterQualityReportContent
+              network={network}
+              simResult={simResult}
+              lang={lang}
+              onUpdateNetwork={onUpdateNetwork}
+              onJumpToNode={
+                onSelectAsset ? (nodeId) => jumpToAsset('node', nodeId) : undefined
+              }
+            />
           )}
 
           {/* Direct prominent clickable .rpt view when simulation failed with EPANET error */}
@@ -862,7 +994,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
             </div>
           )}
 
-          {simResult.diagnostics && simResult.diagnostics.length > 0 && (
+          {(isFailedRun || reportViewTab === 'rpt') && simResult.diagnostics && simResult.diagnostics.length > 0 && (
             <div className="space-y-2 shrink-0 max-h-44 overflow-y-auto pr-0.5">
               <div className="font-semibold text-slate-800 dark:text-slate-200">
                 {tr.diagnosticsSection}
@@ -908,7 +1040,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
             </div>
           )}
 
-          {simResult.warnings.length > 0 && (!simResult.diagnostics || simResult.diagnostics.length === 0) && (
+          {(isFailedRun || reportViewTab === 'rpt') && simResult.warnings.length > 0 && (!simResult.diagnostics || simResult.diagnostics.length === 0) && (
             <div className="p-2.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 max-h-28 overflow-y-auto shrink-0">
               {simResult.warnings.map((w, i) => (
                 <div key={i}>• {w}</div>
@@ -916,7 +1048,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
             </div>
           )}
 
-          {!isFailedRun && simResult.reportText && (
+          {!isFailedRun && reportViewTab === 'rpt' && simResult.reportText && (
             <div
               data-testid="rpt-report-container"
               className={`rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/85 dark:bg-slate-950/80 min-w-0 flex flex-col overflow-hidden shrink-0 ${
@@ -987,12 +1119,48 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                 <Download className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400" />
                 <span>{isId ? 'Unduh .rpt' : 'Download .rpt'}</span>
               </button>
+              {!isFailedRun && onExportDxf && (
+                <button
+                  type="button"
+                  data-testid="report-export-dxf-btn"
+                  onClick={onExportDxf}
+                  className="px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 font-medium flex items-center gap-1.5 text-slate-700 dark:text-slate-200 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                  <span>{isId ? 'CAD .dxf' : 'CAD .dxf'}</span>
+                </button>
+              )}
+              {!isFailedRun && onExportExecutivePdf && (
+                <button
+                  type="button"
+                  data-testid="report-export-exec-pdf-btn"
+                  onClick={onExportExecutivePdf}
+                  className="px-2.5 py-1.5 border border-rose-300/80 dark:border-rose-800/80 bg-rose-50/70 dark:bg-rose-950/30 rounded-md hover:bg-rose-100/80 dark:hover:bg-rose-900/40 font-medium flex items-center gap-1.5 text-rose-800 dark:text-rose-200 cursor-pointer"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>{isId ? 'Laporan PDF' : 'Executive PDF'}</span>
+                </button>
+              )}
             </div>
           ) : (
             <span />
           )}
 
           <div className="flex items-center gap-2">
+            {!isFailedRun && onOpenMapPrint && (
+              <button
+                type="button"
+                data-testid="report-open-map-print-btn"
+                onClick={() => {
+                  onClose();
+                  onOpenMapPrint();
+                }}
+                className="px-3.5 py-1.5 border border-[#0E7490]/40 dark:border-cyan-500/40 bg-[#0E7490]/5 dark:bg-cyan-500/10 rounded-md hover:bg-[#0E7490]/12 dark:hover:bg-cyan-500/20 font-medium text-[#0E7490] dark:text-cyan-300 flex items-center gap-1.5"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>{isId ? 'Cetak Layout Peta' : 'Print Map Layout'}</span>
+              </button>
+            )}
             {!isFailedRun && (
               <button
                 type="button"

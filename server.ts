@@ -114,10 +114,12 @@ async function startServer() {
     app.use((req: Request, res: Response, next) => {
       if (
         req.path === '/' ||
-        req.path.endsWith('.html') ||
-        req.path.startsWith('/src/')
+        req.path === '/sw.js' ||
+        req.path.endsWith('.html')
       ) {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      } else if (req.path.startsWith('/src/')) {
+        res.setHeader('Cache-Control', 'no-cache');
       }
       next();
     });

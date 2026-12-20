@@ -19,9 +19,11 @@ import {
   Plus,
   RefreshCw,
   Scissors,
+  ShieldCheck,
   Sliders,
   Sparkles,
   Trash2,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -31,7 +33,13 @@ import {
   NetworkReviewReport,
   ReviewIssue,
   SelectionSetRecord,
+  SimulationResult,
 } from '../engine/types';
+import {
+  createDefaultSpamCriteria,
+  runSpamComplianceAudit,
+  SpamAuditCriteria,
+} from '../engine/spamComplianceAndSizing';
 import {
   computeZoneSummaries,
   INDOPANET_EXAMPLE_SCRIPTS,
@@ -42,6 +50,12 @@ import {
   computeConnectivitySubnetworks,
   ConnectivitySubnetwork,
 } from '../engine/nodeSnapTopology';
+import {
+  applyNetworkSkeletonization,
+  createDefaultSkeletonizationOptions,
+  previewSkeletonization,
+  SkeletonizationOptions,
+} from '../engine/networkSkeletonization';
 import { OperationalTab } from './ActionToolbar';
 
 export type LeftActivityTab = 'review' | 'collections' | 'scripts';
@@ -74,6 +88,12 @@ export interface ActivityLeftPanelProps {
   onDeleteBookmark: (id: string) => void;
   externalReviewTrigger?: number;
   onNotify?: (message: string) => void;
+  simResult?: SimulationResult | null;
+  timestepIndex?: number;
+  spamCriteria?: SpamAuditCriteria;
+  onChangeSpamCriteria?: (next: SpamAuditCriteria) => void;
+  onOpenPipeAutoSizing?: () => void;
+  onUpdateNetwork?: (updater: (prev: HydraulicNetwork) => HydraulicNetwork) => void;
 }
 
 export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
@@ -104,7 +124,22 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
   onDeleteBookmark,
   externalReviewTrigger = 0,
   onNotify,
+  simResult = null,
+  timestepIndex = 0,
+  spamCriteria,
+  onChangeSpamCriteria,
+  onOpenPipeAutoSizing,
+  onUpdateNetwork,
 }) => {
+  const [localSpamCriteria, setLocalSpamCriteria] = useState<SpamAuditCriteria>(() =>
+    createDefaultSpamCriteria()
+  );
+  const effectiveSpamCriteria = spamCriteria ?? localSpamCriteria;
+  const updateSpamCriteria = (patch: Partial<SpamAuditCriteria>) => {
+    const next = { ...effectiveSpamCriteria, ...patch };
+    if (onChangeSpamCriteria) onChangeSpamCriteria(next);
+    else setLocalSpamCriteria(next);
+  };
   const { triggerSpin, isSpinning } = useSyncSpin(700);
   const [proximityTolM, setProximityTolM] = useState(12);
   const [reviewReport, setReviewReport] = useState<NetworkReviewReport | null>(null);
@@ -118,6 +153,17 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
   const [editingSelId, setEditingSelId] = useState<string | null>(null);
   const [editingSelName, setEditingSelName] = useState('');
   const [newBookmarkName, setNewBookmarkName] = useState('');
+  const [skelOpts, setSkelOpts] = useState<SkeletonizationOptions>(() =>
+    createDefaultSkeletonizationOptions()
+  );
+
+  const skelPreview = useMemo(
+    () =>
+      isOpen && activeTab === 'review' && expandedCategory === 'skeletonization'
+        ? previewSkeletonization(network, skelOpts)
+        : null,
+    [isOpen, activeTab, expandedCategory, network, skelOpts]
+  );
 
   const zones = useMemo(
     () => (isOpen && activeTab === 'collections' ? computeZoneSummaries(network) : []),
@@ -171,6 +217,14 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
     else if (rep.proximity.length > 0) setExpandedCategory('proximity');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalReviewTrigger]);
+
+  const spamAudit = useMemo(
+    () =>
+      isOpen && activeTab === 'review'
+        ? runSpamComplianceAudit(network, simResult, timestepIndex, effectiveSpamCriteria, lang)
+        : null,
+    [isOpen, activeTab, network, simResult, timestepIndex, effectiveSpamCriteria, lang]
+  );
 
   const reviewSections = useMemo(() => {
     const r = reviewReport;
@@ -230,7 +284,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
               if (!reviewReport) handleRunReview();
             }
           }}
-          className={`relative w-8 h-8 flex items-center justify-center rounded-[6px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
+          className={`ipn-icon-btn relative w-8 h-8 flex items-center justify-center rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
             isOpen && activeTab === 'review'
               ? 'bg-white dark:bg-[#121D31] text-[#0B6E8C] dark:text-cyan-300 border border-[#0B6E8C]/35 dark:border-cyan-400/45 shadow-xs'
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
@@ -252,7 +306,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
               onToggleOpen(true);
             }
           }}
-          className={`relative w-8 h-8 flex items-center justify-center rounded-[6px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
+          className={`ipn-icon-btn relative w-8 h-8 flex items-center justify-center rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
             isOpen && activeTab === 'collections'
               ? 'bg-white dark:bg-[#121D31] text-[#0B6E8C] dark:text-cyan-300 border border-[#0B6E8C]/35 dark:border-cyan-400/45 shadow-xs'
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
@@ -274,7 +328,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
               onToggleOpen(true);
             }
           }}
-          className={`relative w-8 h-8 flex items-center justify-center rounded-[6px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
+          className={`ipn-icon-btn relative w-8 h-8 flex items-center justify-center rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
             isOpen && activeTab === 'scripts'
               ? 'bg-white dark:bg-[#121D31] text-[#0B6E8C] dark:text-cyan-300 border border-[#0B6E8C]/35 dark:border-cyan-400/45 shadow-xs'
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
@@ -583,6 +637,365 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                           </div>
                         );
                       })}
+
+                      {/* Integrated SPAM Technical Compliance Audit */}
+                      <div className="rounded-md border border-[#0E7490]/30 dark:border-cyan-700/45 overflow-hidden">
+                        <button
+                          type="button"
+                          data-testid="review-section-spam"
+                          onClick={() =>
+                            setExpandedCategory(expandedCategory === 'spam' ? null : 'spam')
+                          }
+                          className="w-full px-2.5 py-2 flex items-center justify-between text-left text-xs bg-sky-50/50 dark:bg-sky-950/25 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition-colors"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <ShieldCheck className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+                            <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                              {lang === 'id' ? 'Audit Teknis SPAM' : 'SPAM Technical Audit'}
+                            </span>
+                          </div>
+                          {spamAudit && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <span
+                                className={`text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded ${
+                                  spamAudit.allIssues.length > 0
+                                    ? 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60'
+                                    : 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50'
+                                }`}
+                              >
+                                {spamAudit.complianceScorePct}% · {spamAudit.allIssues.length}
+                              </span>
+                              <ChevronDown
+                                className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                                  expandedCategory === 'spam' ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </div>
+                          )}
+                        </button>
+
+                        {expandedCategory === 'spam' && spamAudit && (
+                          <div className="px-2.5 pb-2.5 pt-2 bg-slate-50/70 dark:bg-slate-950/40 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                            <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                              <label className="flex items-center justify-between gap-1 text-slate-600 dark:text-slate-300">
+                                <span>P min (m)</span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  value={effectiveSpamCriteria.minPressureM}
+                                  onChange={(e) =>
+                                    updateSpamCriteria({
+                                      minPressureM: Math.max(0, Number(e.target.value) || 0),
+                                    })
+                                  }
+                                  className="w-12 px-1 py-0.5 text-right font-mono rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                                />
+                              </label>
+                              <label className="flex items-center justify-between gap-1 text-slate-600 dark:text-slate-300">
+                                <span>P maks (m)</span>
+                                <input
+                                  type="number"
+                                  min={10}
+                                  max={200}
+                                  value={effectiveSpamCriteria.maxPressureM}
+                                  onChange={(e) =>
+                                    updateSpamCriteria({
+                                      maxPressureM: Math.max(10, Number(e.target.value) || 60),
+                                    })
+                                  }
+                                  className="w-12 px-1 py-0.5 text-right font-mono rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                                />
+                              </label>
+                              <label className="flex items-center justify-between gap-1 text-slate-600 dark:text-slate-300">
+                                <span>V maks (m/s)</span>
+                                <input
+                                  type="number"
+                                  min={0.5}
+                                  max={10}
+                                  step={0.1}
+                                  value={effectiveSpamCriteria.maxVelocityMs}
+                                  onChange={(e) =>
+                                    updateSpamCriteria({
+                                      maxVelocityMs: Math.max(0.5, Number(e.target.value) || 2.5),
+                                    })
+                                  }
+                                  className="w-12 px-1 py-0.5 text-right font-mono rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                                />
+                              </label>
+                              <label className="flex items-center justify-between gap-1 text-slate-600 dark:text-slate-300">
+                                <span>Ø min (mm)</span>
+                                <input
+                                  type="number"
+                                  min={10}
+                                  max={500}
+                                  value={effectiveSpamCriteria.minPipeDiameterMm}
+                                  onChange={(e) =>
+                                    updateSpamCriteria({
+                                      minPipeDiameterMm: Math.max(10, Number(e.target.value) || 50),
+                                    })
+                                  }
+                                  className="w-12 px-1 py-0.5 text-right font-mono rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                                />
+                              </label>
+                            </div>
+
+                            {!spamAudit.hasSimulation && (
+                              <div className="text-[10px] text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 rounded px-2 py-1">
+                                {lang === 'id'
+                                  ? 'Jalankan Simulasi untuk audit tekanan, kecepatan, dan headloss.'
+                                  : 'Run Simulation to audit pressure, velocity, and headloss.'}
+                              </div>
+                            )}
+
+                            {onOpenPipeAutoSizing && (
+                              <button
+                                type="button"
+                                data-testid="open-pipe-autosizing-btn"
+                                onClick={onOpenPipeAutoSizing}
+                                className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded bg-[#0E7490] hover:bg-[#0c627a] text-white text-[11px] font-medium transition-colors"
+                              >
+                                <Wrench className="w-3.5 h-3.5" />
+                                <span>
+                                  {lang === 'id'
+                                    ? 'Buka Auto-Sizing di Tabel Pipa'
+                                    : 'Open Auto-Sizing in Pipe Table'}
+                                </span>
+                              </button>
+                            )}
+
+                            {spamAudit.allIssues.length === 0 ? (
+                              <div className="flex items-center gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400 py-1">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>
+                                  {lang === 'id'
+                                    ? 'Semua aset memenuhi kriteria standar SPAM.'
+                                    : 'All checked assets meet SPAM criteria.'}
+                                </span>
+                              </div>
+                            ) : (
+                              <div className="space-y-1 max-h-56 overflow-y-auto pr-0.5">
+                                {spamAudit.allIssues.map((issue) => (
+                                  <button
+                                    key={issue.id}
+                                    type="button"
+                                    onClick={() => onFocusIssue(issue)}
+                                    className="w-full text-left p-2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-[#0E7490] transition-colors"
+                                  >
+                                    <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
+                                      {issue.title}
+                                    </div>
+                                    <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                      {issue.detail}
+                                    </div>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Network Skeletonization (Dead-End Trim & Series Pipe Merge) */}
+                      <div className="rounded-md border border-slate-200 dark:border-slate-800 overflow-hidden">
+                        <button
+                          type="button"
+                          data-testid="review-section-skeletonization"
+                          onClick={() =>
+                            setExpandedCategory(
+                              expandedCategory === 'skeletonization' ? null : 'skeletonization'
+                            )
+                          }
+                          className="w-full px-2.5 py-2 flex items-center justify-between text-left text-xs bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Scissors className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+                            <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                              {lang === 'id' ? 'Skeletonisasi Jaringan' : 'Network Skeletonization'}
+                            </span>
+                          </div>
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                              expandedCategory === 'skeletonization' ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+
+                        {expandedCategory === 'skeletonization' && skelPreview && (
+                          <div
+                            data-testid="skeletonization-panel"
+                            className="px-2.5 pb-2.5 pt-2 bg-slate-50/70 dark:bg-slate-950/40 border-t border-slate-100 dark:border-slate-800 space-y-2 text-[10.5px]"
+                          >
+                            <div className="space-y-1.5">
+                              <label className="flex items-center justify-between gap-2 text-slate-700 dark:text-slate-300">
+                                <span className="flex items-center gap-1.5">
+                                  <input
+                                    type="checkbox"
+                                    data-testid="skel-trim-deadend"
+                                    checked={skelOpts.trimDeadEnds}
+                                    onChange={(e) =>
+                                      setSkelOpts((prev) => ({
+                                        ...prev,
+                                        trimDeadEnds: e.target.checked,
+                                      }))
+                                    }
+                                    className="rounded border-slate-300 dark:border-slate-700"
+                                  />
+                                  <span>
+                                    {lang === 'id' ? 'Pangkas cabang buntu ≤ Ø' : 'Trim dead-ends ≤ Ø'}
+                                  </span>
+                                </span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={2000}
+                                  step={25}
+                                  value={skelOpts.trimMaxDiameterMm}
+                                  disabled={!skelOpts.trimDeadEnds}
+                                  onChange={(e) =>
+                                    setSkelOpts((prev) => ({
+                                      ...prev,
+                                      trimMaxDiameterMm: Math.max(0, Number(e.target.value) || 0),
+                                    }))
+                                  }
+                                  className="w-14 px-1 py-0.5 text-right font-mono rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-50"
+                                />
+                              </label>
+
+                              <label className="flex items-center justify-between gap-2 text-slate-700 dark:text-slate-300">
+                                <span className="flex items-center gap-1.5">
+                                  <input
+                                    type="checkbox"
+                                    data-testid="skel-merge-series"
+                                    checked={skelOpts.mergeSeriesPipes}
+                                    onChange={(e) =>
+                                      setSkelOpts((prev) => ({
+                                        ...prev,
+                                        mergeSeriesPipes: e.target.checked,
+                                      }))
+                                    }
+                                    className="rounded border-slate-300 dark:border-slate-700"
+                                  />
+                                  <span>
+                                    {lang === 'id' ? 'Gabung pipa seri (ΔØ ≤ mm)' : 'Merge series pipes (ΔØ ≤ mm)'}
+                                  </span>
+                                </span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={500}
+                                  step={25}
+                                  value={skelOpts.seriesDiameterToleranceMm}
+                                  disabled={!skelOpts.mergeSeriesPipes}
+                                  onChange={(e) =>
+                                    setSkelOpts((prev) => ({
+                                      ...prev,
+                                      seriesDiameterToleranceMm: Math.max(
+                                        0,
+                                        Number(e.target.value) || 0
+                                      ),
+                                    }))
+                                  }
+                                  className="w-14 px-1 py-0.5 text-right font-mono rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-50"
+                                />
+                              </label>
+
+                              <label className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
+                                <input
+                                  type="checkbox"
+                                  checked={skelOpts.splitSeriesNodeDemand}
+                                  disabled={!skelOpts.mergeSeriesPipes}
+                                  onChange={(e) =>
+                                    setSkelOpts((prev) => ({
+                                      ...prev,
+                                      splitSeriesNodeDemand: e.target.checked,
+                                    }))
+                                  }
+                                  className="rounded border-slate-300 dark:border-slate-700"
+                                />
+                                <span>
+                                  {lang === 'id'
+                                    ? 'Bagi demand simpul seri (50/50)'
+                                    : 'Split series node demand (50/50)'}
+                                </span>
+                              </label>
+                            </div>
+
+                            {/* Live Preview Box */}
+                            <div
+                              data-testid="skel-preview-box"
+                              className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 font-mono tabular-nums space-y-1 text-[10px]"
+                            >
+                              <div className="flex justify-between">
+                                <span className="font-sans text-slate-500 dark:text-slate-400">
+                                  {lang === 'id' ? 'Simpul:' : 'Nodes:'}
+                                </span>
+                                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                                  {skelPreview.beforeNodes} → {skelPreview.afterNodes}{' '}
+                                  {skelPreview.nodeReductionCount > 0 && (
+                                    <span className="text-[#0E7490] dark:text-cyan-400">
+                                      (-{skelPreview.nodeReductionPct.toFixed(0)}%)
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="font-sans text-slate-500 dark:text-slate-400">
+                                  {lang === 'id' ? 'Pipa:' : 'Pipes:'}
+                                </span>
+                                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                                  {skelPreview.beforePipes} → {skelPreview.afterPipes}{' '}
+                                  {skelPreview.pipeReductionCount > 0 && (
+                                    <span className="text-[#0E7490] dark:text-cyan-400">
+                                      (-{skelPreview.pipeReductionPct.toFixed(0)}%)
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="font-sans text-slate-500 dark:text-slate-400">
+                                  {lang === 'id' ? 'Konservasi Demand:' : 'Demand Conserved:'}
+                                </span>
+                                <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                                  {skelPreview.totalDemandBefore.toFixed(2)} →{' '}
+                                  {skelPreview.totalDemandAfter.toFixed(2)}
+                                </span>
+                              </div>
+                            </div>
+
+                            {onUpdateNetwork && (
+                              <button
+                                type="button"
+                                data-testid="apply-skeletonization-btn"
+                                disabled={
+                                  skelPreview.nodeReductionCount === 0 &&
+                                  skelPreview.pipeReductionCount === 0
+                                }
+                                onClick={() => {
+                                  let summaryNote = '';
+                                  onUpdateNetwork((prev) => {
+                                    const res = applyNetworkSkeletonization(prev, skelOpts);
+                                    summaryNote =
+                                      lang === 'id'
+                                        ? `Skeletonisasi selesai: -${res.stats.nodeReductionCount} simpul, -${res.stats.pipeReductionCount} pipa (demand tetap ${res.stats.totalDemandAfter.toFixed(2)}). Gunakan Ctrl+Z untuk Urungkan.`
+                                        : `Skeletonized: -${res.stats.nodeReductionCount} nodes, -${res.stats.pipeReductionCount} pipes (demand preserved). Press Ctrl+Z to Undo.`;
+                                    return res.network;
+                                  });
+                                  if (summaryNote) onNotify?.(summaryNote);
+                                }}
+                                className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded bg-[#0E7490] hover:bg-[#0c627a] disabled:opacity-45 text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                              >
+                                <Scissors className="w-3.5 h-3.5" />
+                                <span>
+                                  {lang === 'id'
+                                    ? `Terapkan Skeletonisasi (-${skelPreview.nodeReductionCount}N)`
+                                    : `Apply Skeletonization (-${skelPreview.nodeReductionCount}N)`}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </>

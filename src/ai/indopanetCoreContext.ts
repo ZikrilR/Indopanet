@@ -27,7 +27,7 @@ A. Header Atas & Menu Utama (\`MenuBar\` & \`ActionToolbar\`):
   - \`Impor\` (\`Import\`): \`Titik pelanggan\` (\`Customer points\`), \`Zona\` (\`Zones\`), \`Data sensor (.csv/.json/.zip)\` (\`Sensor data\`), \`Georeferensi (.inp → WGS84)\` (\`Georeference\`).
   - \`Ekspor\` (\`Export\`): \`EPANET INP\`, \`Skenario sebagai proyek\` (\`Scenario as project\`), \`Data aset GeoJSON...\`, \`Hasil simulasi CSV\`, \`Workbook Excel (.xlsx)\`.
   - \`Terbaru (Lokal)\` (\`Recents (Local)\`).
-- **Toolbar Aksi Atas:** \`Simpan\`, \`Alokasikan Titik Pelanggan\`, \`Undo (Ctrl+Z) / Redo (Ctrl+Y)\`, \`Data Operasional\`, \`Tabel Data Aset\`, \`Profil Garis Energi (HGL)\`, \`Demo\` (15 simulasi contoh siap jalan), \`Simulasikan (F5)\` / \`Hentikan\`, \`Pengaturan Simulasi\`, \`Laporan Simulasi (.rpt)\`, \`AI Agent\`, \`Donasi\`, \`Lapor & Saran\` (kirim bug/error/saran ke \`indopanet@gmail.com\`), pemutar waktu EPS (\`Play/Pause\`, kecepatan \`1x/2x/5x\`, pemilih jam), \`Cari aset (Ctrl+K)\`, serta toggle \`Panel kiri\`, \`Panel bawah\`, \`Panel kanan\`.
+- **Toolbar Aksi Atas:** \`Simpan\`, \`Alokasikan Titik Pelanggan\`, \`Undo (Ctrl+Z) / Redo (Ctrl+Y)\`, \`Data Operasional\`, \`Tabel Data Aset\`, \`Profil Garis Energi (HGL)\`, \`Demo\` (15 simulasi contoh siap jalan), \`Simulasikan (F5)\` / \`Hentikan\`, \`Pengaturan Simulasi\`, \`Laporan Simulasi (.rpt)\`, \`Cetak Peta\`, \`AI Agent\`, \`Donasi\`, \`Lapor & Saran\` (kirim bug/error/saran ke \`indopanet@gmail.com\`), pemutar waktu EPS (\`Play/Pause\`, kecepatan \`1x/2x/5x\`, pemilih jam), \`Cari aset (Ctrl+K)\`, serta toggle \`Panel kiri\`, \`Panel bawah\`, \`Panel kanan\`.
 - **Header Pojok Kanan:** Menu \`Bantuan\` (\`help.indopanet\`, \`Halaman Selamat Datang\`, \`Dokumentasi Scripting API\`, \`Pintasan Keyboard\`, \`Tentang & Lisensi (© ZeecDev)\`), pemilih bahasa \`ID / EN\`, toggle mode terang/gelap (\`Light / Dark\`), dan tombol **Instal Aplikasi (PWA)**.
 
 B. Kanvas Peta GIS, Pencarian Wilayah & Editor Vertices (\`GisNetworkCanvas\`):
@@ -36,7 +36,7 @@ B. Kanvas Peta GIS, Pencarian Wilayah & Editor Vertices (\`GisNetworkCanvas\`):
 - **Navigasi Lokasi Indonesia:** Pencarian wilayah administratif BPS Indonesia (80.500+ Desa/Kelurahan, Kecamatan, Kabupaten/Kota).
 
 C. Parameter Inputan Aset — Panel Kanan Tab \`Aset\` (\`AssetInspectorPanel\`) & Tabel Data Inline:
-- **Umum (Semua Node/Link):** Checkbox \`Diaktifkan\` (\`Enabled\` — topologi aktif), \`Zona / Tag\`, \`Catatan/Deskripsi\`, serta \`Atribut Kustom\`.
+- **Umum (Semua Node/Link):** Checkbox \`Diaktifkan\` (\`Enabled\` — topologi aktif), \`Zona / Tag\` (\`[TAGS]\` round-trip \`.inp\`), \`Catatan/Deskripsi\`, serta \`Atribut Kustom\`.
 - **Junction:** \`Elevasi (m/ft)\` + tombol \`Ambil DEM\`, \`Koef. emiter\` (\`Emitter coeff.\`), \`Kebutuhan langsung\` (\`Direct demand\`), \`Pola kebutuhan\` (\`Demand pattern\`), tombol \`Tambah kebutuhan langsung\` (multi-kategori kebutuhan), \`Kualitas awal\`, \`Jenis sumber bahan kimia\`, \`Kekuatan sumber\`, \`Pola sumber\`.
 - **Reservoir:** \`Elevasi\`, \`Total Head\`, \`Pola Head\`, \`Kualitas awal\`, \`Sumber bahan kimia\`.
 - **Tangki (Tank):** \`Elevasi\`, \`Level awal\`, \`Diameter\`, \`Level min\`, \`Level maks\`, \`Volume min\`, \`Kurva volume\` (kurva tipe \`VOLUME\`), checkbox \`Can overflow\`, \`Model pencampuran\` (\`MIXED\`, \`2COMP\`, \`FIFO\`, \`LIFO\`), \`Fraksi Pencampuran\`, \`Koef. Reaksi Bulk Tangki (/hari)\`.
@@ -47,6 +47,7 @@ C. Parameter Inputan Aset — Panel Kanan Tab \`Aset\` (\`AssetInspectorPanel\`)
 
 D. Panel Kanan Tab \`Peta\` (\`RightSidePanel\`) & Status Bar:
 - **Simbologi:** Pewarnaan Node (\`pressure\`, \`head\`, \`elevation\`, \`demand\`, \`actualDemand\`, \`waterAge\`, \`quality\`) & Tautan (\`flow\`, \`velocity\`, \`unitHeadloss\`, \`diameter\`, \`roughness\`, \`status\`), mode rentang, jumlah kelas, ramp warna, label node/link, \`Simpan Tema Simbologi\`, \`Panah Aliran\`, \`Zona DMA\`, \`Titik Pelanggan\`.
+- **Filter Kondisi (\`Map Query\`) & Label Peta (\`[LABELS]\`):** Sorot node/pipa berdasarkan kriteria hidrolika atau status langsung di peta tanpa meninggalkan tab \`Peta\`, serta tambah/geser/edit/hapus **Label Peta bebas** berjangkar garis putus-putus dengan dukungan round-trip \`.inp\` (\`[LABELS]\`).
 - **Elevasi & SRTM DEM Indonesia:** 4 sumber elevasi (SRTM/DEMNAS regional offline, Copernicus 30m online, unggah berkas DEM lokal \`.asc/.xyz/.csv/.tif\` + satuan \`m/ft\` & offset), \`Offset Datum (m)\`, \`Auto-elevasi DEM saat tambah node\`, \`Sinkronkan Elevasi DEM Semua Node\`, dan **Profil Ketinggian Pipa** (\`ElevationProfileModal\` + deteksi puncak/air-lock + pasang node).
 - **Lapisan Peta (Basemap):** 7 basemap (\`carto-light\` [Monochrome], \`osm\`, \`carto-dark\` [Dark Canvas], \`satellite\`, \`satellite-hybrid\`, \`topo\`, \`cad-grid\`) + overlay GeoJSON & layer XYZ tile kustom. Tema terang otomatis memakai **Monochrome** dan tema gelap otomatis berpindah ke **Dark Canvas** (kecuali pengguna memilih peta lain secara manual seperti Satellite/Satellite Hybrid).
 - **Proyeksi & Zona UTM Indonesia:** 17 Zona UTM NKRI **46N–54S** (EPSG \`32646–32654\` & \`32746–32754\`), mode \`Otomatis\`, pemilih \`Sistem Tampilan Koordinat\` (\`WGS84\` vs \`UTM\`), deteksi UTM posisi node/peta, dan konversi koordinat \`.inp\` lokal/UTM (\`GeoreferenceModal\`).
@@ -62,10 +63,11 @@ E. Data Operasional, Pengaturan Simulasi & Skenario Kebutuhan:
   - *Kualitas Air & Energi:* \`Quality type\` (\`NONE\`, \`CHEMICAL\`, \`AGE\`, \`TRACE\`), order reaksi bulk/wall/tank, koefisien bulk/wall global, harga energi & efisiensi pompa.
 - **Skenario Kebutuhan Air (\`DemandsModal\`):** \`Kebutuhan dasar\` (\`Base demands\`), \`Semua kebutuhan\` (\`All demands\`), skenario puncak kustom dengan pengali global, pengali per kategori, serta toggle penyertaan kategori tambahan dan Titik Pelanggan (SR).
 
-F. Panel Bawah, Panel Kiri & Dokumentasi:
-- **Panel Bawah 8 Tab (\`BottomWorkspacePanel\`):** \`Tabel Data\` (edit nilai aset & pipa secara inline langsung di sel tabel + filter kolom SR), \`Profil HGL\`, \`Grafik Waktu\`, \`Fire Flow\`, \`Valve Criticality\`, \`Kalibrasi\`, \`Skrip\`, \`Skenario\`.
+F. Laporan Simulasi, Panel Bawah, Panel Kiri & Dokumentasi:
+- **Laporan Simulasi (\`SimulationReportModal\` — 4 Tab + Ekspor PDF Eksekutif):** \`Laporan .rpt & Diagnostik\`, \`Neraca Air IWA & NRW\`, \`Energi Pompa\`, dan \`Kualitas Air\` (termasuk **Reaction Report** laju peluruhan massa *Bulk vs Wall vs Tank* dalam \`g/day\` & ekspor CSV).
+- **Panel Bawah 9 Tab (\`BottomWorkspacePanel\`):** \`Tabel Data\` (edit nilai aset & pipa secara inline langsung di sel tabel, kolom \`Saran Ø\` + tombol \`Terapkan Ø Otomatis\`, serta filter kolom SR), \`Profil HGL\`, \`Grafik Waktu\`, \`Aliran Pemadam\` (\`Fire Flow\`), \`Kekritisan Katup\` (\`Valve Criticality\`), \`Kalibrasi\` (lengkap dengan **Scatter Plot** observasi vs simulasi), \`Output Skrip\`, \`Skenario\`, dan \`RAB / BoQ\` (estimasi biaya pipa & aset dengan harga satuan yang dapat disunting).
 - **Panel Kiri 3 Tab (\`ActivityLeftPanel\`):**
-  - \`Tinjauan Jaringan\`: 5 audit topologi (\`Orphan assets\`, \`Proximity check\`, \`Crossing pipes\`, \`Connectivity trace\`, \`Model attributes\`).
+  - \`Tinjauan Jaringan\`: 5 audit topologi (\`Orphan assets\`, \`Proximity check\`, \`Crossing pipes\`, \`Connectivity trace\`, \`Model attributes\`), **\`Audit Teknis SPAM\`** (pengecekan tekanan, kecepatan, headloss, & diameter minimum terhadap kriteria teknis), serta **\`Skeletonisasi Jaringan\`** (penyederhanaan topologi pipa bercabang/seri).
   - \`Koleksi\`: Zona DMA, himpunan seleksi, penanda peta (Bookmarks), daftar Titik Pelanggan.
   - \`Skrip\`: Built-in JS Scripting Sandbox (\`network\`, \`ui\`, \`selection\`, \`console\`, \`results\`, \`table\`) beserta contoh skrip dan jendela output (\`ScriptExecutionModal\`).
 - **Dokumentasi \`help.indopanet\` (\`HelpIndopanetModal\`):** 11 modul panduan lengkap beserta carousel screenshot beranotasi dan tips lapangan.

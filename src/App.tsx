@@ -1,5 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import {
+  addMapLabel,
+  AddMapLabelInput,
+  moveMapLabel,
+  removeMapLabel,
+  updateMapLabel,
+  UpdateMapLabelPatch,
+} from './engine/mapLabels';
 import {
   AreaSelectionMode,
   AssetSelectionItem,
@@ -53,7 +61,29 @@ import { analyzeEpanetReport } from './engine/reportDiagnostics';
 import { I18nProvider } from './i18n/I18nContext';
 import { parseInpFile, validateCoordinateBounds } from './engine/inpParser';
 import { exportResultsCSV, exportToGeoJSON, exportToInp } from './engine/inpExporter';
-import { exportResultsXlsx } from './engine/xlsxExporter';
+import { BoqSettings, loadBoqSettings } from './engine/boqEstimator';
+import { IwaBalanceSettings, loadIwaSettings } from './engine/waterBalanceIwa';
+import { AutoCalibrationResult, runAutoCalibration } from './engine/autoCalibration';
+import {
+  buildScenarioRecordFromBatch,
+  CriticalBatchResult,
+  runCriticalScenariosBatch,
+} from './engine/criticalScenariosBatch';
+import {
+  fetchScadaObservations,
+  loadScadaConfig,
+  mergeScadaObservations,
+  saveScadaConfig,
+  ScadaPollingConfig,
+  validateScadaEndpointUrl,
+} from './engine/scadaPolling';
+import { createDefaultSpamCriteria, SpamAuditCriteria } from './engine/spamComplianceAndSizing';
+import {
+  HeatmapConfig,
+  ScenarioDeltaReport,
+  computeScenarioPressureDelta,
+  createDefaultHeatmapConfig,
+} from './engine/pressureHeatmap';
 import { applyUtmZoneConversion } from './engine/georeference';
 import { getUtmZoneInfo, resolveProjectionSync } from './engine/utmProjection';
 import { parseZipArchive } from './utils/zipBuilder';
@@ -116,10 +146,8 @@ import { ActionToolbar, OperationalTab } from './components/ActionToolbar';
 import { ActivityLeftPanel, LeftActivityTab } from './components/ActivityLeftPanel';
 import { GisNetworkCanvas, LinkEditMode } from './components/GisNetworkCanvas';
 import { RightSidePanel } from './components/RightSidePanel';
-import { BottomPanelTab, BottomWorkspacePanel } from './components/BottomWorkspacePanel';
+import type { BottomPanelTab } from './components/BottomWorkspacePanel';
 import { StatusBar } from './components/StatusBar';
-import { ScriptExecutionModal } from './components/ScriptExecutionModal';
-import { DemandsModal } from './components/DemandsModal';
 import {
   AboutLicenseModal,
   AssetSearchModal,
@@ -134,10 +162,7 @@ import { LocalProjectsModal } from './components/LocalProjectsModal';
 import { PwaInstallModal } from './components/PwaInstallModal';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { AssetDetailModal, DetailModalTarget } from './components/AssetDetailModal';
-import { CustomerPointWizardModal } from './components/CustomerPointWizardModal';
-import { CustomerAllocationModal } from './components/CustomerAllocationModal';
-import { ZoneImportSummary, ZoneImportWizardModal } from './components/ZoneImportWizardModal';
-import { ModelBuilderModal } from './components/ModelBuilderModal';
+import type { ZoneImportSummary } from './components/ZoneImportWizardModal';
 import {
   computeZonesBoundingBox,
   tagNetworkAssetsWithZones,
@@ -148,12 +173,8 @@ import {
   AgentExecutionCallbacks,
   AgentWorkspaceSnapshotDeps,
 } from './services/agentTools';
-import { IndopanetAgentDrawer } from './components/IndopanetAgentDrawer';
-import { HelpIndopanetModal } from './components/HelpIndopanetModal';
 import { DonateModal } from './components/DonateModal';
 import { FeedbackModal } from './components/FeedbackModal';
-import { DemoSimulationModal } from './components/DemoSimulationModal';
-import { ElevationProfileModal } from './components/ElevationProfileModal';
 import { AppLoadingScreen } from './components/AppLoadingScreen';
 import { NotificationCenter } from './components/NotificationCenter';
 import {
@@ -162,7 +183,44 @@ import {
   NotificationItem,
 } from './engine/notificationClassifier';
 import { shouldShowWelcomeOnStartup } from './engine/startupState';
-import { DemoSimulationScenario } from './engine/demoNetworks';
+import type { DemoSimulationScenario } from './engine/demoNetworks';
+
+const BottomWorkspacePanel = lazy(() =>
+  import('./components/BottomWorkspacePanel').then((m) => ({ default: m.BottomWorkspacePanel }))
+);
+const ScriptExecutionModal = lazy(() =>
+  import('./components/ScriptExecutionModal').then((m) => ({ default: m.ScriptExecutionModal }))
+);
+const DemandsModal = lazy(() =>
+  import('./components/DemandsModal').then((m) => ({ default: m.DemandsModal }))
+);
+const CustomerPointWizardModal = lazy(() =>
+  import('./components/CustomerPointWizardModal').then((m) => ({ default: m.CustomerPointWizardModal }))
+);
+const CustomerAllocationModal = lazy(() =>
+  import('./components/CustomerAllocationModal').then((m) => ({ default: m.CustomerAllocationModal }))
+);
+const ZoneImportWizardModal = lazy(() =>
+  import('./components/ZoneImportWizardModal').then((m) => ({ default: m.ZoneImportWizardModal }))
+);
+const ModelBuilderModal = lazy(() =>
+  import('./components/ModelBuilderModal').then((m) => ({ default: m.ModelBuilderModal }))
+);
+const IndopanetAgentDrawer = lazy(() =>
+  import('./components/IndopanetAgentDrawer').then((m) => ({ default: m.IndopanetAgentDrawer }))
+);
+const HelpIndopanetModal = lazy(() =>
+  import('./components/HelpIndopanetModal').then((m) => ({ default: m.HelpIndopanetModal }))
+);
+const DemoSimulationModal = lazy(() =>
+  import('./components/DemoSimulationModal').then((m) => ({ default: m.DemoSimulationModal }))
+);
+const ElevationProfileModal = lazy(() =>
+  import('./components/ElevationProfileModal').then((m) => ({ default: m.ElevationProfileModal }))
+);
+const MapPrintLayoutModal = lazy(() =>
+  import('./components/MapPrintLayoutModal').then((m) => ({ default: m.MapPrintLayoutModal }))
+);
 
 const THEME_KEY = 'indopanet_dark_mode';
 const SYMBOLOGY_THEMES_KEY = 'indopanet_symbology_themes_v1';
@@ -366,6 +424,7 @@ export default function App() {
   const [zoneLabelBy, setZoneLabelBy] = useState<ZoneLabelBy>('none');
   const [defaultZoneColor, setDefaultZoneColor] = useState<string>('#8b5cf6');
   const [showCustomerPoints, setShowCustomerPoints] = useState(true);
+  const [showMapLabels, setShowMapLabels] = useState(true);
   const [showFlowArrows, setShowFlowArrows] = useState(true);
   const [gisOverlay, setGisOverlay] = useState<GeoJSON.FeatureCollection | null>(null);
   const [gisOverlayRaw, setGisOverlayRaw] = useState<string | undefined>(undefined);
@@ -413,6 +472,31 @@ export default function App() {
   const [rightTab, setRightTab] = useState<'asset' | 'map'>('asset');
   const [bottomPanelOpen, setBottomPanelOpen] = useState(false);
   const [bottomTab, setBottomTab] = useState<BottomPanelTab>('tables');
+  const [boqSettings, setBoqSettings] = useState<BoqSettings>(() => loadBoqSettings());
+  const [iwaSettings, setIwaSettings] = useState<IwaBalanceSettings>(() => loadIwaSettings());
+  const [spamCriteria, setSpamCriteria] = useState<SpamAuditCriteria>(() =>
+    createDefaultSpamCriteria()
+  );
+  const [tableCatRequest, setTableCatRequest] = useState<{
+    cat: 'pipes';
+    nonce: number;
+  } | null>(null);
+  const [heatmapConfig, setHeatmapConfig] = useState<HeatmapConfig>(() =>
+    createDefaultHeatmapConfig()
+  );
+  const [scenarioDeltaReport, setScenarioDeltaReport] =
+    useState<ScenarioDeltaReport | null>(null);
+  const [isComparingScenarioId, setIsComparingScenarioId] = useState<string | null>(null);
+  const [isAutoCalibrating, setIsAutoCalibrating] = useState(false);
+  const [autoCalResult, setAutoCalResult] = useState<AutoCalibrationResult | null>(null);
+  const [isRunningCriticalBatch, setIsRunningCriticalBatch] = useState(false);
+  const [criticalBatchResults, setCriticalBatchResults] = useState<CriticalBatchResult[] | null>(null);
+  const [scadaConfig, setScadaConfig] = useState<ScadaPollingConfig>(() => loadScadaConfig());
+  const [scadaPollingActive, setScadaPollingActive] = useState(false);
+  const [scadaFetching, setScadaFetching] = useState(false);
+  const [scadaLastSync, setScadaLastSync] = useState<string | null>(null);
+  const [scadaError, setScadaError] = useState<string | null>(null);
+  const [scadaLastCount, setScadaLastCount] = useState<number>(0);
   const [srVisibleColumns, setSrVisibleColumns] = useState<SrColumnKey[]>(COMPACT_SR_COLUMNS);
 
   // Initial branded loading splash (can be skipped via ?autostart=1)
@@ -433,6 +517,7 @@ export default function App() {
   );
   const [simSettingsOpen, setSimSettingsOpen] = useState(false);
   const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [mapPrintOpen, setMapPrintOpen] = useState(false);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [aboutModalOpen, setAboutModalOpen] = useState(false);
@@ -739,12 +824,15 @@ export default function App() {
     setIsDirty(true);
   }, []);
 
-  const handleSelectAssets = useCallback((items: AssetSelectionItem[]) => {
-    setSelectedAssets(items);
-    if (items.length > 0) {
-      setRightTab('asset');
-    }
-  }, []);
+  const handleSelectAssets = useCallback(
+    (items: AssetSelectionItem[], opts?: { keepTab?: boolean }) => {
+      setSelectedAssets(items);
+      if (items.length > 0 && !opts?.keepTab) {
+        setRightTab('asset');
+      }
+    },
+    []
+  );
 
   const handleFocusAsset = useCallback(
     (kind: 'node' | 'link' | 'customer', id: string) => {
@@ -773,6 +861,38 @@ export default function App() {
     },
     [network.nodes, network.links, network.customerPoints, handleSelectAssets]
   );
+
+  const handleAddMapLabel = useCallback(
+    (input: AddMapLabelInput) => {
+      commitNetwork((prev) => addMapLabel(prev, input));
+    },
+    [commitNetwork]
+  );
+
+  const handleUpdateMapLabel = useCallback(
+    (id: string, patch: UpdateMapLabelPatch) => {
+      commitNetwork((prev) => updateMapLabel(prev, id, patch));
+    },
+    [commitNetwork]
+  );
+
+  const handleMoveMapLabel = useCallback(
+    (id: string, lat: number, lng: number) => {
+      commitNetwork((prev) => moveMapLabel(prev, id, lat, lng));
+    },
+    [commitNetwork]
+  );
+
+  const handleRemoveMapLabel = useCallback(
+    (id: string) => {
+      commitNetwork((prev) => removeMapLabel(prev, id));
+    },
+    [commitNetwork]
+  );
+
+  const handleZoomToCoords = useCallback((lat: number, lng: number, zoom = 17) => {
+    setFocusTarget({ lat, lng, zoom, ts: Date.now() });
+  }, []);
 
   const handleOpenGraphForAsset = useCallback(
     (kind: 'node' | 'link', id: string) => {
@@ -906,10 +1026,14 @@ export default function App() {
         setSearchModalOpen((v) => !v);
         return;
       }
-      const target = e.target as HTMLElement | null;
+      const target = e.target;
       if (
-        target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable ||
+          Boolean(target.closest('[contenteditable="true"], [role="textbox"]')))
       ) {
         return;
       }
@@ -931,6 +1055,9 @@ export default function App() {
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedAssets.length > 0) {
         e.preventDefault();
         handleDeleteSelected();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) {
         return;
       }
 
@@ -1492,6 +1619,28 @@ export default function App() {
       });
     },
     [commitNetwork]
+  );
+
+  const handleApplyPipeSizingBatch = useCallback(
+    (updates: Array<{ linkId: string; diameter: number }>) => {
+      if (updates.length === 0) return;
+      commitNetwork((prev) => {
+        const nextLinks = { ...prev.links };
+        for (const u of updates) {
+          const cur = nextLinks[u.linkId];
+          if (cur && cur.type === 'pipe') {
+            nextLinks[u.linkId] = { ...cur, diameter: u.diameter };
+          }
+        }
+        return { ...prev, links: nextLinks };
+      });
+      showToast(
+        lang === 'en'
+          ? `Applied recommended diameter updates to ${updates.length} pipe(s). Re-run simulation to verify pressures.`
+          : `Rekomendasi diameter diterapkan ke ${updates.length} pipa. Jalankan ulang simulasi untuk verifikasi tekanan.`
+      );
+    },
+    [commitNetwork, lang]
   );
 
   const handleUpdateCustomer = useCallback(
@@ -3497,6 +3646,74 @@ export default function App() {
     [network, scenarios, handleLoadScenario, lang, showToast]
   );
 
+  const handleClearScenarioDelta = useCallback(() => {
+    setScenarioDeltaReport(null);
+    setHeatmapConfig((prev) =>
+      prev.metric === 'deltaPressure'
+        ? { ...prev, metric: 'pressure', rampId: 'epanet-jet', enabled: false }
+        : prev
+    );
+  }, []);
+
+  const handleCompareScenarioDelta = useCallback(
+    async (sc: ScenarioRecord) => {
+      if (!simResult || simResult.timesteps.length === 0) {
+        showToast(
+          lang === 'en'
+            ? 'Run a simulation on the active model first.'
+            : 'Jalankan simulasi pada model aktif terlebih dahulu.'
+        );
+        return;
+      }
+      setIsComparingScenarioId(sc.id);
+      try {
+        const parsedScenario = parseInpFile(sc.inpContent, `${network.name} - ${sc.name}`);
+        const scenSim = await runHydraulicSimulationAsync(parsedScenario, { lang });
+        const report = computeScenarioPressureDelta(
+          network,
+          simResult,
+          scenSim,
+          timestepIndex,
+          sc.id,
+          sc.name
+        );
+        setScenarioDeltaReport(report);
+        setHeatmapConfig((prev) => ({
+          ...prev,
+          enabled: true,
+          metric: 'deltaPressure',
+          rampId: 'diverging-rd-bu',
+        }));
+        showToast(
+          lang === 'en'
+            ? `ΔP map active for "${sc.name}" (${report.minDelta.toFixed(1)} to ${report.maxDelta > 0 ? '+' : ''}${report.maxDelta.toFixed(1)} ${report.pressureUnit}).`
+            : `Peta ΔP aktif untuk "${sc.name}" (${report.minDelta.toFixed(1)} s/d ${report.maxDelta > 0 ? '+' : ''}${report.maxDelta.toFixed(1)} ${report.pressureUnit}).`
+        );
+      } catch (err) {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : lang === 'en'
+              ? 'Failed to compute scenario Δ pressure.'
+              : 'Gagal menghitung selisih tekanan skenario.'
+        );
+      } finally {
+        setIsComparingScenarioId(null);
+      }
+    },
+    [network, simResult, timestepIndex, lang, showToast]
+  );
+
+  // Clear stale ΔP comparison when switching to a different project/network
+  useEffect(() => {
+    setScenarioDeltaReport(null);
+    setHeatmapConfig((prev) =>
+      prev.metric === 'deltaPressure'
+        ? { ...prev, metric: 'pressure', rampId: 'epanet-jet' }
+        : prev
+    );
+  }, [network.id]);
+
   const handleFocusIssue = useCallback(
     (issue: ReviewIssue) => {
       if (issue.assetKind === 'node' || issue.assetKind === 'link') {
@@ -3610,6 +3827,174 @@ export default function App() {
     },
     [network, commitNetwork, lang, showToast]
   );
+
+  useEffect(() => {
+    setAutoCalResult(null);
+    setCriticalBatchResults(null);
+  }, [network.id]);
+
+  const handleRunAutoCalibration = useCallback(async () => {
+    if (!simResult || sensorObservations.length === 0 || isAutoCalibrating) return;
+    setIsAutoCalibrating(true);
+    try {
+      const result = await runAutoCalibration(
+        network,
+        simResult,
+        timestepIndex,
+        sensorObservations,
+        (candidateNet) => runHydraulicSimulationAsync(candidateNet, { lang }),
+        { maxEvaluations: 16, lang }
+      );
+      setAutoCalResult(result);
+      if (result.finalRmse + 1e-4 < result.initialRmse) {
+        commitNetwork(() => result.calibratedNetwork);
+        setSimResult(result.calibratedSim);
+        showToast(
+          lang === 'en'
+            ? `Auto-calibration done: RMSE ${result.initialRmse.toFixed(2)} → ${result.finalRmse.toFixed(2)} (-${result.improvementPct.toFixed(0)}%).`
+            : `Auto-kalibrasi selesai: RMSE ${result.initialRmse.toFixed(2)} → ${result.finalRmse.toFixed(2)} (-${result.improvementPct.toFixed(0)}%).`
+        );
+      } else {
+        showToast(
+          lang === 'en'
+            ? `Model is already near optimal (RMSE ${result.initialRmse.toFixed(2)}).`
+            : `Model sudah mendekati optimal (RMSE ${result.initialRmse.toFixed(2)}).`
+        );
+      }
+    } catch {
+      showToast(
+        lang === 'en' ? 'Auto-calibration failed.' : 'Auto-kalibrasi gagal dijalankan.'
+      );
+    } finally {
+      setIsAutoCalibrating(false);
+    }
+  }, [network, simResult, timestepIndex, sensorObservations, isAutoCalibrating, commitNetwork, lang, showToast]);
+
+  const handleRunCriticalBatch = useCallback(async () => {
+    if (isRunningCriticalBatch) return;
+    setIsRunningCriticalBatch(true);
+    try {
+      const results = await runCriticalScenariosBatch(
+        network,
+        simResult,
+        timestepIndex,
+        (variantNet) => runHydraulicSimulationAsync(variantNet, { lang })
+      );
+      setCriticalBatchResults(results);
+      const critCount = results.filter((r) => r.status === 'kritis').length;
+      showToast(
+        lang === 'en'
+          ? `Batch complete: ${results.length} scenarios (${critCount} critical).`
+          : `Batch selesai: ${results.length} skenario (${critCount} kritis).`
+      );
+    } catch {
+      showToast(
+        lang === 'en'
+          ? 'Critical scenario batch failed.'
+          : 'Gagal menjalankan batch skenario kritis.'
+      );
+    } finally {
+      setIsRunningCriticalBatch(false);
+    }
+  }, [network, simResult, timestepIndex, isRunningCriticalBatch, lang, showToast]);
+
+  const handleSaveBatchScenario = useCallback(
+    (item: CriticalBatchResult) => {
+      const rec = buildScenarioRecordFromBatch(item, exportToInp(item.variantNetwork), lang);
+      setScenarios((prev) => [rec, ...prev]);
+      setScenariosEnabled(true);
+      showToast(
+        lang === 'en'
+          ? `Saved "${rec.name}" to Scenarios.`
+          : `"${rec.name}" disimpan ke daftar Skenario.`
+      );
+    },
+    [lang, showToast]
+  );
+
+  const handleSaveAllBatchScenarios = useCallback(() => {
+    if (!criticalBatchResults || criticalBatchResults.length === 0) return;
+    const records = criticalBatchResults.map((item) =>
+      buildScenarioRecordFromBatch(item, exportToInp(item.variantNetwork), lang)
+    );
+    setScenarios((prev) => [...records, ...prev]);
+    setScenariosEnabled(true);
+    showToast(
+      lang === 'en'
+        ? `Saved ${records.length} critical scenarios.`
+        : `${records.length} skenario kritis disimpan.`
+    );
+  }, [criticalBatchResults, lang, showToast]);
+
+  const handleChangeScadaConfig = useCallback((next: ScadaPollingConfig) => {
+    setScadaConfig(next);
+    saveScadaConfig(next);
+    setScadaError(null);
+  }, []);
+
+  const handleFetchScadaOnce = useCallback(
+    async (silent = false) => {
+      const check = validateScadaEndpointUrl(scadaConfig.endpointUrl);
+      if (!check.ok) {
+        setScadaError(lang === 'en' ? check.reasonEn : check.reasonId);
+        setScadaPollingActive(false);
+        return;
+      }
+      setScadaFetching(true);
+      setScadaError(null);
+      try {
+        const { observations, fetchedAt } = await fetchScadaObservations(check.url, 10000);
+        setSensorObservations((prev) => mergeScadaObservations(prev, observations));
+        setScadaLastSync(fetchedAt);
+        setScadaLastCount(observations.length);
+        if (!silent) {
+          showToast(
+            lang === 'en'
+              ? `SCADA synced: ${observations.length} sensor reading(s).`
+              : `SCADA tersinkron: ${observations.length} pembacaan sensor.`
+          );
+        }
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.name === 'AbortError'
+              ? lang === 'en'
+                ? 'Request timeout (10 s).'
+                : 'Waktu tunggu habis (10 dtk).'
+              : err.message
+            : lang === 'en'
+              ? 'Failed to fetch telemetry.'
+              : 'Gagal mengambil data telemetri.';
+        setScadaError(msg);
+      } finally {
+        setScadaFetching(false);
+      }
+    },
+    [scadaConfig.endpointUrl, lang, showToast]
+  );
+
+  const handleToggleScadaPolling = useCallback(() => {
+    if (scadaPollingActive) {
+      setScadaPollingActive(false);
+      return;
+    }
+    const check = validateScadaEndpointUrl(scadaConfig.endpointUrl);
+    if (!check.ok) {
+      setScadaError(lang === 'en' ? check.reasonEn : check.reasonId);
+      return;
+    }
+    setScadaPollingActive(true);
+    void handleFetchScadaOnce(true);
+  }, [scadaPollingActive, scadaConfig.endpointUrl, lang, handleFetchScadaOnce]);
+
+  useEffect(() => {
+    if (!scadaPollingActive) return;
+    const ms = Math.max(5, scadaConfig.intervalSec) * 1000;
+    const timer = window.setInterval(() => {
+      void handleFetchScadaOnce(true);
+    }, ms);
+    return () => window.clearInterval(timer);
+  }, [scadaPollingActive, scadaConfig.intervalSec, handleFetchScadaOnce]);
 
   const currentTimestep = simResult?.timesteps[timestepIndex] ?? simResult?.timesteps[0];
 
@@ -3805,6 +4190,9 @@ export default function App() {
           case 'report':
             setReportModalOpen(true);
             break;
+          case 'printMap':
+            setMapPrintOpen(true);
+            break;
           default:
             break;
         }
@@ -3838,6 +4226,67 @@ export default function App() {
     }),
     [commitNetwork, elevationSource, datumOffsetM, userDem, handleFitToNetwork, handleSelectAssets, showToast, lang]
   );
+
+  const mapPrintSymbology = useMemo(
+    () => ({
+      basemap,
+      nodeColorBy,
+      nodeRangeMode,
+      nodeRamp,
+      nodeClasses,
+      nodePaletteMode,
+      nodeReversed,
+      nodeManualBreaks,
+      nodeManualColors,
+      linkColorBy,
+      linkRangeMode,
+      linkRamp,
+      linkClasses,
+      linkPaletteMode,
+      linkReversed,
+      linkManualBreaks,
+      linkManualColors,
+      nodeLabelBy,
+      linkLabelBy,
+      defaultNodeColor,
+      defaultLinkColor,
+    }),
+    [
+      basemap,
+      nodeColorBy,
+      nodeRangeMode,
+      nodeRamp,
+      nodeClasses,
+      nodePaletteMode,
+      nodeReversed,
+      nodeManualBreaks,
+      nodeManualColors,
+      linkColorBy,
+      linkRangeMode,
+      linkRamp,
+      linkClasses,
+      linkPaletteMode,
+      linkReversed,
+      linkManualBreaks,
+      linkManualColors,
+      nodeLabelBy,
+      linkLabelBy,
+      defaultNodeColor,
+      defaultLinkColor,
+    ]
+  );
+
+  const mapPrintViewportBounds = useMemo(() => {
+    const z = Math.max(2, Math.min(22, currentViewport.zoom || 13));
+    const spanLng = (360 / Math.pow(2, z)) * 3.2;
+    const spanLat = spanLng * 0.62 * Math.max(0.25, Math.cos((currentViewport.lat * Math.PI) / 180));
+    return {
+      minLat: currentViewport.lat - spanLat / 2,
+      maxLat: currentViewport.lat + spanLat / 2,
+      minLng: currentViewport.lng - spanLng / 2,
+      maxLng: currentViewport.lng + spanLng / 2,
+    };
+  }, [currentViewport.lat, currentViewport.lng, currentViewport.zoom]);
 
   return (
     <I18nProvider lang={lang} onChangeLang={setLang}>
@@ -3977,9 +4426,10 @@ export default function App() {
           );
           showToast(lang === 'en' ? 'CSV report exported.' : 'Laporan CSV diekspor.');
         }}
-        onExportXlsx={() => {
+        onExportXlsx={async () => {
           const slug = network.name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-          const xlsxBytes = exportResultsXlsx(network, simResult, timestepIndex, lang);
+          const { exportResultsXlsx } = await import('./engine/xlsxExporter');
+          const xlsxBytes = exportResultsXlsx(network, simResult, timestepIndex, lang, boqSettings, iwaSettings);
           downloadBinaryFile(
             `${slug}_indopanet.xlsx`,
             xlsxBytes,
@@ -3987,8 +4437,39 @@ export default function App() {
           );
           showToast(
             lang === 'en'
-              ? `Multi-sheet Excel workbook "${slug}_indopanet.xlsx" exported.`
-              : `Workbook Excel "${slug}_indopanet.xlsx" (6 sheet) diekspor.`
+              ? `Multi-sheet Excel workbook "${slug}_indopanet.xlsx" (9 sheets) exported.`
+              : `Workbook Excel "${slug}_indopanet.xlsx" (9 sheet termasuk RAB, IWA & Energi) diekspor.`
+          );
+        }}
+        onExportDxf={async () => {
+          const { exportToDxf } = await import('./engine/dxfExporter');
+          const { dxfText, stats } = exportToDxf(network, {
+            timestep: currentTimestep,
+            includeCustomerPoints: true,
+            includeZones: true,
+            includeLabels: true,
+          });
+          const slug = network.name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+          downloadTextFile(`${slug}_utm_${stats.utmZoneId}.dxf`, dxfText, 'application/dxf;charset=utf-8');
+          showToast(
+            lang === 'en'
+              ? `CAD DXF "${slug}_utm_${stats.utmZoneId}.dxf" exported (${stats.entityCount} entities, UTM ${stats.utmZoneId}).`
+              : `Berkas CAD "${slug}_utm_${stats.utmZoneId}.dxf" diekspor (${stats.entityCount} entitas, UTM ${stats.utmZoneId}).`
+          );
+        }}
+        onExportExecutivePdf={async () => {
+          if (!simResult) return;
+          const { exportExecutiveReportPdf } = await import('./services/executivePdfExporter');
+          const { filename, pageCount } = await exportExecutiveReportPdf(network, simResult, {
+            lang,
+            boqSettings,
+            iwaSettings,
+            timestepIndex,
+          });
+          showToast(
+            lang === 'en'
+              ? `Executive PDF "${filename}" (${pageCount} pages) exported.`
+              : `Laporan Eksekutif PDF "${filename}" (${pageCount} halaman) berhasil diekspor.`
           );
         }}
         onAllocateCustomers={handleAllocateCustomers}
@@ -4008,6 +4489,7 @@ export default function App() {
         onStopSimulation={handleStopSimulation}
         onOpenSimSettings={() => setSimSettingsOpen(true)}
         onOpenReport={() => setReportModalOpen(true)}
+        onOpenMapPrint={() => setMapPrintOpen(true)}
         showAiAgent={!isDesktopRuntime}
         aiAgentOpen={aiAgentOpen}
         onToggleAiAgent={() => setAiAgentOpen((v) => !v)}
@@ -4070,6 +4552,16 @@ export default function App() {
           onFocusBookmark={handleFocusBookmark}
           onDeleteBookmark={handleDeleteBookmark}
           onNotify={showToast}
+          simResult={simResult}
+          timestepIndex={timestepIndex}
+          spamCriteria={spamCriteria}
+          onChangeSpamCriteria={setSpamCriteria}
+          onUpdateNetwork={commitNetwork}
+          onOpenPipeAutoSizing={() => {
+            setBottomTab('tables');
+            setTableCatRequest({ cat: 'pipes', nonce: Date.now() });
+            setBottomPanelOpen(true);
+          }}
         />
 
         <main className="flex-1 flex flex-col min-w-0 min-h-0 relative">
@@ -4121,6 +4613,8 @@ export default function App() {
                 zoneLabelBy={zoneLabelBy}
                 defaultZoneColor={defaultZoneColor}
                 showCustomerPoints={showCustomerPoints}
+                showMapLabels={showMapLabels}
+                onMoveMapLabel={handleMoveMapLabel}
                 showFlowArrows={showFlowArrows}
                 elevationSource={elevationSource}
                 datumOffsetM={datumOffsetM}
@@ -4129,6 +4623,8 @@ export default function App() {
                 customMapLayers={customMapLayers}
                 sensorObservations={sensorObservations}
                 highlightedCriticality={highlightedCriticalityProp}
+                heatmapConfig={heatmapConfig}
+                heatmapDeltaReport={scenarioDeltaReport}
                 focusTarget={focusTarget}
                 onViewportChange={setCurrentViewport}
                 onToggleDisplayCrs={handleToggleDisplayCrs}
@@ -4172,54 +4668,60 @@ export default function App() {
                 onDismiss={handleDismissNotification}
               />
 
-              <ElevationProfileModal
-                isOpen={elevationProfileLinkIds.length > 0}
-                linkIds={elevationProfileLinkIds}
-                network={network}
-                lang={lang}
-                activeTool={activeTool}
-                displayLengthUnit={displayLengthUnit}
-                elevationSource={elevationSource}
-                datumOffsetM={datumOffsetM}
-                userDem={userDem}
-                preferredUtmZone={network.coordinateBounds?.preferredUtmZone}
-                displayCrs={network.coordinateBounds?.displayCrs}
-                isSyncingDem={isFetchingDem}
-                onClose={handleCloseElevationProfile}
-                onFocusPoint={setElevationProfileScrubPoint}
-                onPeakChange={setElevationProfilePeakPoint}
-                onActivateNodeTool={handleActivateNodeTool}
-                onSelectProfileTool={setActiveTool}
-                onSnapNode={(linkId, pt, elevMeters) => {
-                  const nodeType =
-                    activeTool === 'reservoir' || activeTool === 'tank' ? activeTool : 'junction';
-                  handleAutoSplitPipe(linkId, pt, false, {
-                    elevationOverrideMeters: elevMeters,
-                    nodeType,
-                  });
-                }}
-                onSyncNodesDem={(nodeIds) => handleFetchDemElevation(nodeIds)}
-                onSyncUtmZone={(zoneId) =>
-                  handleChangeCoordinateSettings({
-                    preferredUtmZone: zoneId,
-                    displayCrs: 'UTM',
-                  })
-                }
-                onToggleDisplayCrs={handleToggleDisplayCrs}
-              />
+              {elevationProfileLinkIds.length > 0 && (
+                <Suspense fallback={null}>
+                  <ElevationProfileModal
+                    isOpen={true}
+                    linkIds={elevationProfileLinkIds}
+                    network={network}
+                    lang={lang}
+                    activeTool={activeTool}
+                    displayLengthUnit={displayLengthUnit}
+                    elevationSource={elevationSource}
+                    datumOffsetM={datumOffsetM}
+                    userDem={userDem}
+                    preferredUtmZone={network.coordinateBounds?.preferredUtmZone}
+                    displayCrs={network.coordinateBounds?.displayCrs}
+                    isSyncingDem={isFetchingDem}
+                    onClose={handleCloseElevationProfile}
+                    onFocusPoint={setElevationProfileScrubPoint}
+                    onPeakChange={setElevationProfilePeakPoint}
+                    onActivateNodeTool={handleActivateNodeTool}
+                    onSelectProfileTool={setActiveTool}
+                    onSnapNode={(linkId, pt, elevMeters) => {
+                      const nodeType =
+                        activeTool === 'reservoir' || activeTool === 'tank' ? activeTool : 'junction';
+                      handleAutoSplitPipe(linkId, pt, false, {
+                        elevationOverrideMeters: elevMeters,
+                        nodeType,
+                      });
+                    }}
+                    onSyncNodesDem={(nodeIds) => handleFetchDemElevation(nodeIds)}
+                    onSyncUtmZone={(zoneId) =>
+                      handleChangeCoordinateSettings({
+                        preferredUtmZone: zoneId,
+                        displayCrs: 'UTM',
+                      })
+                    }
+                    onToggleDisplayCrs={handleToggleDisplayCrs}
+                  />
+                </Suspense>
+              )}
             </div>
           </div>
 
-          <BottomWorkspacePanel
-            lang={lang}
-            isOpen={bottomPanelOpen}
-            activeTab={bottomTab}
-            onChangeTab={setBottomTab}
-            onClose={() => setBottomPanelOpen(false)}
-            network={network}
-            simResult={simResult}
-            timestepIndex={timestepIndex}
-            selectedAssets={selectedAssets}
+          {bottomPanelOpen && (
+            <Suspense fallback={null}>
+              <BottomWorkspacePanel
+                lang={lang}
+                isOpen={true}
+                activeTab={bottomTab}
+                onChangeTab={setBottomTab}
+                onClose={() => setBottomPanelOpen(false)}
+                network={network}
+                simResult={simResult}
+                timestepIndex={timestepIndex}
+                selectedAssets={selectedAssets}
             onSelectAsset={handleFocusAsset}
             onOpenAssetDetail={(target) => setDetailTarget(target)}
             srVisibleColumns={srVisibleColumns}
@@ -4239,6 +4741,18 @@ export default function App() {
               )
             }
             onApplyCalibrationSuggestions={handleApplyCalibrationSuggestions}
+            onRunAutoCalibration={handleRunAutoCalibration}
+            isAutoCalibrating={isAutoCalibrating}
+            autoCalResult={autoCalResult}
+            scadaConfig={scadaConfig}
+            onChangeScadaConfig={handleChangeScadaConfig}
+            scadaPollingActive={scadaPollingActive}
+            scadaFetching={scadaFetching}
+            scadaLastSync={scadaLastSync}
+            scadaLastCount={scadaLastCount}
+            scadaError={scadaError}
+            onFetchScadaOnce={() => void handleFetchScadaOnce(false)}
+            onToggleScadaPolling={handleToggleScadaPolling}
             scriptOutput={scriptOutput}
             scenarios={scenarios}
             activeScenarioId={activeScenarioId}
@@ -4249,7 +4763,17 @@ export default function App() {
             onDeleteScenario={(id) => {
               setScenarios((prev) => prev.filter((s) => s.id !== id));
               if (activeScenarioId === id) setActiveScenarioId(null);
+              if (scenarioDeltaReport?.scenarioId === id) handleClearScenarioDelta();
             }}
+            onCompareScenarioDelta={handleCompareScenarioDelta}
+            scenarioDeltaReport={scenarioDeltaReport}
+            onClearScenarioDelta={handleClearScenarioDelta}
+            isComparingScenarioId={isComparingScenarioId}
+            onRunCriticalBatch={handleRunCriticalBatch}
+            isRunningCriticalBatch={isRunningCriticalBatch}
+            criticalBatchResults={criticalBatchResults}
+            onSaveBatchScenario={handleSaveBatchScenario}
+            onSaveAllBatchScenarios={handleSaveAllBatchScenarios}
             onExportScenarioAsProject={(sc) => {
               const parsed = parseInpFile(sc.inpContent, `${network.name} - ${sc.name}`);
               const slug = `${network.name}_${sc.name}`.toLowerCase().replace(/[^a-z0-9]+/g, '_');
@@ -4276,7 +4800,30 @@ export default function App() {
             onUndo={handleUndo}
             onRedo={handleRedo}
             onOpenScriptModal={() => setScriptModalOpen(true)}
-          />
+            boqSettings={boqSettings}
+            onChangeBoqSettings={setBoqSettings}
+            spamCriteria={spamCriteria}
+            onApplyPipeSizingBatch={handleApplyPipeSizingBatch}
+            tableCatRequest={tableCatRequest}
+            onUpdateNetwork={commitNetwork}
+            onExportXlsx={async () => {
+              const slug = network.name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+              const { exportResultsXlsx } = await import('./engine/xlsxExporter');
+              const xlsxBytes = exportResultsXlsx(network, simResult, timestepIndex, lang, boqSettings, iwaSettings);
+              downloadBinaryFile(
+                `${slug}_indopanet.xlsx`,
+                xlsxBytes,
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+              );
+              showToast(
+                lang === 'en'
+                  ? `Multi-sheet Excel workbook "${slug}_indopanet.xlsx" (9 sheets) exported.`
+                  : `Workbook Excel "${slug}_indopanet.xlsx" (9 sheet termasuk RAB, IWA & Energi) diekspor.`
+              );
+            }}
+              />
+            </Suspense>
+          )}
         </main>
 
         <RightSidePanel
@@ -4382,8 +4929,18 @@ export default function App() {
           onChangeDefaultZoneColor={setDefaultZoneColor}
           showCustomerPoints={showCustomerPoints}
           onToggleShowCustomerPoints={() => setShowCustomerPoints((v) => !v)}
+          showMapLabels={showMapLabels}
+          onToggleShowMapLabels={() => setShowMapLabels((v) => !v)}
+          onAddMapLabel={handleAddMapLabel}
+          onUpdateMapLabel={handleUpdateMapLabel}
+          onRemoveMapLabel={handleRemoveMapLabel}
+          onZoomToCoords={handleZoomToCoords}
           showFlowArrows={showFlowArrows}
           onToggleShowFlowArrows={() => setShowFlowArrows((v) => !v)}
+          heatmapConfig={heatmapConfig}
+          onChangeHeatmapConfig={setHeatmapConfig}
+          heatmapDeltaReport={scenarioDeltaReport}
+          onClearHeatmapDelta={handleClearScenarioDelta}
           onFetchDemSingle={(nodeId) => handleFetchDemElevation(nodeId)}
           onFetchDemAll={() => handleFetchDemElevation()}
           onFetchDemNodes={(nodeIds) => handleFetchDemElevation(nodeIds)}
@@ -4525,20 +5082,24 @@ export default function App() {
         onToggleLang={() => setLang((l) => (l === 'id' ? 'en' : 'id'))}
       />
 
-      <ModelBuilderModal
-        isOpen={modelBuilderOpen}
-        lang={lang}
-        darkMode={darkMode}
-        defaultUtmZone={
-          network.coordinateBounds?.preferredUtmZone &&
-          network.coordinateBounds.preferredUtmZone !== 'auto'
-            ? network.coordinateBounds.preferredUtmZone
-            : '48S'
-        }
-        demOpts={{ elevationSource, datumOffsetM, userDem }}
-        onClose={() => setModelBuilderOpen(false)}
-        onBuildComplete={handleBuiltGisModel}
-      />
+      {modelBuilderOpen && (
+        <Suspense fallback={null}>
+          <ModelBuilderModal
+            isOpen={true}
+            lang={lang}
+            darkMode={darkMode}
+            defaultUtmZone={
+              network.coordinateBounds?.preferredUtmZone &&
+              network.coordinateBounds.preferredUtmZone !== 'auto'
+                ? network.coordinateBounds.preferredUtmZone
+                : '48S'
+            }
+            demOpts={{ elevationSource, datumOffsetM, userDem }}
+            onClose={() => setModelBuilderOpen(false)}
+            onBuildComplete={handleBuiltGisModel}
+          />
+        </Suspense>
+      )}
 
       <SimulationSettingsModal
         isOpen={simSettingsOpen}
@@ -4571,60 +5132,72 @@ export default function App() {
         onUpdateNetwork={commitNetwork}
       />
 
-      <CustomerPointWizardModal
-        isOpen={customerWizardOpen}
-        network={network}
-        onClose={() => setCustomerWizardOpen(false)}
-        onImportComplete={(imported, autoOpenAlloc) => {
-          const count = Object.keys(imported).length;
-          commitNetwork((prev) => ({
-            ...prev,
-            customerPoints: { ...(prev.customerPoints ?? {}), ...imported },
-          }));
-          setShowCustomerPoints(true);
-          showToast(
-            lang === 'en'
-              ? `${count} customer point(s) imported.`
-              : `${count} titik pelanggan berhasil diimpor.`
-          );
-          if (autoOpenAlloc) {
-            setCustomerAllocOpen(true);
-          }
-        }}
-      />
+      {customerWizardOpen && (
+        <Suspense fallback={null}>
+          <CustomerPointWizardModal
+            isOpen={true}
+            network={network}
+            onClose={() => setCustomerWizardOpen(false)}
+            onImportComplete={(imported, autoOpenAlloc) => {
+              const count = Object.keys(imported).length;
+              commitNetwork((prev) => ({
+                ...prev,
+                customerPoints: { ...(prev.customerPoints ?? {}), ...imported },
+              }));
+              setShowCustomerPoints(true);
+              showToast(
+                lang === 'en'
+                  ? `${count} customer point(s) imported.`
+                  : `${count} titik pelanggan berhasil diimpor.`
+              );
+              if (autoOpenAlloc) {
+                setCustomerAllocOpen(true);
+              }
+            }}
+          />
+        </Suspense>
+      )}
 
-      <ZoneImportWizardModal
-        isOpen={zoneImportOpen}
-        lang={lang}
-        defaultUtmZone={
-          network.coordinateBounds?.preferredUtmZone &&
-          network.coordinateBounds.preferredUtmZone !== 'auto'
-            ? network.coordinateBounds.preferredUtmZone
-            : resolveProjectionSync(Object.values(network.nodes), currentViewport).preferredUtmZone
-        }
-        activePaletteId={zonePalette}
-        onClose={() => setZoneImportOpen(false)}
-        onImportComplete={handleCompleteZoneImport}
-      />
+      {zoneImportOpen && (
+        <Suspense fallback={null}>
+          <ZoneImportWizardModal
+            isOpen={true}
+            lang={lang}
+            defaultUtmZone={
+              network.coordinateBounds?.preferredUtmZone &&
+              network.coordinateBounds.preferredUtmZone !== 'auto'
+                ? network.coordinateBounds.preferredUtmZone
+                : resolveProjectionSync(Object.values(network.nodes), currentViewport).preferredUtmZone
+            }
+            activePaletteId={zonePalette}
+            onClose={() => setZoneImportOpen(false)}
+            onImportComplete={handleCompleteZoneImport}
+          />
+        </Suspense>
+      )}
 
-      <CustomerAllocationModal
-        isOpen={customerAllocOpen}
-        network={network}
-        selectedAssets={selectedAssets}
-        onClose={() => setCustomerAllocOpen(false)}
-        onOpenImportWizard={() => {
-          setCustomerAllocOpen(false);
-          setCustomerWizardOpen(true);
-        }}
-        onExecuteAllocation={(updated, allocatedCount) => {
-          commitNetwork((prev) => ({ ...prev, customerPoints: updated }));
-          showToast(
-            lang === 'en'
-              ? `${allocatedCount} customer point(s) allocated to network.`
-              : `${allocatedCount} titik pelanggan berhasil dialokasikan ke jaringan.`
-          );
-        }}
-      />
+      {customerAllocOpen && (
+        <Suspense fallback={null}>
+          <CustomerAllocationModal
+            isOpen={true}
+            network={network}
+            selectedAssets={selectedAssets}
+            onClose={() => setCustomerAllocOpen(false)}
+            onOpenImportWizard={() => {
+              setCustomerAllocOpen(false);
+              setCustomerWizardOpen(true);
+            }}
+            onExecuteAllocation={(updated, allocatedCount) => {
+              commitNetwork((prev) => ({ ...prev, customerPoints: updated }));
+              showToast(
+                lang === 'en'
+                  ? `${allocatedCount} customer point(s) allocated to network.`
+                  : `${allocatedCount} titik pelanggan berhasil dialokasikan ke jaringan.`
+              );
+            }}
+          />
+        </Suspense>
+      )}
 
       <SimulationReportModal
         isOpen={reportModalOpen}
@@ -4637,8 +5210,43 @@ export default function App() {
           setBottomTab('tables');
           setBottomPanelOpen(true);
         }}
+        onOpenMapPrint={() => setMapPrintOpen(true)}
         onSelectAsset={handleFocusAsset}
         onOpenOperational={(tab) => setOperationalModalTab(tab)}
+        iwaSettings={iwaSettings}
+        onChangeIwaSettings={setIwaSettings}
+        onUpdateNetwork={commitNetwork}
+        onExportDxf={async () => {
+          const { exportToDxf } = await import('./engine/dxfExporter');
+          const { dxfText, stats } = exportToDxf(network, {
+            timestep: currentTimestep,
+            includeCustomerPoints: true,
+            includeZones: true,
+            includeLabels: true,
+          });
+          const slug = network.name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+          downloadTextFile(`${slug}_utm_${stats.utmZoneId}.dxf`, dxfText, 'application/dxf;charset=utf-8');
+          showToast(
+            lang === 'en'
+              ? `CAD DXF "${slug}_utm_${stats.utmZoneId}.dxf" exported (${stats.entityCount} entities, UTM ${stats.utmZoneId}).`
+              : `Berkas CAD "${slug}_utm_${stats.utmZoneId}.dxf" diekspor (${stats.entityCount} entitas, UTM ${stats.utmZoneId}).`
+          );
+        }}
+        onExportExecutivePdf={async () => {
+          if (!simResult) return;
+          const { exportExecutiveReportPdf } = await import('./services/executivePdfExporter');
+          const { filename, pageCount } = await exportExecutiveReportPdf(network, simResult, {
+            lang,
+            boqSettings,
+            iwaSettings,
+            timestepIndex,
+          });
+          showToast(
+            lang === 'en'
+              ? `Executive PDF "${filename}" (${pageCount} pages) exported.`
+              : `Laporan Eksekutif PDF "${filename}" (${pageCount} halaman) berhasil diekspor.`
+          );
+        }}
       />
 
       <AssetSearchModal
@@ -4770,12 +5378,16 @@ export default function App() {
         onClose={() => setAboutModalOpen(false)}
       />
 
-      <HelpIndopanetModal
-        isOpen={helpIndopanetOpen}
-        lang={lang}
-        isDesktopRuntime={isDesktopRuntime}
-        onClose={() => setHelpIndopanetOpen(false)}
-      />
+      {helpIndopanetOpen && (
+        <Suspense fallback={null}>
+          <HelpIndopanetModal
+            isOpen={true}
+            lang={lang}
+            isDesktopRuntime={isDesktopRuntime}
+            onClose={() => setHelpIndopanetOpen(false)}
+          />
+        </Suspense>
+      )}
 
       <DonateModal
         isOpen={donateModalOpen}
@@ -4789,96 +5401,125 @@ export default function App() {
         onClose={() => setFeedbackModalOpen(false)}
       />
 
-      <DemoSimulationModal
-        isOpen={demoModalOpen}
-        lang={lang}
-        onClose={() => setDemoModalOpen(false)}
-        onSelectDemo={handleLoadDemoScenario}
-      />
+      {demoModalOpen && (
+        <Suspense fallback={null}>
+          <DemoSimulationModal
+            isOpen={true}
+            lang={lang}
+            onClose={() => setDemoModalOpen(false)}
+            onSelectDemo={handleLoadDemoScenario}
+          />
+        </Suspense>
+      )}
 
-      <DemandsModal
-        isOpen={demandsModalOpen}
-        lang={lang}
-        network={network}
-        onClose={() => setDemandsModalOpen(false)}
-        onApplyNetwork={(nextNet, runSim) => {
-          commitNetwork(() => nextNet);
-          if (runSim) {
-            void handleRunSimulation(false, nextNet);
-            showToast(
-              lang === 'en'
-                ? 'Demand scenario applied & simulated.'
-                : 'Skenario kebutuhan diterapkan & disimulasikan.'
-            );
-          } else {
-            showToast(
-              lang === 'en'
-                ? 'Demand scenario updated. Click Simulate to recalculate.'
-                : 'Skenario kebutuhan diperbarui. Klik Simulasikan untuk menghitung ulang.'
-            );
-          }
-        }}
-      />
+      {mapPrintOpen && (
+        <Suspense fallback={null}>
+          <MapPrintLayoutModal
+            isOpen={true}
+            lang={lang}
+            network={network}
+            timestep={currentTimestep ?? null}
+            symbology={mapPrintSymbology}
+            viewportBounds={mapPrintViewportBounds}
+            onClose={() => setMapPrintOpen(false)}
+            onToast={(msg) => showToast(msg)}
+          />
+        </Suspense>
+      )}
 
-      <ScriptExecutionModal
-        isOpen={scriptModalOpen}
-        lang={lang}
-        scriptTitle={activeScriptTitle}
-        scriptOutput={scriptOutput}
-        network={network}
-        onClose={() => setScriptModalOpen(false)}
-        onRerun={() => handleRunScript(scriptOutput?.code ?? scriptCode, activeScriptTitle ?? undefined)}
-        onMinimizeToPanel={() => {
-          setScriptModalOpen(false);
-          setBottomTab('scripts');
-          setBottomPanelOpen(true);
-        }}
-        onFocusAsset={(kind, id) => {
-          handleFocusAsset(kind, id);
-        }}
-        onZoomToSelection={() => {
-          const coords: Array<{ lat: number; lng: number }> = [];
-          selectedAssets.forEach((s) => {
-            if (s.kind === 'node') {
-              const n = network.nodes[s.id];
-              if (n) coords.push({ lat: n.lat, lng: n.lng });
-            } else if (s.kind === 'link') {
-              const l = network.links[s.id];
-              if (l) {
-                const a = network.nodes[l.fromNode];
-                const b = network.nodes[l.toNode];
-                if (a) coords.push({ lat: a.lat, lng: a.lng });
-                if (b) coords.push({ lat: b.lat, lng: b.lng });
+      {demandsModalOpen && (
+        <Suspense fallback={null}>
+          <DemandsModal
+            isOpen={true}
+            lang={lang}
+            network={network}
+            onClose={() => setDemandsModalOpen(false)}
+            onApplyNetwork={(nextNet, runSim) => {
+              commitNetwork(() => nextNet);
+              if (runSim) {
+                void handleRunSimulation(false, nextNet);
+                showToast(
+                  lang === 'en'
+                    ? 'Demand scenario applied & simulated.'
+                    : 'Skenario kebutuhan diterapkan & disimulasikan.'
+                );
+              } else {
+                showToast(
+                  lang === 'en'
+                    ? 'Demand scenario updated. Click Simulate to recalculate.'
+                    : 'Skenario kebutuhan diperbarui. Klik Simulasikan untuk menghitung ulang.'
+                );
               }
-            }
-          });
-          if (coords.length > 0) {
-            const minLat = Math.min(...coords.map((c) => c.lat));
-            const maxLat = Math.max(...coords.map((c) => c.lat));
-            const minLng = Math.min(...coords.map((c) => c.lng));
-            const maxLng = Math.max(...coords.map((c) => c.lng));
-            const span = Math.max(maxLat - minLat, maxLng - minLng);
-            const zoom = span > 0.08 ? 13 : span > 0.025 ? 14 : span > 0.01 ? 15 : 16;
-            setFocusTarget({
-              lat: (minLat + maxLat) / 2,
-              lng: (minLng + maxLng) / 2,
-              zoom,
-              ts: Date.now(),
-            });
-          }
-        }}
-        onUndo={handleUndo}
-        canUndo={past.length > 0}
-      />
+            }}
+          />
+        </Suspense>
+      )}
 
-      {!isDesktopRuntime && (
-        <IndopanetAgentDrawer
-          isOpen={aiAgentOpen}
-          lang={lang}
-          onClose={() => setAiAgentOpen(false)}
-          snapshotDeps={agentSnapshotDeps}
-          executionCallbacks={agentExecutionCallbacks}
-        />
+      {scriptModalOpen && (
+        <Suspense fallback={null}>
+          <ScriptExecutionModal
+            isOpen={true}
+            lang={lang}
+            scriptTitle={activeScriptTitle}
+            scriptOutput={scriptOutput}
+            network={network}
+            onClose={() => setScriptModalOpen(false)}
+            onRerun={() => handleRunScript(scriptOutput?.code ?? scriptCode, activeScriptTitle ?? undefined)}
+            onMinimizeToPanel={() => {
+              setScriptModalOpen(false);
+              setBottomTab('scripts');
+              setBottomPanelOpen(true);
+            }}
+            onFocusAsset={(kind, id) => {
+              handleFocusAsset(kind, id);
+            }}
+            onZoomToSelection={() => {
+              const coords: Array<{ lat: number; lng: number }> = [];
+              selectedAssets.forEach((s) => {
+                if (s.kind === 'node') {
+                  const n = network.nodes[s.id];
+                  if (n) coords.push({ lat: n.lat, lng: n.lng });
+                } else if (s.kind === 'link') {
+                  const l = network.links[s.id];
+                  if (l) {
+                    const a = network.nodes[l.fromNode];
+                    const b = network.nodes[l.toNode];
+                    if (a) coords.push({ lat: a.lat, lng: a.lng });
+                    if (b) coords.push({ lat: b.lat, lng: b.lng });
+                  }
+                }
+              });
+              if (coords.length > 0) {
+                const minLat = Math.min(...coords.map((c) => c.lat));
+                const maxLat = Math.max(...coords.map((c) => c.lat));
+                const minLng = Math.min(...coords.map((c) => c.lng));
+                const maxLng = Math.max(...coords.map((c) => c.lng));
+                const span = Math.max(maxLat - minLat, maxLng - minLng);
+                const zoom = span > 0.08 ? 13 : span > 0.025 ? 14 : span > 0.01 ? 15 : 16;
+                setFocusTarget({
+                  lat: (minLat + maxLat) / 2,
+                  lng: (minLng + maxLng) / 2,
+                  zoom,
+                  ts: Date.now(),
+                });
+              }
+            }}
+            onUndo={handleUndo}
+            canUndo={past.length > 0}
+          />
+        </Suspense>
+      )}
+
+      {!isDesktopRuntime && aiAgentOpen && (
+        <Suspense fallback={null}>
+          <IndopanetAgentDrawer
+            isOpen={true}
+            lang={lang}
+            onClose={() => setAiAgentOpen(false)}
+            snapshotDeps={agentSnapshotDeps}
+            executionCallbacks={agentExecutionCallbacks}
+          />
+        </Suspense>
       )}
 
       {/* Keyboard Shortcuts Modal */}

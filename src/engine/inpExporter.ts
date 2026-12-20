@@ -838,6 +838,40 @@ export function exportToInp(network: HydraulicNetwork, opts?: ExportInpOptions):
     }
   }
   lines.push('');
+
+  const tagLines: string[] = [];
+  for (const node of Object.values(activeNodes)) {
+    const cleanTag = (node.tag || '').replace(/[\r\n\t]+/g, ' ').trim();
+    if (cleanTag) {
+      tagLines.push(`NODE\t${node.id}\t${cleanTag}`);
+    }
+  }
+  for (const link of activeLinks) {
+    const cleanTag = (link.tag || '').replace(/[\r\n\t]+/g, ' ').trim();
+    if (cleanTag) {
+      tagLines.push(`LINK\t${link.id}\t${cleanTag}`);
+    }
+  }
+  if (tagLines.length > 0) {
+    lines.push('[TAGS]');
+    lines.push(';Object\tID\tTag');
+    lines.push(...tagLines);
+    lines.push('');
+  }
+
+  const labelItems = network.mapLabels || [];
+  if (labelItems.length > 0) {
+    lines.push('[LABELS]');
+    lines.push(';X-Coord\tY-Coord\tLabel\tAnchor Node');
+    for (const lbl of labelItems) {
+      const cleanText = (lbl.text || '').replace(/[\r\n]+/g, ' ').replace(/"/g, '""').trim();
+      if (!cleanText || !Number.isFinite(lbl.lng) || !Number.isFinite(lbl.lat)) continue;
+      const anchor = lbl.anchorNodeId && activeNodes[lbl.anchorNodeId] ? `\t${lbl.anchorNodeId}` : '';
+      lines.push(`${lbl.lng.toFixed(6)}\t${lbl.lat.toFixed(6)}\t"${cleanText}"${anchor}`);
+    }
+    lines.push('');
+  }
+
   lines.push('[END]');
 
   return lines.join('\n');

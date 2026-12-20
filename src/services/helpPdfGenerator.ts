@@ -1,4 +1,5 @@
 import { HELP_INDOPANET_MODULES } from '../data/helpIndopanetDocs';
+import { HelpSlideAnnotation } from '../data/helpIndopanetTypes';
 import {
   PDF_AI_AGENT_PROMPTS,
   PDF_ERROR_CODES,
@@ -225,6 +226,14 @@ async function preloadAllImages(
     './assets/help/help-ai-agent.png',
     './assets/help/help-demo-modal.png',
     './assets/help/help-demo-report.png',
+    './assets/help/help-report-iwa.png',
+    './assets/help/help-report-energy.png',
+    './assets/help/help-report-quality.png',
+    './assets/help/help-boq-panel.png',
+    './assets/help/help-calibration-plot.png',
+    './assets/help/help-audit-spam.png',
+    './assets/help/help-map-query.png',
+    './assets/help/help-map-print.png',
   ]);
 
   for (const mod of HELP_INDOPANET_MODULES) {
@@ -246,6 +255,14 @@ async function preloadAllImages(
     );
   }
   return cache;
+}
+
+function getSlideAnnotations(slideId: string): HelpSlideAnnotation[] {
+  for (const mod of HELP_INDOPANET_MODULES) {
+    const found = mod.carousel.slides.find((s) => s.id === slideId);
+    if (found) return found.annotations;
+  }
+  return [];
 }
 
 export async function generateIndopanetHelpPdf(
@@ -382,7 +399,7 @@ export async function generateIndopanetHelpPdf(
     setColor([215, 234, 242]);
     const subLines = doc.splitTextToSize(
       pdfSafeText(
-        'Panduan praktis dari nol sampai mahir: penjelasan menyeluruh seluruh 11 modul, setiap tombol dan inputan, tangkapan layar asli beranotasi, 15 contoh hasil simulasi EPANET 2.2 nyata, 12 latihan praktik pemula, 50 tips Maskot AI Agent, serta referensi teknis SPAM/PDAM Indonesia.'
+        'Pegangan praktis dari gambar jaringan pertama sampai evaluasi multi-zona: ulasan lengkap 11 modul, tiap tombol dan kolom input, screenshot asli berpenanda kotak merah, 15 hasil simulasi EPANET 2.2, 12 latihan kerja, 50 tips Maskot AI, dan catatan teknis lapangan SPAM/PDAM.'
       ),
       CW - 14
     );
@@ -390,10 +407,10 @@ export async function generateIndopanetHelpPdf(
 
     // 4 Highlight Feature Cards
     const highlights = [
-      { k: '11 MODUL', v: 'Referensi Lengkap', d: 'Setiap menu, tombol, dropdown & solusi error pemula.' },
-      { k: '15 DEMO NYATA', v: 'Hasil EPANET 2.2', d: 'Data aktual tekanan, debit, kecepatan, EPS & energi.' },
-      { k: '12 LATIHAN', v: 'Praktik Terpandu', d: 'Langkah klik lengkap + evaluasi & kunci jawaban.' },
-      { k: '50 TIPS AI', v: 'Maskot & Otomasi', d: 'Jaringan ikut jalan bebas silang + SR 100% terhubung.' },
+      { k: '11 MODUL', v: 'Bahasan Tuntas', d: 'Setiap menu, tombol, dropdown & perbaikan error pemula.' },
+      { k: '15 DEMO NYATA', v: 'Hasil EPANET 2.2', d: 'Angka asli tekanan, debit, kecepatan, EPS & listrik.' },
+      { k: '12 LATIHAN', v: 'Kerja Langsung', d: 'Langkah klik urut, cek hasil & kunci jawaban ringkas.' },
+      { k: '50 TIPS AI', v: 'Maskot & Rute Jalan', d: 'Pipa ikut jalan bebas silang + SR 100% tersambung.' },
     ];
     const cardGap = 4;
     const cardW = (CW - cardGap * 3) / 4;
@@ -548,7 +565,7 @@ export async function generateIndopanetHelpPdf(
     doc.setFontSize(8.5);
     setColor(C.slate500);
     doc.text(
-      pdfSafeText('Tip: Buka aplikasi Indopanet berdampingan dengan panduan ini untuk mempraktikkan setiap langkah secara langsung.'),
+      pdfSafeText('Saran praktis: buka Indopanet di layar sebelah agar tiap tombol yang dibaca bisa langsung Anda klik sendiri.'),
       ML,
       y + 7
     );
@@ -687,11 +704,99 @@ export async function generateIndopanetHelpPdf(
     y += 5;
   };
 
+  const drawAnnotationBoxOverlay = (
+    ix: number,
+    iy: number,
+    imgW: number,
+    imgH: number,
+    ann: HelpSlideAnnotation
+  ) => {
+    const bx = ix + (Math.max(0, Math.min(100, ann.xPct)) / 100) * imgW;
+    const by = iy + (Math.max(0, Math.min(100, ann.yPct)) / 100) * imgH;
+    const bw = Math.max(2.6, Math.min(imgW - (bx - ix), (ann.wPct / 100) * imgW));
+    const bh = Math.max(2.6, Math.min(imgH - (by - iy), (ann.hPct / 100) * imgH));
+    const crimson: [number, number, number] = [225, 29, 72];
+    const r = Math.min(0.8, bw * 0.15, bh * 0.15);
+
+    // Crisp white outer halo so the red rectangle stays unmistakable on dark & light maps
+    setDraw(C.white);
+    doc.setLineWidth(1.0);
+    doc.roundedRect(bx, by, bw, bh, r, r, 'S');
+
+    // Primary red bounding rectangle
+    setDraw(crimson);
+    doc.setLineWidth(0.55);
+    doc.roundedRect(bx, by, bw, bh, r, r, 'S');
+
+    // Directional pointer arrow matching HelpIndopanetModal
+    const dir = ann.arrowFrom ?? 'top';
+    const arrowLen = 3.2;
+    const head = 1.25;
+    const midX = bx + bw / 2;
+    const midY = by + bh / 2;
+    const drawArrowSegment = (
+      x1: number,
+      y1: number,
+      x2: number,
+      y2: number,
+      lx: number,
+      ly: number,
+      rx: number,
+      ry: number
+    ) => {
+      setDraw(C.white);
+      doc.setLineWidth(0.95);
+      doc.line(x1, y1, x2, y2);
+      doc.line(lx, ly, x2, y2);
+      doc.line(rx, ry, x2, y2);
+
+      setDraw(crimson);
+      doc.setLineWidth(0.48);
+      doc.line(x1, y1, x2, y2);
+      doc.line(lx, ly, x2, y2);
+      doc.line(rx, ry, x2, y2);
+    };
+
+    if (dir === 'top' && by - arrowLen - 1 > iy) {
+      const tipY = by - 0.5;
+      const tailY = tipY - arrowLen;
+      drawArrowSegment(midX, tailY, midX, tipY, midX - head, tipY - head, midX + head, tipY - head);
+    } else if (dir === 'bottom' && by + bh + arrowLen + 1 < iy + imgH) {
+      const tipY = by + bh + 0.5;
+      const tailY = tipY + arrowLen;
+      drawArrowSegment(midX, tailY, midX, tipY, midX - head, tipY + head, midX + head, tipY + head);
+    } else if (dir === 'left' && bx - arrowLen - 1 > ix) {
+      const tipX = bx - 0.5;
+      const tailX = tipX - arrowLen;
+      drawArrowSegment(tailX, midY, tipX, midY, tipX - head, midY - head, tipX - head, midY + head);
+    } else if (dir === 'right' && bx + bw + arrowLen + 1 < ix + imgW) {
+      const tipX = bx + bw + 0.5;
+      const tailX = tipX + arrowLen;
+      drawArrowSegment(tailX, midY, tipX, midY, tipX + head, midY - head, tipX + head, midY + head);
+    }
+
+    // Numbered crimson circle badge with crisp white outline (clamped inside screenshot)
+    const badgeR = 2.15;
+    const rawCx = bx - 0.3;
+    const rawCy = ann.yPct < 6 ? by + bh + 0.3 : by - 0.3;
+    const cx = Math.max(ix + badgeR + 0.4, Math.min(ix + imgW - badgeR - 0.4, rawCx));
+    const cy = Math.max(iy + badgeR + 0.4, Math.min(iy + imgH - badgeR - 0.4, rawCy));
+
+    setFill(crimson);
+    setDraw(C.white);
+    doc.setLineWidth(0.55);
+    doc.circle(cx, cy, badgeR, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.6);
+    setColor(C.white);
+    doc.text(String(ann.stepNum), cx, cy + 0.78, { align: 'center' });
+  };
+
   const drawScreenshotCard = (
     src: string,
     badge: string,
     caption: string,
-    annotations: Array<{ stepNum: number; label: string }> = [],
+    annotations: HelpSlideAnnotation[] = [],
     maxHeightMm = 94
   ) => {
     const img = images.get(src);
@@ -706,10 +811,29 @@ export async function generateIndopanetHelpPdf(
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     const capLines = doc.splitTextToSize(pdfSafeText(`[${badge}] ${caption}`), CW - 8);
-    const annH = annotations.length > 0 ? Math.ceil(annotations.length / 2) * 5.2 + 3 : 0;
-    const totalH = imgH + capLines.length * 3.8 + annH + 11;
 
-    ensureSpace(Math.min(totalH, 130));
+    // Pre-measure wrapped 2-column legend rows so long annotation labels never truncate
+    const colW = (CW - 12) / 2;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.1);
+    const annWrapped = annotations.map((ann) =>
+      doc.splitTextToSize(pdfSafeText(ann.label), colW - 6.5)
+    );
+    const annRowCount = Math.ceil(annotations.length / 2);
+    const annRowHeights: number[] = [];
+    for (let r = 0; r < annRowCount; r++) {
+      const l1 = annWrapped[r * 2]?.length ?? 1;
+      const l2 = annWrapped[r * 2 + 1]?.length ?? 0;
+      annRowHeights.push(Math.max(4.8, Math.max(l1, l2) * 3.15 + 1.8));
+    }
+    const annH =
+      annotations.length > 0
+        ? annRowHeights.reduce((sum, h) => sum + h, 0) + 2.5
+        : 0;
+
+    const totalH = imgH + capLines.length * 3.75 + annH + 10.5;
+
+    ensureSpace(Math.min(totalH, 140));
 
     // Outer frame
     setFill(C.slate50);
@@ -731,35 +855,44 @@ export async function generateIndopanetHelpPdf(
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(9);
       setColor(C.teal);
-      doc.text(pdfSafeText(`Screenshot: ${badge} (${src})`), ix + imgW / 2, iy + imgH / 2, { align: 'center' });
+      doc.text(pdfSafeText(`Screenshot: ${badge} (${src})`), ix + imgW / 2, iy + imgH / 2, {
+        align: 'center',
+      });
     }
 
-    let cy = iy + imgH + 5;
+    // Draw red annotation callout boxes directly ON TOP of the screenshot
+    annotations.forEach((ann) => {
+      drawAnnotationBoxOverlay(ix, iy, imgW, imgH, ann);
+    });
+
+    let cy = iy + imgH + 4.8;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     setColor(C.slate900);
     doc.text(capLines, ML + 4, cy);
-    cy += capLines.length * 3.8 + 1.5;
+    cy += capLines.length * 3.75 + 2.2;
 
     if (annotations.length > 0) {
-      const colW = (CW - 12) / 2;
-      annotations.forEach((ann, idx) => {
-        const col = idx % 2;
-        const row = Math.floor(idx / 2);
-        const ax = ML + 4 + col * (colW + 4);
-        const ay = cy + row * 5.2;
-        setFill([225, 29, 72]);
-        doc.circle(ax + 1.8, ay - 0.8, 1.8, 'F');
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(6.5);
-        setColor(C.white);
-        doc.text(String(ann.stepNum), ax + 1.8, ay + 0.1, { align: 'center' });
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.2);
-        setColor(C.slate700);
-        const al = doc.splitTextToSize(pdfSafeText(ann.label), colW - 6);
-        doc.text(al[0] || '', ax + 5, ay);
-      });
+      let rowY = cy;
+      for (let r = 0; r < annRowCount; r++) {
+        for (let col = 0; col < 2; col++) {
+          const idx = r * 2 + col;
+          const ann = annotations[idx];
+          if (!ann) continue;
+          const ax = ML + 4 + col * (colW + 4);
+          setFill([225, 29, 72]);
+          doc.circle(ax + 1.8, rowY - 0.85, 1.8, 'F');
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(6.5);
+          setColor(C.white);
+          doc.text(String(ann.stepNum), ax + 1.8, rowY - 0.08, { align: 'center' });
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(7.1);
+          setColor(C.slate700);
+          doc.text(annWrapped[idx], ax + 5, rowY);
+        }
+        rowY += annRowHeights[r];
+      }
     }
 
     y += totalH + 5;
@@ -805,13 +938,13 @@ export async function generateIndopanetHelpPdf(
      ========================================================================= */
   drawChapterOpener(
     'BAGIAN 00',
-    'Kata Pengantar & Dasar Hidrolika Air Minum',
-    'Bekal pengetahuan inti bagi pemula sebelum mulai menggambar dan mensimulasikan jaringan pipa SPAM/PDAM menggunakan mesin EPANET 2.2 di Indopanet.',
+    'Pengantar & Dasar Hidrolika Air Minum',
+    'Bekal singkat sebelum mulai menggambar pipa: pahami elevasi, tekanan, debit, rumus gesekan, dan zona UTM Indonesia dengan bahasa sehari-hari.',
     [
-      'Kata Pengantar & Jadwal Belajar Terstruktur 7 Hari',
+      'Kata Pengantar & Rencana Belajar 7 Hari',
       'Elevasi, Total Head, dan Tekanan Air (Konversi m / bar / kPa / psi)',
-      'Debit, Kecepatan & Kriteria Teknis Desain SPAM/PDAM Indonesia',
-      'Rumus Headloss (H-W / D-W / C-M) & Tabel Kekasaran Material Pipa',
+      'Debit, Kecepatan & Kriteria Desain SPAM/PDAM Indonesia',
+      'Rumus Headloss (H-W / D-W / C-M) & Tabel Kekasaran Pipa',
       'DDA vs PDA, Simulasi EPS 24 Jam & Kualitas Air',
       '18 Zona UTM Wilayah NKRI (46N-54S) & Kode EPSG',
     ]
@@ -836,7 +969,7 @@ export async function generateIndopanetHelpPdf(
   drawChapterOpener(
     'BAGIAN 01',
     '11 Modul Kerja Indopanet Lengkap',
-    'Panduan klik-demi-klik untuk seluruh menu, panel, tombol, dropdown, tangkapan layar asli beranotasi, contoh angka lapangan, dan solusi error pemula.',
+    'Ulasan urut tiap menu, panel, tombol, dropdown, screenshot asli berpenanda kotak merah, contoh angka lapangan, plus solusi error yang paling sering muncul.',
     HELP_INDOPANET_MODULES.map((m) => `Modul ${String(m.moduleNumber).padStart(2, '0')} — ${m.title}`)
   );
 
@@ -927,7 +1060,7 @@ export async function generateIndopanetHelpPdf(
         slide.src,
         `${slide.stepBadge} · ${slide.screenArea}`,
         slide.caption,
-        slide.annotations.map((a) => ({ stepNum: a.stepNum, label: a.label })),
+        slide.annotations,
         84
       );
     });
@@ -1005,14 +1138,14 @@ export async function generateIndopanetHelpPdf(
      ========================================================================= */
   drawChapterOpener(
     'BAGIAN 02',
-    'Fitur Terbaru: Mode Gelap, Sinkron Mandiri & Mode Sentuh',
-    'Panduan visual pembaruan terbaru Indopanet untuk kenyamanan kerja siang/malam di PC kantor maupun tablet/iPad/HP saat survei lapangan.',
+    'Fitur Terbaru: Analisis, Laporan, Cetak & Mode Perangkat',
+    'Dokumentasi visual seluruh fitur baru di Indopanet edisi mutakhir—mulai dari Neraca Air IWA & NRW, Energi Pompa, Kualitas Air, Cetak Peta, RAB/BoQ, Audit Teknis SPAM, hingga Mode Gelap dan Mode Sentuh.',
     [
-      'Tombol Sinkron Mandiri: Sistem Tampilan Koordinat & Zona UTM NKRI',
-      'Posisi Kontrol Play & Waktu EPS 24 Jam Sebelum AI Agent',
-      'Mode Gelap / Terang Otomatis (Esri Monochrome <-> Dark Canvas)',
-      'Mode Sentuh Otomatis (Tablet/iPad/HP) + Bilah Multi pilih 15 Detik',
-      'Layar Pembuka Animasi GIF Resmi Indopanet',
+      'Sinkron Mandiri Koordinat/UTM, Mode Gelap Otomatis & Mode Sentuh 15 Detik',
+      'Laporan 4 Tab: Neraca Air IWA & NRW + Energi Pompa + Kualitas Air (Klorin)',
+      'Layout Cetak Peta WYSIWYG (A4/A3/A2, Kop Gambar, Graticule UTM, PNG/PDF)',
+      'Panel Bawah 9 Tab: RAB / BoQ (Excel 9 Sheet) & Kalibrasi Sensor Lapangan',
+      'Audit Teknis SPAM (Skor %, Auto-Sizing), Skeletonisasi & Filter Kondisi (Query)',
     ]
   );
 
@@ -1020,26 +1153,130 @@ export async function generateIndopanetHelpPdf(
   PDF_NEW_FEATURES_SECTIONS.forEach((sec) => renderSectionBlock(sec));
 
   newPage();
-  drawEyebrowHeading('Galeri Fitur Terbaru', 'Tampilan Asli Pembaruan Antarmuka Indopanet', 13);
+  registerToc(1, 'FITUR BARU 1', 'Sinkron Mandiri UTM & Mode Gelap Otomatis');
+  drawEyebrowHeading('Galeri Fitur Terbaru (1/5)', 'Sinkron Mandiri Koordinat/UTM & Dark Canvas Otomatis', 12.5);
   drawScreenshotCard(
     './assets/help/help-utm-sync.png',
     'Sinkron Mandiri Koordinat & UTM',
-    'Sistem Tampilan Koordinat dan Zona UTM Wilayah NKRI memiliki tombol Sinkron masing-masing dengan animasi ikon berputar dan toast konfirmasi tanpa badge biru neon berlebih di atasnya.',
-    [
-      { stepNum: 1, label: 'Sinkron Sistem Tampilan Koordinat' },
-      { stepNum: 2, label: 'Sinkron Zona UTM Wilayah NKRI (46N-54S)' },
-    ],
-    82
+    'Baris Sistem Tampilan Koordinat dan Zona UTM Wilayah NKRI kini punya tombol Sinkron masing-masing. Saat diklik, ikon berputar lalu muncul notifikasi konfirmasi.',
+    getSlideAnnotations('m7-s4'),
+    80
   );
   drawScreenshotCard(
     './assets/help/help-dark-canvas.png',
     'Esri Dark Canvas Otomatis',
-    'Mode Gelap otomatis mengalihkan peta dasar ke Dark Canvas tanpa API key agar warna tekanan pipa tetap kontras dan nyaman bagi mata.',
+    'Begitu Mode Gelap dinyalakan, peta dasar ikut pindah ke Dark Canvas tanpa perlu kunci API supaya warna tekanan pipa tetap kontras dan nyaman dilihat.',
+    getSlideAnnotations('m7-s3'),
+    80
+  );
+
+  newPage();
+  registerToc(1, 'FITUR BARU 2', 'Laporan: Neraca Air IWA/NRW & Energi Pompa');
+  drawEyebrowHeading('Galeri Fitur Terbaru (2/5)', 'Tab Neraca Air IWA & NRW serta Tab Energi Pompa', 12.5);
+  drawScreenshotCard(
+    './assets/help/help-report-iwa.png',
+    'Laporan Simulasi > Tab Neraca Air IWA & NRW',
+    'Menghitung matriks Volume Input Sistem (SIV), Air Berekening (RW), NRW komersial/fisik, CARL/UARL, indeks kebocoran ILI, proyeksi kerugian 30 hari, serta rincian per Zona DMA lengkap dengan tombol Uji Emitter dan ekspor CSV.',
     [
-      { stepNum: 1, label: 'Dark Canvas aktif otomatis saat Mode Gelap' },
-      { stepNum: 2, label: 'Kontrol Play/24h berada tepat sebelum AI Agent' },
+      { stepNum: 1, xPct: 28.5, yPct: 27.1, wPct: 13.2, hPct: 3.7, label: 'Tab Neraca Air IWA & NRW', arrowFrom: 'top' },
+      { stepNum: 2, xPct: 13.4, yPct: 32.0, wPct: 73.2, hPct: 12.2, label: 'KPI SIV, NRW %, ILI, Rugi 30hr & Rasio Asumsi', arrowFrom: 'left' },
+      { stepNum: 3, xPct: 13.4, yPct: 45.2, wPct: 73.2, hPct: 24.5, label: 'Matriks Neraca Air IWA (RW vs NRW)', arrowFrom: 'right' },
+      { stepNum: 4, xPct: 13.4, yPct: 70.6, wPct: 73.2, hPct: 16.5, label: 'Rincian NRW per Zona DMA & Ekspor CSV', arrowFrom: 'bottom' },
     ],
-    82
+    80
+  );
+  drawScreenshotCard(
+    './assets/help/help-report-energy.png',
+    'Laporan Simulasi > Tab Energi Pompa',
+    'Menampilkan total konsumsi energi (kWh), energi spesifik (kWh/m3), daya puncak (kW), grafik profil daya pompa 24 jam, serta tabel utilisasi, efisiensi rata-rata, biaya energi, beban puncak, dan proyeksi bulanan.',
+    [
+      { stepNum: 1, xPct: 42.0, yPct: 27.1, wPct: 9.6, hPct: 3.7, label: 'Tab Energi Pompa', arrowFrom: 'top' },
+      { stepNum: 2, xPct: 13.4, yPct: 35.8, wPct: 73.2, hPct: 9.5, label: 'Total kWh, kWh/m3, Daya Puncak & Proyeksi', arrowFrom: 'left' },
+      { stepNum: 3, xPct: 13.4, yPct: 46.8, wPct: 73.2, hPct: 17.5, label: 'Grafik Profil Daya Pompa Total (24 jam)', arrowFrom: 'right' },
+      { stepNum: 4, xPct: 13.4, yPct: 65.5, wPct: 73.2, hPct: 15.5, label: 'Tabel Utilisasi, Efisiensi %, Biaya & Status', arrowFrom: 'bottom' },
+    ],
+    80
+  );
+
+  newPage();
+  registerToc(1, 'FITUR BARU 3', 'Kualitas Air Klorin & Layout Cetak Peta');
+  drawEyebrowHeading('Galeri Fitur Terbaru (3/5)', 'Audit Kualitas Air (Demo #13 Klorin) & Cetak Peta WYSIWYG', 12.5);
+  drawScreenshotCard(
+    './assets/help/help-report-quality.png',
+    'Laporan Simulasi > Tab Kualitas Air (Demo #13)',
+    'Memantau kepatuhan sisa klorin bebas (0,20-0,50 mg/L), nilai min/rata-rata/maks, porsi laju peluruhan massa Bulk/Dinding/Tangki (Reaction Report), editor koefisien [REACTIONS] Kb/Kw, serta booster klorin [SOURCES].',
+    [
+      { stepNum: 1, xPct: 52.0, yPct: 27.1, wPct: 8.4, hPct: 3.7, label: 'Tab Kualitas Air (Demo #13 Klorin)', arrowFrom: 'top' },
+      { stepNum: 2, xPct: 13.4, yPct: 36.2, wPct: 73.2, hPct: 10.5, label: 'Kepatuhan Node, Min/Rata2/Maks & Booster', arrowFrom: 'left' },
+      { stepNum: 3, xPct: 13.4, yPct: 47.4, wPct: 73.2, hPct: 7.5, label: 'Laporan Reaksi: Bulk vs Dinding vs Tangki', arrowFrom: 'right' },
+      { stepNum: 4, xPct: 13.4, yPct: 56.0, wPct: 73.2, hPct: 18.5, label: 'Editor [REACTIONS] Kb/Kw & Booster [SOURCES]', arrowFrom: 'bottom' },
+    ],
+    80
+  );
+  drawScreenshotCard(
+    './assets/help/help-map-print.png',
+    'Layout Cetak Peta (WYSIWYG)',
+    'Menyiapkan peta cetak siap laporan dengan pilihan ukuran A4/A3/A2, orientasi lanskap/potret, posisi kop gambar samping/bawah, grid koordinat (graticule) UTM, skala grafis, serta ekspor PNG/PDF 200 DPI.',
+    [
+      { stepNum: 1, xPct: 1.5, yPct: 12.0, wPct: 25.0, hPct: 5.0, label: '3 Tab: Tata Letak, Kop Gambar & Elemen', arrowFrom: 'bottom' },
+      { stepNum: 2, xPct: 1.5, yPct: 19.0, wPct: 25.0, hPct: 56.5, label: 'Ukuran A4/A3/A2, Graticule UTM & Resolusi DPI', arrowFrom: 'right' },
+      { stepNum: 3, xPct: 33.0, yPct: 22.0, wPct: 60.0, hPct: 66.0, label: 'Pratinjau WYSIWYG Peta, Legenda & Kop', arrowFrom: 'left' },
+      { stepNum: 4, xPct: 77.0, yPct: 4.8, wPct: 18.0, hPct: 4.2, label: 'Unduh PNG / PDF Beresolusi Tinggi', arrowFrom: 'bottom' },
+    ],
+    80
+  );
+
+  newPage();
+  registerToc(1, 'FITUR BARU 4', 'Tab RAB / BoQ & Kalibrasi Sensor Lapangan');
+  drawEyebrowHeading('Galeri Fitur Terbaru (4/5)', 'Estimasi RAB / BoQ (Excel 9 Sheet) & Kalibrasi Lapangan', 12.5);
+  drawScreenshotCard(
+    './assets/help/help-boq-panel.png',
+    'Panel Bawah > Tab RAB / BoQ',
+    'Menyusun rekap anggaran pipa dan aset secara otomatis dari model aktif dalam 5 sub-tab (Rekap BoQ, Rincian Pipa, Per Zona DMA, Harga Satuan, Umur & Penggantian), lengkap dengan centang galian/aksesori/tak terduga/PPN serta ekspor CSV & Excel 9 sheet.',
+    [
+      { stepNum: 1, xPct: 64.5, yPct: 57.3, wPct: 6.7, hPct: 3.1, label: 'Tab RAB / BoQ di Panel Bawah', arrowFrom: 'top' },
+      { stepNum: 2, xPct: 4.2, yPct: 62.0, wPct: 70.0, hPct: 4.2, label: 'KPI Total RAB, Panjang Pipa, Biaya/m & /SR', arrowFrom: 'left' },
+      { stepNum: 3, xPct: 4.2, yPct: 66.8, wPct: 70.0, hPct: 7.5, label: '5 Sub-tab, Opsi PPN & Excel (9 Sheet)', arrowFrom: 'right' },
+      { stepNum: 4, xPct: 4.2, yPct: 77.5, wPct: 70.0, hPct: 17.5, label: 'Edit Harga Satuan Langsung (Live Subtotal)', arrowFrom: 'top' },
+    ],
+    80
+  );
+  drawScreenshotCard(
+    './assets/help/help-calibration-plot.png',
+    'Panel Bawah > Tab Kalibrasi',
+    'Pintu masuk impor data sensor manometer/flowmeter lapangan (.csv/.json/.zip), auto-kalibrasi kekasaran C & pengali demand, serta koneksi polling SCADA/IoT untuk membangun grafik pencar (scatter plot) dan skor RMSE.',
+    [
+      { stepNum: 1, xPct: 43.3, yPct: 57.3, wPct: 5.9, hPct: 3.1, label: 'Tab Kalibrasi di Panel Bawah', arrowFrom: 'top' },
+      { stepNum: 2, xPct: 4.2, yPct: 62.5, wPct: 17.8, hPct: 3.8, label: 'Impor Data Sensor (.csv / .json / .zip)', arrowFrom: 'right' },
+      { stepNum: 3, xPct: 22.6, yPct: 62.5, wPct: 34.5, hPct: 3.8, label: 'Auto-Kalibrasi (C & Demand) & SCADA/IoT', arrowFrom: 'top' },
+    ],
+    80
+  );
+
+  newPage();
+  registerToc(1, 'FITUR BARU 5', 'Audit Teknis SPAM, Skeletonisasi & Filter Query');
+  drawEyebrowHeading('Galeri Fitur Terbaru (5/5)', 'Audit Teknis SPAM, Auto-Sizing, Skeletonisasi & Map Query', 12.5);
+  drawScreenshotCard(
+    './assets/help/help-audit-spam.png',
+    'Panel Kiri > Audit Teknis SPAM (Diperluas)',
+    'Menilai jaringan berdasarkan batas tekanan min/maks, kecepatan maks, dan diameter minimum. Menampilkan skor kepatuhan (%), pintasan Buka Auto-Sizing di Tabel Pipa, serta daftar peringatan tiap ruas pipa bermasalah.',
+    [
+      { stepNum: 1, xPct: 4.4, yPct: 43.2, wPct: 20.2, hPct: 4.2, label: 'Header Audit Teknis SPAM (Skor % & Temuan)', arrowFrom: 'right' },
+      { stepNum: 2, xPct: 4.4, yPct: 48.0, wPct: 20.2, hPct: 13.0, label: 'Batas P/V/Dia. Min & Auto-Sizing', arrowFrom: 'right' },
+      { stepNum: 3, xPct: 4.4, yPct: 62.0, wPct: 20.2, hPct: 28.0, label: 'Daftar Peringatan Kecepatan per Pipa', arrowFrom: 'right' },
+    ],
+    80
+  );
+  drawScreenshotCard(
+    './assets/help/help-map-query.png',
+    'Panel Kanan > Filter Kondisi (Query) & Skeletonisasi',
+    'Di panel kanan bagian bawah tab Peta tersedia Filter Kondisi (Map Query) untuk menyorot Node/Simpul atau Pipa/Link menurut syarat nilai tertentu (beserta Label Peta [LABELS]), sedangkan di panel kiri bawah tersedia Skeletonisasi Jaringan.',
+    [
+      { stepNum: 1, xPct: 76.0, yPct: 83.8, wPct: 23.0, hPct: 12.2, label: 'Filter Kondisi (Query): Node/Pipa & Kriteria', arrowFrom: 'left' },
+      { stepNum: 2, xPct: 4.4, yPct: 89.2, wPct: 20.2, hPct: 6.4, label: 'Skeletonisasi Jaringan (Panel Kiri)', arrowFrom: 'right' },
+      { stepNum: 3, xPct: 76.0, yPct: 56.5, wPct: 23.0, hPct: 22.0, label: 'Proyeksi UTM 46N-54S & Validasi NKRI', arrowFrom: 'left' },
+    ],
+    80
   );
 
   newPage();
@@ -1047,16 +1284,13 @@ export async function generateIndopanetHelpPdf(
   drawScreenshotCard(
     './assets/help/help-touch-mode.png',
     'Tablet 768x1024 · Mode Sentuh',
-    'Saat digunakan tanpa mouse di tablet, iPad, atau HP, tombol lembut Multi pilih muncul ketika layar disentuh dan otomatis menghilang kembali setelah 15 detik tidak ada sentuhan lanjutan.',
-    [
-      { stepNum: 1, label: 'Bilah lembut Multi pilih (auto-hide 15 detik)' },
-      { stepNum: 2, label: 'Elevasi DEM & Koordinat UTM tetap terbaca jelas' },
-    ],
+    'Di tablet, iPad, atau HP tanpa mouse, tombol lembut Multi pilih muncul waktu layar disentuh lalu menghilang sendiri setelah 15 detik tidak ada sentuhan lanjutan.',
+    getSlideAnnotations('m2-s4'),
     120
   );
   drawCallout(
-    'Kembali Otomatis ke Mode Desktop',
-    'Anda tidak perlu menekan tombol sakelar manual. Begitu perangkat kembali memakai mouse atau trackpad di laptop/PC, Indopanet otomatis kembali ke mode desktop normal.',
+    'Balik ke Mode Desktop Tanpa Sakelar',
+    'Tidak perlu repot mengubah setelan. Begitu Indopanet dibuka lagi di laptop atau PC pakai mouse/trackpad, tampilannya langsung balik ke mode desktop biasa.',
     'emerald'
   );
 
@@ -1066,7 +1300,7 @@ export async function generateIndopanetHelpPdf(
   drawChapterOpener(
     'BAGIAN 03',
     'Indopanet AI Agent & 50 Tips Maskot',
-    'Panduan memanfaatkan asisten AI bawaan Indopanet untuk membangun jaringan rapi mengikuti jalan nyata, 100% pelanggan terhubung, evaluasi umpan balik, serta daftar lengkap 50 tips Maskot.',
+    'Cara ngobrol dengan asisten bawaan Indopanet untuk merangkai jaringan ikut jalan yang bebas silang, menghubungkan semua SR, mengulas umpan balik, plus daftar lengkap 50 tips Maskot.',
     [
       'Cara Kerja Router AI Gratis & Mode Inti Lokal Indopanet',
       'Jaringan Rapi Mengikuti Jalan Nyata (Vertices & 0 Persilangan)',
@@ -1077,27 +1311,27 @@ export async function generateIndopanetHelpPdf(
   );
 
   newPage();
-  drawEyebrowHeading('AI Agent Indopanet', 'Asisten Hidrolika Berbasis Bahasa Manusia & 100% Terintegrasi', 13);
+  drawEyebrowHeading('AI Agent Indopanet', 'Asisten Hidrolika Siap Diajak Ngobrol & Langsung Eksekusi', 13);
   drawScreenshotCard(
     './assets/help/help-ai-agent.png',
     'Laci Indopanet AI Agent',
-    'Tampilan panel kanan AI Agent lengkap dengan tombol saran cepat, label model aktif, serta Maskot Indopanet yang menampilkan 50 tips praktis berganti setiap 10 detik.',
+    'Panel kanan AI Agent berisi tombol saran cepat, info model aktif, dan Maskot Indopanet yang memutar 50 tips kerja berganti tiap 10 detik.',
     [
-      { stepNum: 1, label: 'Saran perintah cepat siap klik' },
-      { stepNum: 2, label: 'Maskot Indopanet (1/50 TIPS & animasi mood)' },
+      { ...getSlideAnnotations('m11-s2')[0], stepNum: 1 },
+      { ...getSlideAnnotations('m11-s3')[0], stepNum: 2 },
     ],
     92
   );
   drawTable(
     {
       title: 'Arti Animasi & Ekspresi Mood Maskot Indopanet',
-      headers: ['Mood / Status', 'Kapan Muncul', 'Respons Sistem'],
+      headers: ['Mood / Status', 'Kapan Muncul', 'Apa yang Terjadi'],
       rows: [
-        ['Siap / Tips', 'Kondisi idle sebelum pengguna mengirim pesan', 'Menampilkan 50 tips praktis bergilir setiap 10 detik'],
-        ['Berpikir (Loading)', 'Asisten sedang merangkai pipa/vertices/menjalankan EPANET', 'Animasi proses aktif; tombol Stop tersedia kapan saja'],
-        ['Berhasil (Success)', 'Perintah jaringan/simulasi/audit selesai tanpa error', 'Ekspresi ceria & daftar aksi ditampilkan di gelembung chat'],
-        ['Peringatan (Error)', 'Koneksi terputus atau jaringan memiliki catatan kritis', 'Beralih ke inti lokal atau memberi langkah perbaikan'],
-        ['Refleksi (Jempol Bawah)', 'Pengguna menekan kurang puas pada balasan jawaban', 'Maskot berubah mood lalu mencari jawaban alternatif baru'],
+        ['Siap / Tips', 'Kondisi diam sebelum pesan dikirim', 'Memutar 50 tips praktis berganti tiap 10 detik'],
+        ['Berpikir (Loading)', 'Sedang merangkai pipa, vertices, atau hitung EPANET', 'Animasi proses jalan; tombol Stop siap diklik kapan saja'],
+        ['Berhasil (Success)', 'Jaringan, simulasi, atau audit selesai tanpa error', 'Ekspresi ceria & daftar aksi tampil di gelembung chat'],
+        ['Peringatan (Error)', 'Koneksi putus atau ada catatan kritis di jaringan', 'Pindah ke inti lokal atau kasih saran perbaikan'],
+        ['Refleksi (Jempol Bawah)', 'Pengguna menekan jempol bawah pada jawaban', 'Mood maskot berubah lalu cari jawaban alternatif lain'],
       ],
       colWidths: [38, 66, CW - 104],
     },
@@ -1140,8 +1374,8 @@ export async function generateIndopanetHelpPdf(
   drawChapterOpener(
     'BAGIAN 04',
     'Katalog 15 Contoh Hasil Simulasi Nyata',
-    'Hasil aktual eksekusi mesin US EPA EPANET 2.2 WebAssembly pada seluruh 15 skenario demo bawaan Indopanet—lengkap dengan KPI, tabel tekanan node, tabel aliran pipa, serta tren EPS 24 jam.',
-    DEMO_SNAPSHOTS.map((d) => `Demo #${String(d.number).padStart(2, '0')} — ${d.titleId} (${d.utmZone})`)
+    'Angka asli hasil eksekusi EPANET 2.2 WebAssembly pada ke-15 demo bawaan Indopanet: KPI utama, tabel tekanan node, tabel debit pipa, sampai tren EPS 24 jam.',
+    DEMO_SNAPSHOTS.map((d) => `Demo #${String(d.number).padStart(2, '0')} - ${d.titleId} (${d.utmZone})`)
   );
 
   newPage();
@@ -1149,21 +1383,15 @@ export async function generateIndopanetHelpPdf(
   drawScreenshotCard(
     './assets/help/help-demo-modal.png',
     'Jendela Demo Simulasi (#01 - #15)',
-    'Pemula dapat memilih kasus gravitasi, pompa, tangki, katup PRV/FCV, kualitas air, hingga SPAM terpadu lengkap dengan badge zona UTM Indonesia (46N-54S) dan kode EPSG.',
-    [
-      { stepNum: 1, label: 'Dropdown & panah pilih Demo #01 s.d. #15' },
-      { stepNum: 2, label: 'Muat & Simulasikan dalam 1 klik' },
-    ],
+    'Tinggal pilih kasus gravitasi, pompa, tangki, katup PRV/FCV, kualitas air, atau SPAM terpadu lengkap dengan badge zona UTM Indonesia (46N-54S) dan kode EPSG.',
+    getSlideAnnotations('m6-s1'),
     84
   );
   drawScreenshotCard(
     './assets/help/help-demo-report.png',
-    'Laporan Resmi EPANET 2.2 (.rpt)',
-    'Ringkasan 4 kartu KPI utama serta teks laporan .rpt utuh yang dapat disalin, diunduh, dan diklik ID asetnya untuk langsung zoom ke lokasi di peta.',
-    [
-      { stepNum: 1, label: 'KPI Tekanan Min/Maks, Kecepatan & Energi' },
-      { stepNum: 2, label: 'Salin .rpt / Unduh .rpt / Buka Tabel Data' },
-    ],
+    'Laporan Simulasi 4 Tab (EPANET 2.2)',
+    'Empat kartu KPI utama di atas dan 4 tab laporan lengkap: Teks .rpt Resmi (klik ID untuk zoom ke peta), Neraca Air IWA & NRW, Energi Pompa, serta Kualitas Air & Reaction Report.',
+    getSlideAnnotations('m6-s4'),
     84
   );
 
@@ -1311,7 +1539,7 @@ export async function generateIndopanetHelpPdf(
   drawChapterOpener(
     'BAGIAN 05',
     'Buku Kerja: 12 Latihan Praktik Indopanet',
-    'Serangkaian latihan terpandu dari proyek kosong hingga analisis SPAM lanjutan yang secara menyeluruh memakai setiap fitur, panel, dan kolom input di dalam Indopanet.',
+    'Dua belas latihan dari proyek kosong sampai audit SPAM yang mengajak Anda memakai sendiri tiap panel, tombol, dan kolom input di Indopanet.',
     PDF_EXERCISES.map((ex) => `Latihan ${String(ex.number).padStart(2, '0')} [${ex.level}] — ${ex.title}`)
   );
 
@@ -1400,7 +1628,7 @@ export async function generateIndopanetHelpPdf(
   drawChapterOpener(
     'BAGIAN 06',
     'Referensi Cepat, Checklist QC, Glosarium & FAQ',
-    'Kumpulan lembar contek kerja harian yang dapat dicetak atau disimpan untuk audit cepat, hafalan pintasan keyboard, pemecahan kode error EPANET, dan istilah teknik.',
+    'Lembar contekan kerja harian yang enak dicetak atau disimpan: pintasan keyboard, ceklis QC PDAM, arti kode error EPANET, glosarium istilah, dan tanya jawab pemula.',
     [
       '20 Pintasan Keyboard Resmi Indopanet',
       'Checklist QC 25 Poin Sebelum Penyerahan Model SPAM/PDAM',
@@ -1497,7 +1725,7 @@ export async function generateIndopanetHelpPdf(
   setColor([203, 229, 238]);
   const endLines = doc.splitTextToSize(
     pdfSafeText(
-      'Setiap pipa yang dirancang presisi membantu menghadirkan air bersih yang aman, merata, dan hemat energi bagi masyarakat Indonesia. Bila Anda menemukan kendala, memiliki saran fitur, atau ingin berkontribusi, silakan gunakan tombol Lapor & Saran di dalam Indopanet.'
+      'Terima kasih sudah membaca sampai halaman terakhir. Cara paling cepat untuk lancar memakai Indopanet memang satu: buka petanya, muat satu demo, coba ubah diameter atau elevasinya, lalu tekan F5 dan lihat apa yang berubah. Kalau ketemu bug atau ada ide fitur yang bikin kerja lapangan lebih enak, kabari lewat tombol Lapor & Saran di toolbar atas.'
     ),
     CW - 32
   );

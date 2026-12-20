@@ -13,6 +13,7 @@ import {
   buildPipeElevationProfile,
   ProfileSamplePoint,
 } from '../engine/elevationProfile';
+import { detectAppurtenanceRecommendations } from '../engine/appurtenanceRecommendations';
 import { calculatePolylineLengthMeters, convertLengthValue, metersToFeet } from '../engine/units';
 import { detectNaturalUtmZone, getUtmZoneInfo, latLngToUtm } from '../engine/utmProjection';
 import {
@@ -104,6 +105,11 @@ export const ElevationProfileModal: React.FC<ElevationProfileModalProps> = React
       return res.elevationM;
     });
   }, [isOpen, linkIds, network, elevationSource, datumOffsetM, userDem, demCacheVersion]);
+
+  const appurtenanceReport = useMemo(() => {
+    if (!profileData || profileData.samples.length < 3) return null;
+    return detectAppurtenanceRecommendations(profileData.samples);
+  }, [profileData]);
 
   const linkIdsKey = linkIds.join(',');
   const profileSamplesRef = useRef<LatLngPoint[]>([]);
@@ -736,6 +742,72 @@ export const ElevationProfileModal: React.FC<ElevationProfileModalProps> = React
             );
           })}
 
+          {/* Appurtenance Recommendations: Air Valve (AV), Washout (WO), PRV */}
+          {appurtenanceReport?.items.map((rec) => {
+            const rx = toX(rec.distM);
+            const ry = toY(rec.elevM);
+            if (rec.kind === 'air-valve') {
+              return (
+                <g key={rec.id} data-testid="profile-marker-air-valve">
+                  <polygon
+                    points={`${rx},${ry - 10} ${rx + 5},${ry - 2} ${rx - 5},${ry - 2}`}
+                    fill="#0284c7"
+                    stroke="#ffffff"
+                    strokeWidth="1.2"
+                  />
+                  <text
+                    x={Math.min(padL + plotW - 14, Math.max(padL + 14, rx))}
+                    y={Math.max(9, ry - 12)}
+                    textAnchor="middle"
+                    className="fill-sky-700 dark:fill-sky-300 text-[8px] font-bold font-mono"
+                  >
+                    AV
+                  </text>
+                </g>
+              );
+            }
+            if (rec.kind === 'washout') {
+              return (
+                <g key={rec.id} data-testid="profile-marker-washout">
+                  <polygon
+                    points={`${rx},${ry + 10} ${rx + 5},${ry + 2} ${rx - 5},${ry + 2}`}
+                    fill="#4f46e5"
+                    stroke="#ffffff"
+                    strokeWidth="1.2"
+                  />
+                  <text
+                    x={Math.min(padL + plotW - 14, Math.max(padL + 14, rx))}
+                    y={Math.min(padT + plotH - 2, ry + 19)}
+                    textAnchor="middle"
+                    className="fill-indigo-700 dark:fill-indigo-300 text-[8px] font-bold font-mono"
+                  >
+                    WO
+                  </text>
+                </g>
+              );
+            }
+            return (
+              <g key={rec.id} data-testid="profile-marker-prv">
+                <circle
+                  cx={rx}
+                  cy={ry}
+                  r="4.5"
+                  fill="#d97706"
+                  stroke="#ffffff"
+                  strokeWidth="1.2"
+                />
+                <text
+                  x={Math.min(padL + plotW - 16, Math.max(padL + 16, rx))}
+                  y={Math.max(9, ry - 8)}
+                  textAnchor="middle"
+                  className="fill-amber-700 dark:fill-amber-300 text-[8px] font-bold font-mono"
+                >
+                  PRV
+                </text>
+              </g>
+            );
+          })}
+
           {/* Hover Scrubbing Vertical Line & Point */}
           {currentHover && (() => {
             const hx = toX(currentHover.distM);
@@ -763,6 +835,54 @@ export const ElevationProfileModal: React.FC<ElevationProfileModalProps> = React
             );
           })()}
         </svg>
+
+        {appurtenanceReport && appurtenanceReport.items.length > 0 && (
+          <div
+            data-testid="elevation-appurtenance-strip"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2.5 py-1.5 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 text-[10.5px]"
+          >
+            <span className="font-semibold text-slate-700 dark:text-slate-200">
+              {isId ? 'Rekomendasi Aksesori:' : 'Appurtenances:'}
+            </span>
+            {appurtenanceReport.items.map((rec) => {
+              const pair = formatElevPair(rec.elevM, displayLengthUnit);
+              const badgeColor =
+                rec.kind === 'air-valve'
+                  ? 'text-sky-700 dark:text-sky-300'
+                  : rec.kind === 'washout'
+                    ? 'text-indigo-700 dark:text-indigo-300'
+                    : 'text-amber-700 dark:text-amber-300';
+              const label =
+                rec.kind === 'air-valve'
+                  ? 'AV'
+                  : rec.kind === 'washout'
+                    ? 'WO'
+                    : 'PRV';
+              return (
+                <button
+                  key={rec.id}
+                  type="button"
+                  title={isId ? rec.reasonId : rec.reasonEn}
+                  onClick={() =>
+                    onFocusPoint?.({
+                      distM: rec.distM,
+                      elevM: rec.elevM,
+                      latLng: rec.latLng,
+                      slopePct: 0,
+                      linkId: rec.linkId,
+                    })
+                  }
+                  className="inline-flex items-center gap-1 font-mono tabular-nums hover:underline text-slate-600 dark:text-slate-300"
+                >
+                  <span className={`font-bold ${badgeColor}`}>{label}</span>
+                  <span>
+                    {formatDistLabel(rec.distM, displayLengthUnit)} ({pair.main})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <div
           data-testid="elevation-profile-footer"

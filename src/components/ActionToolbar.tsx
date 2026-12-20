@@ -26,6 +26,7 @@ import {
   PanelRight,
   Pause,
   Play,
+  Printer,
   Radio,
   Redo2,
   Save,
@@ -86,6 +87,8 @@ export interface ActionToolbarProps {
   onExportGeoJson: () => void;
   onExportCsv: () => void;
   onExportXlsx: () => void;
+  onExportDxf?: () => void;
+  onExportExecutivePdf?: () => void;
   onAllocateCustomers: () => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -97,6 +100,7 @@ export interface ActionToolbarProps {
   onStopSimulation: () => void;
   onOpenSimSettings: () => void;
   onOpenReport: () => void;
+  onOpenMapPrint: () => void;
   onTogglePlayEps: () => void;
   onCyclePlaySpeed: () => void;
   onChangeTimestepIndex: (idx: number) => void;
@@ -148,6 +152,8 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
   onExportGeoJson,
   onExportCsv,
   onExportXlsx,
+  onExportDxf,
+  onExportExecutivePdf,
   onAllocateCustomers,
   onUndo,
   onRedo,
@@ -159,6 +165,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
   onStopSimulation,
   onOpenSimSettings,
   onOpenReport,
+  onOpenMapPrint,
   onTogglePlayEps,
   onCyclePlaySpeed,
   onChangeTimestepIndex,
@@ -490,6 +497,47 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                       <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <span>{lang === 'id' ? 'Workbook Excel (.xlsx)' : 'Excel Workbook (.xlsx)'}</span>
                     </button>
+                    {onExportDxf && (
+                      <button
+                        type="button"
+                        data-testid="menu-export-dxf"
+                        onClick={() => {
+                          onExportDxf();
+                          closeAll();
+                        }}
+                        className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                      >
+                        <FileCode2 className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
+                        <span>{lang === 'id' ? 'Gambar CAD AutoCAD (.dxf)' : 'AutoCAD Drawing (.dxf)'}</span>
+                      </button>
+                    )}
+                    {onExportExecutivePdf && (
+                      <button
+                        type="button"
+                        data-testid="menu-export-exec-pdf"
+                        disabled={!hasSimulation}
+                        onClick={() => {
+                          onExportExecutivePdf();
+                          closeAll();
+                        }}
+                        className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-2.5"
+                      >
+                        <FileText className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                        <span>{lang === 'id' ? 'Laporan Eksekutif (.pdf)' : 'Executive Report (.pdf)'}</span>
+                      </button>
+                    )}
+                    <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenMapPrint();
+                        closeAll();
+                      }}
+                      className="w-full text-left px-3 py-1.5 text-xs font-medium text-[#0E7490] dark:text-cyan-300 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+                      <span>{lang === 'id' ? 'Layout Cetak Peta (PDF/PNG)...' : 'Map Print Layout (PDF/PNG)...'}</span>
+                    </button>
                   </>
                 );
               }
@@ -521,7 +569,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                 onMouseLeave={() => {
                   if (isDesktopViewport) scheduleCloseSubmenu();
                 }}
-                className="absolute left-0 top-full mt-1.5 w-[min(14.5rem,calc(100vw-1rem))] max-md:max-h-[calc(100dvh-6rem)] max-md:overflow-y-auto md:overflow-visible bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-[0_14px_32px_-10px_rgba(15,23,42,0.22)] dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.78)] py-1.5 z-[900]"
+                className="ipn-menu-enter absolute left-0 top-full mt-1.5 w-[min(14.5rem,calc(100vw-1rem))] max-md:max-h-[calc(100dvh-6rem)] max-md:overflow-y-auto md:overflow-visible bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-[0_14px_32px_-10px_rgba(15,23,42,0.22)] dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.78)] py-1.5 z-[720]"
               >
                 {/* Proyek baru > */}
                 <div
@@ -793,12 +841,12 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                         position: 'fixed',
                         top: `${submenuPos.top}px`,
                         left: `${submenuPos.left}px`,
-                        zIndex: 9999,
+                        zIndex: 740,
                       }}
                       className="pl-1.5 -ml-0.5"
                     >
                       <div
-                        className={`${
+                        className={`ipn-menu-enter ${
                           fileSubmenu === 'export' || fileSubmenu === 'recents' ? 'w-56' : 'w-52'
                         } bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-[0_14px_32px_-10px_rgba(15,23,42,0.24)] dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.82)] py-1.5`}
                       >
@@ -886,7 +934,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           {opMenuOpen && (
             <div
               style={opMenuShiftPx !== 0 ? { transform: `translateX(${opMenuShiftPx}px)` } : undefined}
-              className="absolute left-0 top-full mt-1 w-[min(14rem,calc(100vw-1rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-slate-700 rounded-lg shadow-xl py-1 z-[750]"
+              className="ipn-menu-enter absolute left-0 top-full mt-1 w-[min(14rem,calc(100vw-1rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-slate-700 rounded-lg shadow-xl py-1 z-[720]"
             >
               {(
                 [
@@ -1022,6 +1070,17 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
         >
           <FileText className="w-4 h-4" />
+        </button>
+
+        <button
+          type="button"
+          data-testid="toolbar-map-print-btn"
+          onClick={onOpenMapPrint}
+          title={lang === 'id' ? 'Layout Cetak Peta (PDF/PNG A4–A2)' : 'Map Print Layout (PDF/PNG A4–A2)'}
+          aria-label={lang === 'id' ? 'Cetak Peta' : 'Print Map'}
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-[#0E7490] dark:hover:text-cyan-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
+        >
+          <Printer className="w-4 h-4" />
         </button>
 
         {/* Inline EPS Time Browser (before AI Agent when 24h/EPS simulation is active) */}

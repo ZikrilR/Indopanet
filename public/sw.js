@@ -1,4 +1,4 @@
-const CACHE_NAME = 'indopanet-app-shell-v1';
+const CACHE_NAME = 'indopanet-app-shell-v2';
 const APP_SHELL_URLS = [
   './',
   './index.html',
@@ -38,8 +38,17 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/')) return;
-  if (url.pathname.includes('/@vite') || url.pathname.includes('/node_modules/.vite')) return;
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.includes('/node_modules/') ||
+    url.pathname.endsWith('.ts') ||
+    url.pathname.endsWith('.tsx') ||
+    url.pathname.endsWith('/sw.js')
+  ) {
+    return;
+  }
 
   event.respondWith(
     fetch(req)
@@ -50,6 +59,12 @@ self.addEventListener('fetch', (event) => {
         }
         return resp;
       })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match('./')))
+      .catch(() =>
+        caches.match(req).then((cached) => {
+          if (cached) return cached;
+          if (req.mode === 'navigate') return caches.match('./index.html') || caches.match('./');
+          return Response.error();
+        })
+      )
   );
 });

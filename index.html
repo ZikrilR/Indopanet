@@ -72,11 +72,33 @@
           desc.setAttribute('style', 'margin:0 0 16px;font-size:13px;line-height:1.5;color:#475569;word-break:break-word;');
           var actions = document.createElement('div');
           actions.setAttribute('style', 'display:flex;flex-wrap:wrap;gap:8px;');
+          function purgeCachesAndReload() {
+            var tasks = [];
+            try {
+              if ('serviceWorker' in navigator) {
+                tasks.push(
+                  navigator.serviceWorker.getRegistrations().then(function (regs) {
+                    return Promise.all(regs.map(function (r) { return r.unregister(); }));
+                  })
+                );
+              }
+              if ('caches' in window) {
+                tasks.push(
+                  caches.keys().then(function (keys) {
+                    return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+                  })
+                );
+              }
+            } catch (e) {}
+            Promise.all(tasks).catch(function () {}).finally(function () {
+              window.location.reload();
+            });
+          }
           var btnReload = document.createElement('button');
           btnReload.type = 'button';
           btnReload.textContent = 'Muat Ulang';
           btnReload.setAttribute('style', 'padding:8px 14px;border-radius:8px;border:none;background:#0284c7;color:#fff;font-size:13px;font-weight:500;cursor:pointer;');
-          btnReload.onclick = function () { window.location.reload(); };
+          btnReload.onclick = purgeCachesAndReload;
           var btnReset = document.createElement('button');
           btnReset.type = 'button';
           btnReset.textContent = 'Reset Autosave & Muat Ulang';
@@ -85,8 +107,11 @@
             try {
               localStorage.removeItem('indopanet_autosave_v1');
               localStorage.removeItem('indopanet_symbology_themes_v1');
+              localStorage.removeItem('indopanet_boq_settings_v1');
+              localStorage.removeItem('indopanet_iwa_settings_v1');
+              localStorage.removeItem('indopanet_scada_polling_v1');
             } catch (e) {}
-            window.location.reload();
+            purgeCachesAndReload();
           };
           actions.appendChild(btnReload);
           actions.appendChild(btnReset);
@@ -111,7 +136,7 @@
           if (!window.__INDOPANET_MOUNTED__) {
             showBootRecovery();
           }
-        }, 10000);
+        }, 25000);
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

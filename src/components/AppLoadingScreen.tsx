@@ -11,7 +11,7 @@ export interface AppLoadingScreenProps {
 
 export const AppLoadingScreen: React.FC<AppLoadingScreenProps> = ({
   onComplete,
-  durationMs = 1350,
+  durationMs = 450,
   lang = 'id',
 }) => {
   const tr = getTranslations(lang).loadingScreen;
@@ -34,8 +34,8 @@ export const AppLoadingScreen: React.FC<AppLoadingScreenProps> = ({
         setFading(true);
         doneTimer = window.setTimeout(() => {
           onComplete();
-        }, 280);
-      }, 120);
+        }, 180);
+      }, 60);
     };
 
     const tick = (now: number) => {

@@ -275,7 +275,10 @@ export const SimulationSettingsModal: React.FC<SimulationSettingsModalProps> = (
     const paneTop = pane.getBoundingClientRect().top;
     const targetTop = target.getBoundingClientRect().top;
     const offset = pane.scrollTop + (targetTop - paneTop) - 16;
-    pane.scrollTo({ top: Math.max(0, offset), behavior: 'smooth' });
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    pane.scrollTo({ top: Math.max(0, offset), behavior: prefersReduced ? 'auto' : 'smooth' });
   };
 
   const handlePaneScroll = () => {

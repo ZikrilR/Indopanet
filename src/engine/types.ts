@@ -484,6 +484,14 @@ export interface DemandScenarioItem {
   createdAt?: string;
 }
 
+export interface MapLabelItem {
+  id: string;
+  lat: number;
+  lng: number;
+  text: string;
+  anchorNodeId?: string;
+}
+
 export interface HydraulicNetwork {
   id: string;
   name: string;
@@ -502,6 +510,7 @@ export interface HydraulicNetwork {
   selectionSets?: SelectionSetRecord[];
   bookmarks?: MapBookmark[];
   zones?: ZonePolygon[];
+  mapLabels?: MapLabelItem[];
   demandScenarios?: DemandScenarioItem[];
   coordinateBounds?: {
     isSchematic: boolean;

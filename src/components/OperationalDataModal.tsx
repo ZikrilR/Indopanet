@@ -24,6 +24,7 @@ import {
 import { validateCurveData } from '../engine/reviewAndTools';
 import { useI18n } from '../i18n/I18nContext';
 import { OperationalTab } from './ActionToolbar';
+import { VisualRuleBuilder, VisualSimpleControlBuilder } from './VisualRuleControlBuilder';
 
 export interface OperationalDataModalProps {
   isOpen: boolean;
@@ -65,6 +66,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
   const [newRuleBlock, setNewRuleBlock] = useState(
     'RULE PompaMalam\nIF SYSTEM CLOCKTIME >= 22:00\nAND NODE T-1 LEVEL < 4.5\nTHEN PUMP PMP-1 STATUS IS OPEN'
   );
+  const [controlBuilderMode, setControlBuilderMode] = useState<'visual' | 'text'>('visual');
 
   // New Pipe Library form
   const [newPipeName, setNewPipeName] = useState('HDPE PN10 Ø110 mm');
@@ -348,7 +350,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                             <div
                               key={i}
                               title={`T${i + 1}: ${val}`}
-                              className="flex-1 bg-gradient-to-t from-sky-600 to-cyan-400 rounded-t-xs transition-all"
+                              className="flex-1 bg-gradient-to-t from-sky-600 to-cyan-400 rounded-t-xs transition-[height]"
                               style={{ height: `${hPct}%` }}
                             />
                           );
@@ -1010,32 +1012,90 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                 <span>{t.operational.controlsBanner}</span>
               </div>
 
+              {/* Builder Mode Toggle */}
+              <div className="flex items-center justify-between gap-2">
+                <div
+                  role="tablist"
+                  className="inline-flex rounded border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-900"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={controlBuilderMode === 'visual'}
+                    data-testid="ctrl-mode-visual"
+                    onClick={() => setControlBuilderMode('visual')}
+                    className={`px-2.5 py-1 text-[11px] font-medium cursor-pointer border-r border-slate-200 dark:border-slate-700 ${
+                      controlBuilderMode === 'visual'
+                        ? 'bg-sky-600 text-white dark:bg-cyan-600'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {isId ? 'Builder Visual' : 'Visual Builder'}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={controlBuilderMode === 'text'}
+                    data-testid="ctrl-mode-text"
+                    onClick={() => setControlBuilderMode('text')}
+                    className={`px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+                      controlBuilderMode === 'text'
+                        ? 'bg-sky-600 text-white dark:bg-cyan-600'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {isId ? 'Sintaks Teks' : 'Text Syntax'}
+                  </button>
+                </div>
+                <span className="text-[10.5px] text-slate-500">
+                  {tab === 'controls'
+                    ? `${network.controls.length} ${isId ? 'kontrol aktif' : 'control(s)'}`
+                    : `${(network.rules ?? []).length} ${isId ? 'rule aktif' : 'rule(s)'}`}
+                </span>
+              </div>
+
               {tab === 'controls' ? (
                 <>
-                  <div className="flex flex-wrap sm:flex-nowrap gap-2">
-                    <input
-                      type="text"
-                      value={newControlText}
-                      onChange={(e) => setNewControlText(e.target.value)}
-                      className="flex-1 min-w-0 px-2.5 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!newControlText.trim()) return;
+                  {controlBuilderMode === 'visual' ? (
+                    <VisualSimpleControlBuilder
+                      network={network}
+                      lang={lang}
+                      onAddControl={(text) =>
                         onUpdateNetwork((n) => ({
                           ...n,
                           controls: [
                             ...n.controls,
-                            { id: `CTRL_${Date.now()}`, enabled: true, text: newControlText.trim() },
+                            { id: `CTRL_${Date.now()}`, enabled: true, text },
                           ],
-                        }));
-                      }}
-                      className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded shrink-0"
-                    >
-                      {t.common.add}
-                    </button>
-                  </div>
+                        }))
+                      }
+                    />
+                  ) : (
+                    <div className="flex flex-wrap sm:flex-nowrap gap-2">
+                      <input
+                        type="text"
+                        value={newControlText}
+                        onChange={(e) => setNewControlText(e.target.value)}
+                        className="flex-1 min-w-0 px-2.5 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!newControlText.trim()) return;
+                          onUpdateNetwork((n) => ({
+                            ...n,
+                            controls: [
+                              ...n.controls,
+                              { id: `CTRL_${Date.now()}`, enabled: true, text: newControlText.trim() },
+                            ],
+                          }));
+                        }}
+                        className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded shrink-0"
+                      >
+                        {t.common.add}
+                      </button>
+                    </div>
+                  )}
 
                   {network.controls.length === 0 ? (
                     <div className="p-5 text-center rounded border border-dashed border-slate-300 dark:border-slate-700 text-slate-500">
@@ -1092,32 +1152,48 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                 </>
               ) : (
                 <>
-                  <div className="space-y-1.5">
-                    <textarea
-                      rows={4}
-                      value={newRuleBlock}
-                      onChange={(e) => setNewRuleBlock(e.target.value)}
-                      className="w-full px-2.5 py-1.5 font-mono text-[11px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                  {controlBuilderMode === 'visual' ? (
+                    <VisualRuleBuilder
+                      network={network}
+                      lang={lang}
+                      onAddRule={(block) =>
+                        onUpdateNetwork((n) => ({
+                          ...n,
+                          rules: [
+                            ...(n.rules ?? []),
+                            { id: `RULE_${Date.now()}`, enabled: true, text: block },
+                          ],
+                        }))
+                      }
                     />
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!newRuleBlock.trim()) return;
-                          onUpdateNetwork((n) => ({
-                            ...n,
-                            rules: [
-                              ...(n.rules ?? []),
-                              { id: `RULE_${Date.now()}`, enabled: true, text: newRuleBlock.trim() },
-                            ],
-                          }));
-                        }}
-                        className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded"
-                      >
-                        + {isId ? 'Tambah Rule' : 'Add Rule'}
-                      </button>
+                  ) : (
+                    <div className="space-y-1.5">
+                      <textarea
+                        rows={4}
+                        value={newRuleBlock}
+                        onChange={(e) => setNewRuleBlock(e.target.value)}
+                        className="w-full px-2.5 py-1.5 font-mono text-[11px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                      />
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newRuleBlock.trim()) return;
+                            onUpdateNetwork((n) => ({
+                              ...n,
+                              rules: [
+                                ...(n.rules ?? []),
+                                { id: `RULE_${Date.now()}`, enabled: true, text: newRuleBlock.trim() },
+                              ],
+                            }));
+                          }}
+                          className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded"
+                        >
+                          + {isId ? 'Tambah Rule' : 'Add Rule'}
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  )}
                   {(network.rules ?? []).length === 0 ? (
                     <div className="p-5 text-center rounded border border-dashed border-slate-300 dark:border-slate-700 text-slate-500">
                       {t.common.noData}

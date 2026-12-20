@@ -121,7 +121,7 @@ export const MenuBar: React.FC<MenuBarProps> = React.memo(({
           </button>
 
           {helpOpen && (
-            <div className="absolute right-0 mt-1.5 w-[min(16rem,calc(100vw-1rem))] bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-[0_14px_32px_-10px_rgba(15,23,42,0.22)] dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.75)] py-1 z-[700]">
+            <div className="ipn-menu-enter-right absolute right-0 mt-1.5 w-[min(16rem,calc(100vw-1rem))] bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-[0_14px_32px_-10px_rgba(15,23,42,0.22)] dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.75)] py-1 z-[720]">
               <button
                 type="button"
                 onClick={() => {

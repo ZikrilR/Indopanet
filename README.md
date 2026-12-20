@@ -46,19 +46,19 @@ Seluruh proses perhitungan hidrolika dijalankan langsung di sisi klien menggunak
 - Mendukung elemen lengkap: **Junction**, **Reservoir**, **Tank**, **Pipe**, **Pump**, **Valve** (`PRV`, `PSV`, `PBV`, `FCV`, `TCV`, `GPV`), dan **Titik Pelanggan (Customer Points)**.
 - Mendukung simulasi *steady-state* maupun *Extended Period Simulation (EPS)* lengkap dengan kontrol waktu (`Play/Pause`, kecepatan `1x/2x/5x`).
 - Pilihan rumus *headloss* (**Hazen-Williams**, **Darcy-Weisbach**, **Chezy-Manning**), model kebutuhan (**DDA** / **PDA**), serta analisis kualitas air (`NONE`, `CHEMICAL`, `AGE`, `TRACE`).
-- Laporan teks resmi **EPANET (`.rpt`)** yang dapat dibaca langsung, disalin, diunduh, dan diklik ID asetnya untuk fokus otomatis di peta.
+- Laporan simulasi **4 tab**: teks resmi **EPANET (`.rpt`)** yang dapat disalin/diunduh dan diklik ID asetnya untuk fokus otomatis di peta, **Neraca Air IWA & NRW**, **Energi Pompa**, dan **Kualitas Air** beserta *Reaction Report*, dilengkapi **Ekspor PDF Eksekutif**.
 
 ### 2. GIS, Georeferensi & Konteks Wilayah Indonesia
 - **7 Pilihan Basemap:** *Monochrome (Carto Light)*, *OpenStreetMap*, *Carto Dark*, *Satellite*, *Satellite Hybrid*, *Topo*, dan *CAD Grid*, plus overlay GeoJSON & XYZ tile kustom.
-- **17 Zona UTM Indonesia (46N–54S):** Deteksi otomatis EPSG `32646–32654` dan `32746–32754`, konversi koordinat lokal `.inp` ke WGS84 (*Georeference*).
+- **18 Zona UTM Indonesia (46N–54S):** Deteksi otomatis EPSG `32646–32654` dan `32746–32754`, konversi koordinat lokal `.inp` ke WGS84 (*Georeference*).
 - **Pencarian Wilayah BPS Indonesia:** Pencarian cepat **80.500+** Desa/Kelurahan, Kecamatan, dan Kabupaten/Kota di Indonesia.
 - **DEM / Elevasi Otomatis:** Sumber elevasi SRTM/DEMNAS regional offline, Copernicus 30m online, atau unggah DEM lokal (`.asc`, `.xyz`, `.csv`, `.tif`), dilengkapi **Profil Ketinggian Pipa** & deteksi titik puncak (*air-lock*).
-- **Editor Geometri & `[VERTICES]`:** Gambar pipa dengan snap node otomatis, tambah/geser/hapus titik belok (*vertex*) mengikuti jalan yang diekspor ke seksi `[VERTICES]` file `.inp`.
+- **Editor Geometri, `[VERTICES]`, `[LABELS]`, `[TAGS]` & Cetak Peta:** Gambar pipa dengan snap node otomatis, tambah/geser/hapus titik belok (*vertex*) mengikuti jalan, label peta interaktif yang dapat digeser (`[LABELS]`) & `[TAGS]` (*round-trip* `.inp`), **Filter Kondisi (*Map Query*)**, serta **Cetak Peta** (*Print Layout*).
 
 ### 3. Analisis, Otomasi & Produktivitas
 - **15 Demo Simulasi Siap Jalan:** Studi kasus bertahap mulai dari jaringan gravitasi cabang, pemompaan, tangki, katup pengatur tekanan hingga kualitas air — lengkap dengan metadata Zona UTM Indonesia & panduan belajar.
-- **Tabel Data Inline Edit:** Ubah elevasi, kebutuhan, diameter, pola waktu, atau zona/tag langsung di dalam tabel dengan dukungan penuh **Undo/Redo**.
-- **Panel Analisis Terpadu:** *Profil HGL*, *Grafik Waktu*, *Aliran Pemadam (Fire Flow)*, *Kekritisan Katup (Valve Criticality)*, *Kalibrasi*, *Tinjauan Jaringan (Network Review)*, dan **Skenario Kebutuhan Air (*Demand Scenarios*)**.
+- **Tabel Data Inline Edit & Auto-Size:** Ubah elevasi, kebutuhan, diameter, pola waktu, atau zona/tag langsung di dalam tabel dengan dukungan **Undo/Redo** serta **Auto-Size (Saran Ø Otomatis)** pasca-simulasi.
+- **Panel Analisis Bawah 9 Tab:** *Tabel Data*, *Profil HGL*, *Grafik Waktu*, *Aliran Pemadam (Fire Flow)*, *Kekritisan Katup (Valve Criticality)*, *Kalibrasi* (*Scatter Plot* + RMSE), *Output Skrip*, *Skenario*, dan **RAB / BoQ**; ditambah **Tinjauan Jaringan** (*5 audit topologi*, **Audit Teknis SPAM**, dan **Skeletonisasi Jaringan**) serta **Skenario Kebutuhan Air (*Demand Scenarios*)**.
 - **Built-in Scripting Engine:** Sandbox JavaScript terintegrasi untuk otomasi inspeksi dan manipulasi jaringan beserta jendela hasil eksekusi.
 - **Data Operasional Lengkap:** *Pola Waktu (Patterns)*, *Kurva Pompa & Tangki (Curves)*, *Pustaka Pompa*, *Pustaka Pipa* (PVC SNI, HDPE PN10, Ductile Iron, Steel, dll.), `[CONTROLS]`, `[RULES]`, dan *Atribut Kustom*.
 
@@ -111,7 +111,7 @@ Ikuti 5 langkah sederhana berikut untuk menjalankan simulasi jaringan pertama An
 
 5. **Simpan & Ekspor Proyek**
    - Klik **Simpan** untuk menyimpan proyek secara lokal (`.idpnet.json`).
-   - Buka **Menu Berkas → Ekspor** untuk mengekspor ke **EPANET `.inp`** (lengkap dengan `[VERTICES]`), **GeoJSON**, **CSV**, atau **Excel (`.xlsx`)**.
+   - Buka **Menu Berkas → Ekspor** untuk mengekspor ke **EPANET `.inp`** (lengkap dengan `[VERTICES]`, `[LABELS]`, dan `[TAGS]`), **GeoJSON**, **CSV**, **Excel (`.xlsx`)**, **PDF Eksekutif**, atau gunakan **Cetak Peta**.
 
 ---
 
