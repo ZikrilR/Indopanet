@@ -200,13 +200,13 @@ export const PDF_HYDRAULICS_FUNDAMENTALS: PdfSectionBlock[] = [
   },
   {
     eyebrow: 'DASAR HIDROLIKA 05',
-    title: 'Referensi Lengkap 18 Zona UTM Wilayah NKRI (46N–54S)',
+    title: 'Referensi Lengkap 17 Zona UTM Wilayah NKRI (46N–54S)',
     paragraphs: [
-      'Indonesia terbentang dari Sabang (95° BT) sampai Merauke (141° BT) dan dilalui khatulistiwa. Supaya jarak meter (Easting/Northing) tetap pas untuk AutoCAD maupun QGIS, wilayah kita dibagi menjadi 18 zona UTM: 46N–54N di utara khatulistiwa dan 46S–54S di selatan.',
+      'Indonesia terbentang dari Sabang (95° BT) sampai Merauke (141° BT) dan dilalui khatulistiwa. Supaya jarak meter (Easting/Northing) tetap pas untuk AutoCAD maupun QGIS, wilayah aktif Indopanet dibagi menjadi 17 zona UTM resmi (46N–53N di utara khatulistiwa dan 46S–54S di selatan).',
       'Indopanet menghitung zona UTM sesuai titik node Anda dan memakai panjang metrik UTM. Kalau pindah kota, cukup klik dua tombol Sinkron mandiri di Panel Kanan > Tab Peta untuk menyamakan Sistem Tampilan Koordinat dan Zona UTM Wilayah NKRI.',
     ],
     table: {
-      title: 'Daftar 18 Zona UTM Resmi Wilayah Indonesia & Kode EPSG',
+      title: 'Daftar 17 Zona UTM Resmi Wilayah Indonesia & Kode EPSG',
       headers: ['Zona', 'Kode EPSG', 'Meridian Tengah', 'Cakupan Wilayah Utama'],
       rows: [
         ['46N', 'EPSG:32646', '93° BT', 'Sabang, Aceh Utara–Barat, Simeulue (LU)'],
@@ -217,8 +217,7 @@ export const PDF_HYDRAULICS_FUNDAMENTALS: PdfSectionBlock[] = [
         ['51N', 'EPSG:32651', '123° BT', 'Sulawesi Utara, Manado, Bitung, Gorontalo Utara (LU)'],
         ['52N', 'EPSG:32652', '129° BT', 'Maluku Utara, Ternate, Tidore, Halmahera Utara (LU)'],
         ['53N', 'EPSG:32653', '135° BT', 'Pulau Biak, Raja Ampat Utara (LU)'],
-        ['54N', 'EPSG:32654', '141° BT', 'Perairan Utara Papua Timur (LU)'],
-        ['46S', 'EPSG:32746', '93° BT', 'Perairan Barat Sumatra Bagian Selatan (LS)'],
+        ['46S', 'EPSG:32746', '93° BT', 'Kep. Simeulue & Perairan Barat Sumatra Bagian Selatan (LS)'],
         ['47S', 'EPSG:32747', '99° BT', 'Padang, Sumbar, Bengkulu, Jambi Barat, Riau Selatan (LS)'],
         ['48S', 'EPSG:32748', '105° BT', 'Palembang, Lampung, Banten, DKI Jakarta, Jawa Barat (LS)'],
         ['49S', 'EPSG:32749', '111° BT', 'Jawa Tengah, DIY, Jawa Timur Barat, Kalteng–Kalbar (LS)'],
@@ -240,10 +239,10 @@ export const PDF_NEW_FEATURES_SECTIONS: PdfSectionBlock[] = [
       'Ada enam pembaruan praktis di Indopanet edisi terbaru yang lahir dari masukan pemakaian harian di kantor maupun saat cek lapangan:',
       '1. Tombol Sinkron Mandiri (Koordinat & Zona UTM): Di Panel Kanan > Tab Peta > Proyeksi & Zona UTM, baris "Sistem Tampilan Koordinat" dan "Zona UTM Wilayah NKRI" masing-masing punya tombol Sinkron sendiri. Saat diklik, ikon berputar dan muncul notifikasi konfirmasi. Badge biru neon lama di atasnya sudah dibuang biar panel lebih lega.',
       '2. Posisi Kontrol Play & Waktu EPS 24 Jam: Saat simulasi multi-jam aktif, tombol Play/Pause, pengali kecepatan (1x), tombol mundur/maju jam, dan dropdown 00:00 selalu duduk manis di toolbar atas tepat sebelum tombol AI Agent.',
-      '3. Peta Dasar Otomatis Tanpa Kunci API: Di Mode Terang, peta memakai Esri Monochrome yang bersih supaya warna tekanan pipa gampang dibaca. Pindah ke Mode Gelap, peta ikut beralih ke Esri Dark Canvas. Kalau Anda pilih peta lain sendiri (misal Satellite Imagery), Indopanet tidak akan menimpanya.',
+      '3. Peta Dasar Otomatis dengan Over-Zoom (maxZoom: 24): Di Mode Terang, peta memakai Esri Monochrome yang bersih supaya warna tekanan pipa gampang dibaca. Pindah ke Mode Gelap, peta ikut beralih ke Esri Dark Canvas. Kalau Anda pilih peta lain sendiri (misal Satellite Hybrid), Indopanet tidak akan menimpanya.',
       '4. Layar Pembuka Animasi GIF Resmi: Saat Indopanet baru dibuka, logo animasi tetesan air pipa biru berputar dengan ukuran proporsional sampai mesin EPANET 2.2 WASM siap dipakai.',
       '5. Mode Sentuh Otomatis (Tablet/iPad/HP) + Bilah Multi pilih 15 Detik: Begitu layar disentuh di tablet, iPad, atau ponsel, fitur langsung masuk Mode Sentuh sehingga bisa dipakai penuh tanpa mouse. Tombol lembut "Multi pilih" muncul saat disentuh, tidak menutupi bacaan elevasi DEM, dan menghilang sendiri sesudah 15 detik diam. Balik ke laptop/PC? Mode desktop aktif lagi tanpa perlu atur apa-apa.',
-      '6. Paket Analisis, Label & Laporan Terpadu: Tersedia Filter Kondisi (Map Query), label peta interaktif yang bisa digeser ([LABELS]) dan [TAGS] bolak-balik file .inp, Cetak Peta, Panel Bawah 9 tab (termasuk Auto-Size / Saran Ø Otomatis, Calibration Scatter Plot, dan RAB / BoQ), Laporan Simulasi 4 tab (.rpt, Neraca Air IWA & NRW, Energi Pompa, serta Kualitas Air & Reaction Report), Audit Teknis SPAM, Skeletonisasi Jaringan, dan Ekspor PDF Eksekutif.',
+      '6. Paket Analisis, Label & Laporan Terpadu: Tersedia Filter Kondisi (Map Query), label peta interaktif yang bisa digeser ([LABELS]) dan [TAGS] bolak-balik file .inp, Cetak Peta, Panel Bawah 10 tab (termasuk Auto-Size / Saran Ø Otomatis, Calibration Scatter Plot, SCADA Replay, Darurat AI, RAB / BoQ, dan Optimasi Pipa), Laporan Simulasi 5 tab (.rpt, Neraca Air IWA & NRW, DMA & Sensor, Energi Pompa + Penjadwal Pompa, serta Kualitas Air & Reaction Report + Auto-Flushing), Audit Teknis SPAM, Skeletonisasi Jaringan, dan ekspor .dxf/.kml/.kmz/PDF Eksekutif.',
     ],
     tables: [
       {
@@ -328,7 +327,7 @@ export const PDF_EXERCISES: PdfExercise[] = [
       { title: 'Buat proyek kosong', detail: 'Pada layar Welcome Modal, klik "Gambar Jaringan Baru". Ganti nama proyek di header atas menjadi "Latihan01_SPAM_Dago.idpnet.json" lalu tekan Enter.' },
       { title: 'Cari lokasi proyek', detail: 'Klik kotak "Cari Lokasi / Wilayah", ketik "Dago", lalu klik hasil BPS Kelurahan Dago, Coblong, Bandung. Peta langsung melakukan zoom ke wilayah tersebut.' },
       { title: 'Atur & sinkronkan koordinat UTM', detail: 'Buka Panel Kanan > Tab Peta > gulir ke "Proyeksi & Zona UTM". Pilih UTM Terproyeksi lalu klik tombol Sinkron (amati ikon berputar & notifikasi toast). Klik juga Sinkron pada baris "Zona UTM Wilayah NKRI" hingga tampil 48S (EPSG:32748).' },
-      { title: 'Uji Mode Gelap otomatis', detail: 'Klik ikon bulan (Mode Gelap) di header kanan atas. Amati peta dasar otomatis beralih dari Monochrome ke Dark Canvas tanpa perlu mengatur kunci API. Kembalikan ke Mode Terang.' },
+      { title: 'Uji Mode Gelap otomatis', detail: 'Klik ikon bulan (Mode Gelap) di header kanan atas. Amati peta dasar otomatis beralih dari Monochrome ke Dark Canvas. Kembalikan ke Mode Terang.' },
       { title: 'Simpan proyek lokal', detail: 'Klik Menu Berkas (ikon folder kiri atas) > Simpan. Pastikan file Latihan01_SPAM_Dago.idpnet.json tersimpan di folder Downloads Anda.' },
     ],
     expectedResults: [
@@ -842,7 +841,7 @@ export const PDF_GLOSSARY: PdfGlossaryEntry[] = [
   { term: 'TCV', category: 'Katup', definition: 'Throttle Control Valve — katup yang dicekik sebagian menggunakan koefisien rugi minor K.' },
   { term: 'TimeScrubber', category: 'Visual', definition: 'Kontrol Play/Pause, kecepatan (1x), dan pemilih jam simulasi EPS 24 jam di toolbar atas sebelum AI Agent.' },
   { term: 'Touch Mode', category: 'UI', definition: 'Mode layar sentuh otomatis untuk tablet/iPad/HP lengkap dengan bilah Multi pilih yang hilang setelah 15 detik.' },
-  { term: 'UTM', category: 'Proyeksi', definition: 'Universal Transverse Mercator — proyeksi metrik global; Indonesia memakai 18 zona (46N–54S).' },
+  { term: 'UTM', category: 'Proyeksi', definition: 'Universal Transverse Mercator — proyeksi metrik global; Indonesia memakai 17 zona aktif (46N–54S).' },
   { term: 'Valve Criticality', category: 'Analisis', definition: 'Analisis dampak penutupan isolasi masing-masing ruas pipa terhadap jumlah SR/debit yang terputus.' },
   { term: 'Vertex (Simpul Pipa)', category: 'Geometri', definition: 'Titik belok perantara pada garis pipa agar jalur pipa presisi mengikuti tikungan jalan.' },
   { term: 'Water Age', category: 'Kualitas', definition: 'Lamanya waktu rata-rata air berada dalam jaringan sejak keluar dari sumber hingga sampai ke pelanggan.' },
@@ -851,12 +850,12 @@ export const PDF_GLOSSARY: PdfGlossaryEntry[] = [
 
 export const PDF_FAQS: PdfFaqEntry[] = [
   { question: 'Apakah Indopanet benar-benar gratis dan tanpa batas ukuran proyek?', answer: 'Ya. Indopanet adalah proyek open-source berlisensi MIT © ZeecDev. Seluruh perhitungan berjalan lokal di perangkat Anda tanpa langganan atau paywall.' },
-  { question: 'Apakah data jaringan PDAM saya diunggah ke server?', answer: 'Tidak. Berkas .idpnet.json, .inp, CSV pelanggan, dan DEM lokal diproses 100% di dalam browser Anda. Fitur online hanya dipakai bila Anda mengaktifkan peta satelit, DEM daring, atau provider AI eksternal.' },
+  { question: 'Apakah data jaringan PDAM saya diunggah ke server?', answer: 'Tidak. Berkas .idpnet.json, .inp, CSV pelanggan, dan DEM lokal diproses 100% di dalam browser Anda. Fitur online hanya dipakai bila Anda mengaktifkan peta satelit, DEM daring, atau layanan AI.' },
   { question: 'Apa perbedaan file .idpnet.json dan .inp?', answer: '.idpnet.json menyimpan keseluruhan proyek Indopanet (termasuk simbologi, tema, SR, zona, DEM, skenario, dan log), sedangkan .inp adalah format teks standar EPANET 2.2 untuk bertukar dengan software hidrolika lain.' },
   { question: 'Apakah Indopanet bisa berjalan offline tanpa internet saat survei lapangan?', answer: 'Bisa! Klik tombol "Instal Aplikasi" di header untuk memasang PWA. Setelah terpasang, solver EPANET 2.2 WASM, menggambar jaringan, DEM luring, Skrip, dan simpan proyek bekerja penuh tanpa internet.' },
   { question: 'Mengapa tombol Play dan jam 00:00 tidak muncul di toolbar?', answer: 'Tombol Play dan pemilih jam (sebelum AI Agent) hanya muncul otomatis bila proyek Anda menggunakan simulasi multi-jam (EPS, Total Durasi > 0:00) dan simulasi sudah selesai dijalankan.' },
   { question: 'Bagaimana cara memindahkan peta di Mode Sentuh (tablet/iPad/HP)?', answer: 'Gunakan satu jari untuk menggeser peta dan cubit dua jari untuk zoom. Ketuk layar untuk memunculkan bilah lembut "Multi pilih", yang otomatis hilang kembali setelah 15 detik tidak ada sentuhan.' },
-  { question: 'Kenapa peta dasar otomatis berubah saat saya menekan Mode Gelap?', answer: 'Untuk menjaga kontras warna jaringan pipa tetap nyaman di mata, Mode Terang otomatis memakai Esri Monochrome dan Mode Gelap otomatis beralih ke Esri Dark Canvas (keduanya gratis tanpa kunci API).' },
+  { question: 'Kenapa peta dasar otomatis berubah saat saya menekan Mode Gelap?', answer: 'Untuk menjaga kontras warna jaringan pipa tetap nyaman di mata, Mode Terang otomatis memakai Esri Monochrome dan Mode Gelap otomatis beralih ke Esri Dark Canvas (keduanya gratis).' },
   { question: 'Bagaimana jika saya ingin tetap memakai Citra Satelit saat Mode Gelap?', answer: 'Pilih manual "Satellite Imagery" atau "Satellite Hybrid" pada Tab Peta > Lapisan Peta; pilihan manual Anda tidak akan ditimpa otomatis.' },
   { question: 'Kenapa saya harus menekan tombol Sinkron di Sistem Koordinat & Zona UTM?', answer: 'Menekan tombol Sinkron (ikon berputar + toast konfirmasi) memastikan tampilan koordinat HUD, Inspector, serta perhitungan panjang metrik UTM sesuai lokasi geografis jaringan saat ini.' },
   { question: 'Apakah saya boleh memakai Ctrl+S untuk menyimpan?', answer: 'Indopanet tidak membajak Ctrl+S milik browser agar tidak bertentangan dengan perintah simpan halaman web. Selalu klik Menu Berkas > Simpan atau ikon disket.' },

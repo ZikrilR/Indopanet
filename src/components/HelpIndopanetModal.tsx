@@ -25,6 +25,8 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { IndopanetLogo } from './IndopanetLogo';
+import { AnnotatedScreenshot } from './AnnotatedScreenshot';
+import { resolveSlideAnnotationSpec } from '../data/helpAnnotations';
 import { filterHelpModules, HELP_INDOPANET_MODULES } from '../data/helpIndopanetDocs';
 import {
   HelpCarouselSlide,
@@ -32,7 +34,6 @@ import {
   HelpInputStatus,
   HelpModuleDoc,
   HelpScreenshotCarouselSpec,
-  HelpSlideAnnotation,
 } from '../data/helpIndopanetTypes';
 import { getTranslations } from '../i18n/translations';
 import { generateIndopanetHelpPdf } from '../services/helpPdfGenerator';
@@ -84,146 +85,9 @@ function formatInputStatusLabel(status: HelpInputStatus, lang: 'id' | 'en'): str
 }
 
 /* =========================================================================
-   ANNOTATED 16:10 SCREENSHOT FRAME
-   Renders red bounding boxes, numbered step badges, and pointer arrows
-   directly ON TOP of the 1280x800 UI screenshots (carousel & zoom modal).
-   ========================================================================= */
-const AnnotationOverlayBox: React.FC<{
-  ann: HelpSlideAnnotation;
-  compact?: boolean;
-}> = ({ ann, compact }) => {
-  const dir = ann.arrowFrom ?? 'top';
-  const badgePosStyle: React.CSSProperties =
-    ann.yPct < 6
-      ? { bottom: '-10px', left: '-10px' }
-      : { top: '-10px', left: '-10px' };
-
-  return (
-    <div
-      data-testid={`slide-annotation-box-${ann.stepNum}`}
-      style={{
-        left: `${ann.xPct}%`,
-        top: `${ann.yPct}%`,
-        width: `${ann.wPct}%`,
-        height: `${ann.hPct}%`,
-      }}
-      className="absolute border-2 border-rose-500 bg-rose-500/12 rounded-xs shadow-[0_0_0_1px_rgba(255,255,255,0.55)] pointer-events-none"
-    >
-      {/* Numbered Marker Badge */}
-      <span
-        style={badgePosStyle}
-        className={`absolute rounded-full bg-rose-600 text-white font-mono font-bold flex items-center justify-center shadow-md ring-2 ring-white ${
-          compact ? 'w-4 h-4 text-[9px]' : 'w-5 h-5 text-[10px]'
-        }`}
-      >
-        {ann.stepNum}
-      </span>
-
-      {/* Directional Arrow Indicator pointing to the highlight box */}
-      {dir === 'top' && ann.yPct > 6 && (
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 14 14"
-          className="absolute -top-4 left-1/2 -translate-x-1/2 text-rose-500 drop-shadow"
-          aria-hidden="true"
-        >
-          <path d="M7 0 L7 11 M3 7 L7 12 L11 7" stroke="currentColor" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )}
-      {dir === 'bottom' && ann.yPct + ann.hPct < 94 && (
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 14 14"
-          className="absolute -bottom-4 left-1/2 -translate-x-1/2 text-rose-500 drop-shadow"
-          aria-hidden="true"
-        >
-          <path d="M7 14 L7 3 M3 7 L7 2 L11 7" stroke="currentColor" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )}
-      {dir === 'left' && ann.xPct > 4 && (
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 14 14"
-          className="absolute top-1/2 -left-4 -translate-y-1/2 text-rose-500 drop-shadow"
-          aria-hidden="true"
-        >
-          <path d="M0 7 L11 7 M7 3 L12 7 L7 11" stroke="currentColor" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )}
-      {dir === 'right' && ann.xPct + ann.wPct < 96 && (
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 14 14"
-          className="absolute top-1/2 -right-4 -translate-y-1/2 text-rose-500 drop-shadow"
-          aria-hidden="true"
-        >
-          <path d="M14 7 L3 7 M7 3 L2 7 L7 11" stroke="currentColor" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )}
-    </div>
-  );
-};
-
-const AnnotatedScreenshotFrame: React.FC<{
-  slide: HelpCarouselSlide;
-  showMarkers: boolean;
-  isBroken: boolean;
-  onImageError: () => void;
-  onClickFrame?: () => void;
-  compactMarkers?: boolean;
-  previewPrefix?: string;
-}> = ({
-  slide,
-  showMarkers,
-  isBroken,
-  onImageError,
-  onClickFrame,
-  compactMarkers,
-  previewPrefix = 'Pratinjau gambar',
-}) => (
-  <div
-    onClick={onClickFrame}
-    className={`relative w-full aspect-[16/10] bg-slate-950 overflow-hidden select-none ${
-      onClickFrame ? 'cursor-zoom-in' : ''
-    }`}
-  >
-    {!isBroken ? (
-      <>
-        <img
-          src={slide.src}
-          alt={slide.alt}
-          onError={onImageError}
-          className="w-full h-full object-fill block"
-        />
-        {showMarkers &&
-          slide.annotations.map((ann) => (
-            <AnnotationOverlayBox
-              key={`${slide.id}-ann-${ann.stepNum}`}
-              ann={ann}
-              compact={compactMarkers}
-            />
-          ))}
-      </>
-    ) : (
-      <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-slate-300 space-y-2">
-        <IndopanetLogo className="w-10 h-12 opacity-80" />
-        <div className="text-xs font-semibold">{slide.alt}</div>
-        <div className="text-[11px] text-slate-400">
-          {previewPrefix} {slide.stepBadge}
-        </div>
-      </div>
-    )}
-  </div>
-);
-
-/* =========================================================================
    INTERACTIVE SCREENSHOT CAROUSEL COMPONENT
    Groups >3 visual steps with step selector, Prev/Next, Zoom Lightbox,
-   on-image red annotation markers, and clear caption directly beneath image.
+   on-image red annotation markers, and synchronized numbered legend.
    ========================================================================= */
 const HelpScreenshotCarousel: React.FC<{
   carousel: HelpScreenshotCarouselSpec;
@@ -233,7 +97,6 @@ const HelpScreenshotCarousel: React.FC<{
 }> = ({ carousel, chrome, lang, onZoom }) => {
   const [slideIdx, setSlideIdx] = useState(0);
   const [showMarkers, setShowMarkers] = useState(true);
-  const [brokenSlides, setBrokenSlides] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     setSlideIdx(0);
@@ -247,7 +110,7 @@ const HelpScreenshotCarousel: React.FC<{
 
   const prev = () => setSlideIdx((i) => (i - 1 + total) % total);
   const next = () => setSlideIdx((i) => (i + 1) % total);
-  const isBroken = Boolean(brokenSlides[current.id]);
+  const spec = resolveSlideAnnotationSpec(current);
 
   return (
     <div
@@ -256,7 +119,7 @@ const HelpScreenshotCarousel: React.FC<{
     >
       {/* Top Control Bar */}
       <div className="px-3 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0A101B] flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="font-mono text-[11px] font-semibold text-[#0E7490] dark:text-cyan-400">
             {carousel.markerLabel}
           </div>
@@ -265,10 +128,10 @@ const HelpScreenshotCarousel: React.FC<{
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 max-w-full">
           <span
             data-testid="carousel-slide-counter"
-            className="text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-300 mr-1"
+            className="text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-300 mr-0.5"
           >
             {safeIdx + 1} / {total}
           </span>
@@ -304,10 +167,11 @@ const HelpScreenshotCarousel: React.FC<{
             data-testid="carousel-zoom-btn"
             onClick={() => onZoom(current)}
             aria-label={chrome.zoomSlideAria}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
             <ZoomIn className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400" />
-            <span>{chrome.zoomSlideAria}</span>
+            <span className="hidden lg:inline">{chrome.zoomSlideAria}</span>
+            <span className="lg:hidden">{lang === 'en' ? 'Zoom' : 'Perbesar'}</span>
           </button>
         </div>
       </div>
@@ -338,46 +202,23 @@ const HelpScreenshotCarousel: React.FC<{
         </span>
       </div>
 
-      {/* Screenshot Image with LIVE On-Image Annotations */}
-      <div className="max-w-3xl mx-auto border-x border-slate-200/70 dark:border-slate-800/70">
-        <AnnotatedScreenshotFrame
-          slide={current}
+      {/* Screenshot Image with Verified Normalized Red Boxes & Synchronized Legend */}
+      <div className="max-w-3xl mx-auto">
+        <AnnotatedScreenshot
+          slideId={spec.slideId}
+          src={spec.src}
+          alt={spec.alt}
+          naturalWidth={spec.naturalWidth}
+          naturalHeight={spec.naturalHeight}
+          callouts={spec.callouts}
           showMarkers={showMarkers}
-          isBroken={isBroken}
           compactMarkers
-          previewPrefix={lang === 'en' ? 'Image preview' : 'Pratinjau gambar'}
-          onImageError={() => setBrokenSlides((prevMap) => ({ ...prevMap, [current.id]: true }))}
-          onClickFrame={() => onZoom(current)}
+          stepBadge={current.stepBadge}
+          caption={current.caption}
+          showLegend
+          previewFallbackTitle={lang === 'en' ? 'Image preview' : 'Pratinjau gambar'}
+          onImageClick={() => onZoom(current)}
         />
-      </div>
-
-      {/* Clear Caption Bar Directly Below Screenshot + Numbered Legend */}
-      <div
-        data-testid="carousel-slide-caption"
-        className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-[#0A101B] space-y-2.5"
-      >
-        <p className="text-[12.5px] leading-relaxed text-slate-800 dark:text-slate-100 font-medium">
-          <span className="font-mono text-[#0E7490] dark:text-cyan-400 mr-1.5">
-            [{current.stepBadge}]
-          </span>
-          {current.caption}
-        </p>
-
-        {current.annotations.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 border-t border-slate-200/70 dark:border-slate-800/70">
-            {current.annotations.map((ann) => (
-              <div
-                key={`${current.id}-legend-${ann.stepNum}`}
-                className="flex items-start gap-2 text-[11.5px] text-slate-700 dark:text-slate-300"
-              >
-                <span className="w-4 h-4 rounded-full bg-rose-600 text-white font-mono text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
-                  {ann.stepNum}
-                </span>
-                <span className="leading-snug">{ann.label}</span>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );
@@ -515,8 +356,11 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
               ) : (
                 <Download className="w-3.5 h-3.5 shrink-0" />
               )}
-              <span>
+              <span className="hidden sm:inline">
                 {pdfBusy ? `${hc.downloadingPdf} ${pdfPercent}%` : hc.downloadPdfBtn}
+              </span>
+              <span className="sm:hidden">
+                {pdfBusy ? `${pdfPercent}%` : 'PDF'}
               </span>
             </button>
             <button
@@ -556,9 +400,9 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
         )}
 
         {/* Body Layout: Searchable Navigation Sidebar + Reading Canvas */}
-        <div className="flex-1 min-h-0 flex flex-col md:flex-row">
-          {/* Mobile Module Drawer Toggle Strip */}
-          <div className="md:hidden px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0B111D] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
+          {/* Mobile & Tablet Portrait Module Drawer Toggle Strip */}
+          <div className="lg:hidden px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0B111D] flex items-center justify-between gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setMobileNavOpen((v) => !v)}
@@ -579,7 +423,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
           <aside
             className={`${
               mobileNavOpen ? 'flex max-h-60 border-b' : 'hidden'
-            } md:flex md:w-72 md:max-h-none md:border-b-0 md:border-r shrink-0 border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0B111D] p-3 flex-col gap-2.5 overflow-y-auto`}
+            } lg:flex lg:w-72 lg:max-h-none lg:border-b-0 lg:border-r shrink-0 border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0B111D] p-3 flex-col gap-2.5 overflow-y-auto`}
           >
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -1109,34 +953,27 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
               </div>
             </div>
 
-            <div className="overflow-y-auto bg-slate-950">
+            <div className="overflow-y-auto bg-slate-50 dark:bg-[#0A101B]">
               <div className="max-w-4xl mx-auto">
-                <AnnotatedScreenshotFrame
-                  slide={lightboxSlide}
-                  showMarkers={lightboxShowMarkers}
-                  isBroken={false}
-                  previewPrefix={lang === 'en' ? 'Image preview' : 'Pratinjau gambar'}
-                  onImageError={() => {}}
-                />
+                {(() => {
+                  const lbSpec = resolveSlideAnnotationSpec(lightboxSlide);
+                  return (
+                    <AnnotatedScreenshot
+                      slideId={lbSpec.slideId}
+                      src={lbSpec.src}
+                      alt={lbSpec.alt}
+                      naturalWidth={lbSpec.naturalWidth}
+                      naturalHeight={lbSpec.naturalHeight}
+                      callouts={lbSpec.callouts}
+                      showMarkers={lightboxShowMarkers}
+                      stepBadge={lightboxSlide.stepBadge}
+                      caption={lightboxSlide.caption}
+                      showLegend
+                      previewFallbackTitle={lang === 'en' ? 'Image preview' : 'Pratinjau gambar'}
+                    />
+                  );
+                })()}
               </div>
-            </div>
-
-            <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0A101B] space-y-2 shrink-0">
-              <p className="text-xs font-medium text-slate-800 dark:text-slate-100 leading-relaxed">
-                {lightboxSlide.caption}
-              </p>
-              {lightboxSlide.annotations.length > 0 && (
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-700 dark:text-slate-300">
-                  {lightboxSlide.annotations.map((ann) => (
-                    <div key={`lb-leg-${ann.stepNum}`} className="flex items-center gap-1.5">
-                      <span className="w-4 h-4 rounded-full bg-rose-600 text-white font-mono text-[10px] font-bold flex items-center justify-center shrink-0">
-                        {ann.stepNum}
-                      </span>
-                      <span>{ann.label}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
         </div>

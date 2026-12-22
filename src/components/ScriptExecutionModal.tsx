@@ -169,8 +169,8 @@ export const ScriptExecutionModal: React.FC<ScriptExecutionModalProps> = ({
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                 {isEn
-                  ? 'Client-side Indopanet JS Sandbox · Zero server upload'
-                  : 'Sandbox JS Lokal Indopanet · Berjalan 100% di peramban'}
+                  ? 'Restricted client-side JS runner · Zero server upload'
+                  : 'Eksekutor JS lokal terbatas · Berjalan 100% di peramban'}
               </p>
             </div>
           </div>

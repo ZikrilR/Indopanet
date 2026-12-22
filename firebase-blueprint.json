@@ -32,6 +32,39 @@
       },
       "required": ["uid", "displayName", "email", "updatedAt"]
     },
+    "JoinedProjectRef": {
+      "title": "JoinedProjectRef",
+      "description": "Lightweight user-scoped reference to a shared collaboration project.",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["editor", "viewer"]
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["projectId", "name", "role", "ownerId", "joinedAt"]
+    },
     "HydraulicProject": {
       "title": "HydraulicProject",
       "description": "Cloud-stored EPANET hydraulic network model with GIS settings.",
@@ -60,11 +93,11 @@
         },
         "basemap": {
           "type": "string",
-          "enum": ["carto-light", "carto-dark", "osm", "satellite", "topo", "cad-grid"]
+          "enum": ["carto-light", "carto-dark", "osm", "satellite", "satellite-hybrid", "topo", "cad-grid"]
         },
         "flowUnits": {
           "type": "string",
-          "enum": ["LPS", "LPM", "MLD", "CMH", "GPM", "CFS", "MGD"]
+          "enum": ["LPS", "LPM", "MLD", "CMH", "CMD", "GPM", "CFS", "MGD", "IMGD", "AFD"]
         },
         "headlossFormula": {
           "type": "string",
@@ -168,12 +201,302 @@
         "inpContent",
         "createdAt"
       ]
+    },
+    "ProjectMember": {
+      "title": "ProjectMember",
+      "description": "Collaborator role assignment stored as a subcollection under a HydraulicProject.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["editor", "viewer"]
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "projectId", "displayName", "role", "addedBy", "joinedAt"]
+    },
+    "NetworkPatch": {
+      "title": "NetworkPatch",
+      "description": "Granular per-asset diff operation batch synced between collaborators.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "baseVersion": {
+          "type": "integer"
+        },
+        "payloadJson": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "projectId",
+        "authorId",
+        "authorName",
+        "summary",
+        "baseVersion",
+        "payloadJson",
+        "createdAt"
+      ]
+    },
+    "UserPresence": {
+      "title": "UserPresence",
+      "description": "Throttled geographic live cursor and active asset lock state per collaborator.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "color": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 16
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "selectedAssetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "lockedAssetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "projectId",
+        "displayName",
+        "color",
+        "lat",
+        "lng",
+        "updatedAt"
+      ]
+    },
+    "SpatialComment": {
+      "title": "SpatialComment",
+      "description": "Map-pinned comment anchored to a geographic coordinate or specific assetId.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "assetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "projectId",
+        "authorId",
+        "authorName",
+        "text",
+        "lat",
+        "lng",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProjectRevision": {
+      "title": "ProjectRevision",
+      "description": "Named snapshot revision of a hydraulic network for rollback.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "nodeCount": {
+          "type": "integer"
+        },
+        "linkCount": {
+          "type": "integer"
+        },
+        "inpContent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 800000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "projectId",
+        "label",
+        "notes",
+        "authorId",
+        "authorName",
+        "nodeCount",
+        "linkCount",
+        "inpContent",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
     "/users/{userId}/private/profile": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Private profile PII isolated per user."
+    },
+    "/users/{userId}/joinedProjects/{projectId}": {
+      "schema": { "$ref": "#/entities/JoinedProjectRef" },
+      "description": "User-scoped references to shared collaboration projects."
     },
     "/projects/{projectId}": {
       "schema": { "$ref": "#/entities/HydraulicProject" },
@@ -182,6 +505,26 @@
     "/projects/{projectId}/scenarios/{scenarioId}": {
       "schema": { "$ref": "#/entities/ProjectScenario" },
       "description": "Scenario variants belonging to a parent hydraulic project."
+    },
+    "/projects/{projectId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/ProjectMember" },
+      "description": "Collaborator RBAC entries for a hydraulic project."
+    },
+    "/projects/{projectId}/patches/{patchId}": {
+      "schema": { "$ref": "#/entities/NetworkPatch" },
+      "description": "Granular per-asset network diff batches for real-time collaboration."
+    },
+    "/projects/{projectId}/presence/{presenceUserId}": {
+      "schema": { "$ref": "#/entities/UserPresence" },
+      "description": "Throttled geographic live cursor and asset lock presence per user."
+    },
+    "/projects/{projectId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/SpatialComment" },
+      "description": "Spatial comments anchored to map coordinates or asset IDs."
+    },
+    "/projects/{projectId}/revisions/{revisionId}": {
+      "schema": { "$ref": "#/entities/ProjectRevision" },
+      "description": "Named snapshot revisions supporting rollback."
     }
   }
 }

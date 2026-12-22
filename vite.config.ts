@@ -49,6 +49,23 @@ export default defineConfig(({ command }) => {
         'lucide-react',
       ],
     },
+    build: {
+      chunkSizeWarningLimit: 1200,
+      rollupOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('epanet-js')) return 'vendor-epanet';
+            if (id.includes('firebase')) return 'vendor-firebase';
+            if (id.includes('jspdf')) return 'vendor-jspdf';
+            if (id.includes('leaflet')) return 'vendor-leaflet';
+            if (id.includes('lucide-react')) return 'vendor-icons';
+            if (id.includes('react-dom') || id.includes('/react/')) return 'vendor-react';
+            return 'vendor-misc';
+          },
+        },
+      },
+    },
     server: {
       // HMR disabled to prevent WebSocket connection errors in cloud preview.
       hmr: false,

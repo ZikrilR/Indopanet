@@ -3,24 +3,27 @@ import { Download, Zap } from 'lucide-react';
 import { HydraulicNetwork, SimulationResult } from '../engine/types';
 import { computePumpEnergyReport, exportPumpEnergyCsv } from '../engine/pumpEnergyReport';
 import { downloadTextFile } from '../services/localFileService';
+import { PumpSchedulerSection } from './PumpSchedulerSection';
 
 export interface PumpEnergyReportContentProps {
   network: HydraulicNetwork;
   simResult: SimulationResult;
   lang: 'id' | 'en';
+  onUpdateNetwork?: (updater: (prev: HydraulicNetwork) => HydraulicNetwork) => void;
 }
 
 function formatRp(val: number, lang: 'id' | 'en'): string {
   const num = Math.round(Number.isFinite(val) ? val : 0);
   return lang === 'id'
     ? `Rp ${num.toLocaleString('id-ID')}`
-    : num.toLocaleString('en-US', { maximumFractionDigits: 0 });
+    : `Rp ${num.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
 }
 
 export const PumpEnergyReportContent: React.FC<PumpEnergyReportContentProps> = ({
   network,
   simResult,
   lang,
+  onUpdateNetwork,
 }) => {
   const isEn = lang === 'en';
   const report = useMemo(
@@ -297,6 +300,12 @@ export const PumpEnergyReportContent: React.FC<PumpEnergyReportContentProps> = (
           </tbody>
         </table>
       </div>
+
+      <PumpSchedulerSection
+        network={network}
+        lang={lang}
+        onUpdateNetwork={onUpdateNetwork}
+      />
     </div>
   );
 };

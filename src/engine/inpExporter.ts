@@ -10,6 +10,7 @@ import {
 } from './types';
 import { formatHourLabel, getUnitConversion } from './units';
 import { resolveEffectiveDemandConfig } from './demandScenarios';
+import { resolveCustomerAllocationSplits } from './spatialDemandAllocator';
 import { getUtmZoneInfo } from './utmProjection';
 
 export const ZEECDEV_HEADER_COMMENT =
@@ -306,22 +307,27 @@ export function exportToInp(network: HydraulicNetwork, opts?: ExportInpOptions):
   if (forSim && demandCfg.includeCustomerPoints) {
     const cpFactor = demandCfg.categoryMultipliers['Customer Points'] ?? 1;
     Object.values(network.customerPoints ?? {}).forEach((cp) => {
-      if (cp.enabled === false || !cp.allocatedNodeId || !activeNodes[cp.allocatedNodeId]) return;
-      if (!cpByNode[cp.allocatedNodeId]) cpByNode[cp.allocatedNodeId] = [];
-      if (cp.demandCategories && cp.demandCategories.length > 0) {
-        cp.demandCategories.forEach((dc) => {
-          if (dc.baseDemand !== 0) {
-            cpByNode[cp.allocatedNodeId!].push({
-              demand: dc.baseDemand * cpFactor,
-              patternId: dc.patternId || cp.patternId,
-            });
-          }
-        });
-      } else if (cp.baseDemand !== 0) {
-        cpByNode[cp.allocatedNodeId].push({
-          demand: cp.baseDemand * cpFactor,
-          patternId: cp.patternId,
-        });
+      if (cp.enabled === false) return;
+      const splits = resolveCustomerAllocationSplits(cp, activeNodes);
+      if (splits.length === 0) return;
+      for (const split of splits) {
+        if (!cpByNode[split.nodeId]) cpByNode[split.nodeId] = [];
+        const weightFactor = cpFactor * split.weight;
+        if (cp.demandCategories && cp.demandCategories.length > 0) {
+          cp.demandCategories.forEach((dc) => {
+            if (dc.baseDemand !== 0) {
+              cpByNode[split.nodeId].push({
+                demand: dc.baseDemand * weightFactor,
+                patternId: dc.patternId || cp.patternId,
+              });
+            }
+          });
+        } else if (cp.baseDemand !== 0) {
+          cpByNode[split.nodeId].push({
+            demand: cp.baseDemand * weightFactor,
+            patternId: cp.patternId,
+          });
+        }
       }
     });
   }

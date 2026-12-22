@@ -46,6 +46,12 @@ test('listFreeAiCandidates builds unified multi-provider chain without placehold
   assert.equal(getActiveFreeAiModelLabel({ groqApiKey: 'gsk-test' }), 'llama-3.3-70b-versatile (groq)');
 });
 
+test('readFreeAiSlotFromStorage never falls back to client VITE_*_API_KEY env variables (BUG-090)', async () => {
+  const { readFreeAiSlotFromStorage } = await import('./freeAiRouter');
+  const slot = readFreeAiSlotFromStorage();
+  assert.deepEqual(slot, {});
+});
+
 test('parseJsonDefensively rejects HTML responses before JSON.parse without Unexpected token <', async () => {
   const htmlResp = new Response('<!doctype html><html><body>SPA Fallback</body></html>', {
     status: 200,

@@ -158,6 +158,7 @@ export function parseInpFile(
       }
       case 'JUNCTIONS': {
         const id = tokens[0];
+        if (!id || id === '__proto__' || id === 'constructor' || id === 'prototype') break;
         const elevation = parseNum(tokens[1], 0);
         const baseDemand = parseNum(tokens[2], 0);
         const patternId = tokens[3] || undefined;
@@ -177,7 +178,13 @@ export function parseInpFile(
         const jId = tokens[0];
         const demandVal = parseFloat(tokens[1]);
         const patId = tokens[2] || undefined;
-        if (jId && Number.isFinite(demandVal)) {
+        if (
+          jId &&
+          jId !== '__proto__' &&
+          jId !== 'constructor' &&
+          jId !== 'prototype' &&
+          Number.isFinite(demandVal)
+        ) {
           if (!demandsByJunction[jId]) demandsByJunction[jId] = [];
           demandsByJunction[jId].push({
             baseDemand: demandVal,
@@ -189,6 +196,7 @@ export function parseInpFile(
       }
       case 'RESERVOIRS': {
         const id = tokens[0];
+        if (!id || id === '__proto__' || id === 'constructor' || id === 'prototype') break;
         const head = parseNum(tokens[1], 0);
         const patternId = tokens[2] || undefined;
         nodes[id] = {
@@ -205,6 +213,7 @@ export function parseInpFile(
       }
       case 'TANKS': {
         const id = tokens[0];
+        if (!id || id === '__proto__' || id === 'constructor' || id === 'prototype') break;
         const elevation = parseNum(tokens[1], 0);
         const initLevel = parseNum(tokens[2], 2);
         const minLevel = parseNum(tokens[3], 0);
@@ -235,6 +244,7 @@ export function parseInpFile(
         const id = tokens[0];
         const fromNode = tokens[1];
         const toNode = tokens[2];
+        if (!id || !fromNode || !toNode || id === '__proto__' || id === 'constructor' || id === 'prototype') break;
         const length = Math.max(0.01, parseNum(tokens[3], 100));
         const diameter = Math.max(0.01, parseNum(tokens[4], 150));
         const roughness = Math.max(0.0001, parseNum(tokens[5], 130));
@@ -261,6 +271,7 @@ export function parseInpFile(
         const id = tokens[0];
         const fromNode = tokens[1];
         const toNode = tokens[2];
+        if (!id || !fromNode || !toNode || id === '__proto__' || id === 'constructor' || id === 'prototype') break;
         let curveId: string | undefined;
         let power: number | undefined;
         let speed = 1;
@@ -271,9 +282,13 @@ export function parseInpFile(
           const val = tokens[i + 1];
           if (!val) break;
           if (key === 'HEAD') curveId = val;
-          else if (key === 'POWER') power = parseFloat(val);
-          else if (key === 'SPEED') speed = parseFloat(val) || 1;
-          else if (key === 'PATTERN') patternId = val;
+          else if (key === 'POWER') {
+            const pVal = parseFloat(val);
+            if (Number.isFinite(pVal) && pVal > 0) power = pVal;
+          } else if (key === 'SPEED') {
+            const sVal = parseFloat(val);
+            if (Number.isFinite(sVal) && sVal >= 0) speed = sVal;
+          } else if (key === 'PATTERN') patternId = val;
         }
         links[id] = {
           id,
@@ -296,6 +311,7 @@ export function parseInpFile(
         const id = tokens[0];
         const fromNode = tokens[1];
         const toNode = tokens[2];
+        if (!id || !fromNode || !toNode || id === '__proto__' || id === 'constructor' || id === 'prototype') break;
         const diameter = Math.max(0.01, parseNum(tokens[3], 150));
         const valveType = (tokens[4]?.toUpperCase() || 'PRV') as ValveType;
         const rawSetting = tokens[5] || '';
@@ -320,6 +336,7 @@ export function parseInpFile(
       }
       case 'PATTERNS': {
         const id = tokens[0];
+        if (!id || id === '__proto__' || id === 'constructor' || id === 'prototype') break;
         const mults = tokens.slice(1).map(Number).filter((v) => Number.isFinite(v));
         if (!patterns[id]) {
           patterns[id] = { id, description: `Pola ${id}`, category: 'demand', multipliers: [] };
@@ -329,6 +346,7 @@ export function parseInpFile(
       }
       case 'CURVES': {
         const id = tokens[0];
+        if (!id || id === '__proto__' || id === 'constructor' || id === 'prototype') break;
         const x = parseFloat(tokens[1]);
         const y = parseFloat(tokens[2]);
         if (!curves[id]) {
@@ -476,15 +494,25 @@ export function parseInpFile(
             : 'm';
         }
         else if (key === 'HEADLOSS') options.headlossFormula = val.toUpperCase() as HeadlossFormula;
-        else if (joined.startsWith('SPECIFIC GRAVITY'))
-          options.specificGravity = parseFloat(tokens[2]) || 1;
-        else if (key === 'VISCOSITY') options.viscosity = parseFloat(tokens[1]) || 1;
-        else if (key === 'TRIALS') options.trials = parseInt(tokens[1], 10) || 40;
-        else if (key === 'ACCURACY') options.accuracy = parseFloat(tokens[1]) || 0.001;
-        else if (key === 'UNBALANCED') {
+        else if (joined.startsWith('SPECIFIC GRAVITY')) {
+          const v = parseFloat(tokens[2]);
+          if (Number.isFinite(v) && v > 0) options.specificGravity = v;
+        } else if (key === 'VISCOSITY') {
+          const v = parseFloat(tokens[1]);
+          if (Number.isFinite(v) && v > 0) options.viscosity = v;
+        } else if (key === 'TRIALS') {
+          const v = parseInt(tokens[1], 10);
+          if (Number.isFinite(v) && v > 0) options.trials = v;
+        } else if (key === 'ACCURACY') {
+          const v = parseFloat(tokens[1]);
+          if (Number.isFinite(v) && v > 0) options.accuracy = v;
+        } else if (key === 'UNBALANCED') {
           const mode = (tokens[1] || 'CONTINUE').toUpperCase();
           options.unbalanced = mode === 'STOP' ? 'STOP' : 'CONTINUE';
-          if (tokens[2]) options.extraTrials = parseInt(tokens[2], 10) || 10;
+          if (tokens[2]) {
+            const v = parseInt(tokens[2], 10);
+            if (Number.isFinite(v) && v >= 0) options.extraTrials = v;
+          }
         } else if (joined.startsWith('DEMAND MODEL')) {
           options.demandModel = (tokens[2] || 'DDA').toUpperCase() === 'PDA' ? 'PDA' : 'DDA';
         } else if (joined.startsWith('MINIMUM PRESSURE')) {
@@ -500,7 +528,8 @@ export function parseInpFile(
           const v = parseFloat(tokens[2]);
           if (Number.isFinite(v)) options.emitterExponent = v;
         } else if (joined.startsWith('DEMAND MULTIPLIER')) {
-          options.demandMultiplier = parseFloat(tokens[2]) || 1;
+          const v = parseFloat(tokens[2]);
+          if (Number.isFinite(v) && v >= 0) options.demandMultiplier = v;
         } else if (key === 'HEADERROR') {
           const v = parseFloat(tokens[1]);
           if (Number.isFinite(v)) options.maxHeadError = v;
@@ -576,6 +605,7 @@ export function parseInpFile(
       }
       case 'COORDINATES': {
         const id = tokens[0];
+        if (!id || id === '__proto__' || id === 'constructor' || id === 'prototype') break;
         const x = parseFloat(tokens[1]);
         const y = parseFloat(tokens[2]);
         if (Number.isFinite(x) && Number.isFinite(y)) {
@@ -585,6 +615,7 @@ export function parseInpFile(
       }
       case 'VERTICES': {
         const id = tokens[0];
+        if (!id || id === '__proto__' || id === 'constructor' || id === 'prototype') break;
         const x = parseFloat(tokens[1]);
         const y = parseFloat(tokens[2]);
         if (Number.isFinite(x) && Number.isFinite(y)) {

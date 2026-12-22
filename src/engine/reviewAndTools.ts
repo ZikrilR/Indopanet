@@ -15,6 +15,10 @@ import {
   TraceMode,
 } from './types';
 import { calculatePolylineLengthMeters, getUnitConversion } from './units';
+import {
+  resolveCustomerAllocationSplits,
+  runSpatialDemandAllocation,
+} from './spatialDemandAllocator';
 
 export function getLinkPolyline(network: HydraulicNetwork, link: NetworkLink) {
   const from = network.nodes[link.fromNode];
@@ -640,103 +644,36 @@ export function allocateCustomerPoints(
   network: HydraulicNetwork,
   optionsOrMaxDist: number | CustomerAllocationOptions = DEFAULT_ALLOCATION_RULES[0].maxDistanceM
 ): CustomerAllocationResult {
-  const existing = network.customerPoints ?? {};
-  const conv = getUnitConversion(network.options.flowUnits, network.options.specificGravity);
-
   const opts: CustomerAllocationOptions =
     typeof optionsOrMaxDist === 'number'
       ? {
           scope: 'all',
-          rules: [{ id: 'rule-dist', maxDiameterMm: Number.POSITIVE_INFINITY, maxDistanceM: optionsOrMaxDist, enabled: true }],
+          rules: [
+            {
+              id: 'rule-dist',
+              maxDiameterMm: Number.POSITIVE_INFINITY,
+              maxDistanceM: optionsOrMaxDist,
+              enabled: true,
+            },
+          ],
         }
       : optionsOrMaxDist;
 
-  const activeRules = (opts.rules ?? []).filter((r) => r.enabled !== false);
-  const allPipes = Object.values(network.links).filter((l): l is PipeLink => {
-    if (l.type !== 'pipe' || l.enabled === false) return false;
-    if (opts.selectedPipeIds && opts.selectedPipeIds.size > 0 && !opts.selectedPipeIds.has(l.id)) {
-      return false;
-    }
-    return true;
+  const report = runSpatialDemandAllocation(network, {
+    method: 'nearest-pipe-endpoint',
+    scope: opts.scope,
+    selectedCustomerIds: opts.selectedCustomerIds,
+    selectedPipeIds: opts.selectedPipeIds,
+    rules: opts.rules,
+    applyMode: 'link-customers',
   });
 
-  const updated: Record<string, CustomerPoint> = {};
-  let allocatedCount = 0;
-  let unallocatedCount = 0;
-  let evaluatedCount = 0;
-
-  for (const cp of Object.values(existing)) {
-    const shouldEvaluate =
-      opts.scope === 'unallocated'
-        ? !cp.allocatedNodeId
-        : opts.scope === 'selected'
-          ? Boolean(opts.selectedCustomerIds?.has(cp.id))
-          : true;
-
-    if (!shouldEvaluate) {
-      updated[cp.id] = cp;
-      if (cp.allocatedNodeId) allocatedCount++;
-      else unallocatedCount++;
-      continue;
-    }
-
-    evaluatedCount++;
-    let bestPipeId: string | undefined;
-    let bestNodeId: string | undefined;
-
-    for (const rule of activeRules) {
-      let ruleBestDist = Infinity;
-      let rulePipeId: string | undefined;
-      let ruleNodeId: string | undefined;
-
-      for (const pipe of allPipes) {
-        const diamMm = pipe.diameter * conv.diamToM * 1000;
-        if (diamMm > rule.maxDiameterMm) continue;
-
-        const nA = network.nodes[pipe.fromNode];
-        const nB = network.nodes[pipe.toNode];
-        if (!nA || !nB || nA.enabled === false || nB.enabled === false) continue;
-
-        const poly = getLinkPolyline(network, pipe);
-        for (let i = 0; i < poly.length - 1; i++) {
-          const res = pointToSegmentMeters(
-            cp.lat,
-            cp.lng,
-            poly[i].lat,
-            poly[i].lng,
-            poly[i + 1].lat,
-            poly[i + 1].lng
-          );
-          if (res.distM <= rule.maxDistanceM && res.distM < ruleBestDist) {
-            ruleBestDist = res.distM;
-            rulePipeId = pipe.id;
-            const dFrom = calculatePolylineLengthMeters([cp, nA]);
-            const dTo = calculatePolylineLengthMeters([cp, nB]);
-            if (nA.type === 'junction' && nB.type !== 'junction') ruleNodeId = nA.id;
-            else if (nB.type === 'junction' && nA.type !== 'junction') ruleNodeId = nB.id;
-            else ruleNodeId = dFrom <= dTo ? nA.id : nB.id;
-          }
-        }
-      }
-
-      if (rulePipeId && ruleNodeId) {
-        bestPipeId = rulePipeId;
-        bestNodeId = ruleNodeId;
-        break;
-      }
-    }
-
-    if (bestNodeId) allocatedCount++;
-    else unallocatedCount++;
-
-    updated[cp.id] = {
-      ...cp,
-      allocatedPipeId: bestPipeId,
-      allocatedNodeId: bestNodeId,
-    };
-  }
-
-  return { updated, allocatedCount, unallocatedCount, evaluatedCount };
+  return {
+    updated: report.updated,
+    allocatedCount: report.allocatedCount,
+    unallocatedCount: report.unallocatedCount,
+    evaluatedCount: report.evaluatedCount,
+  };
 }
 
 /**
@@ -993,6 +930,7 @@ export function splitPipeAtPoint(
         ...cp,
         allocatedPipeId: chosenPipe.id,
         allocatedNodeId: d1 <= d2 ? candA.id : candB.id,
+        allocationSplits: undefined,
       };
     }
   }
@@ -1062,10 +1000,24 @@ export function mergeTwoJunctions(
   const nextCustomers: Record<string, CustomerPoint> = {};
   for (const [cid, cp] of Object.entries(network.customerPoints ?? {})) {
     const allocPipe = cp.allocatedPipeId && nextLinks[cp.allocatedPipeId] ? cp.allocatedPipeId : undefined;
+    let nextSplits = cp.allocationSplits;
+    if (nextSplits && nextSplits.length > 0) {
+      const mergedMap = new Map<string, number>();
+      for (const s of nextSplits) {
+        const targetId = s.nodeId === junctionBId ? junctionAId : s.nodeId;
+        mergedMap.set(targetId, (mergedMap.get(targetId) ?? 0) + s.weight);
+      }
+      const combined = Array.from(mergedMap.entries()).map(([nodeId, weight]) => ({
+        nodeId,
+        weight,
+      }));
+      nextSplits = combined.length > 1 ? combined : undefined;
+    }
     nextCustomers[cid] = {
       ...cp,
       allocatedPipeId: allocPipe,
       allocatedNodeId: cp.allocatedNodeId === junctionBId ? junctionAId : cp.allocatedNodeId,
+      allocationSplits: nextSplits,
     };
   }
 
@@ -1108,13 +1060,18 @@ export function deleteAssetsFromNetwork(
   for (const [cid, cp] of Object.entries(network.customerPoints ?? {})) {
     if (customerIdsToDel.has(cid)) continue;
     const lostPipe = Boolean(cp.allocatedPipeId && removedLinkIds.has(cp.allocatedPipeId));
-    const lostNode = Boolean(cp.allocatedNodeId && nodeIdsToDel.has(cp.allocatedNodeId));
+    const lostNode = Boolean(
+      (cp.allocatedNodeId && nodeIdsToDel.has(cp.allocatedNodeId)) ||
+        cp.allocationSplits?.some((s) => nodeIdsToDel.has(s.nodeId))
+    );
     if (lostPipe || lostNode) {
       disconnectedCustomerCount++;
       nextCustomers[cid] = {
         ...cp,
         allocatedPipeId: undefined,
         allocatedNodeId: undefined,
+        allocationSplits: undefined,
+        allocationDistanceM: undefined,
       };
     } else {
       nextCustomers[cid] = cp;
@@ -1180,8 +1137,13 @@ export function computeCustomerDemandByNode(network: HydraulicNetwork): Record<s
   const map: Record<string, number> = {};
   Object.values(network.customerPoints ?? {}).forEach((cp) => {
     if (cp.enabled === false) return;
-    if (cp.allocatedNodeId) {
-      map[cp.allocatedNodeId] = (map[cp.allocatedNodeId] || 0) + (cp.baseDemand || 0);
+    const splits = resolveCustomerAllocationSplits(cp, network.nodes);
+    const total =
+      cp.demandCategories && cp.demandCategories.length > 0
+        ? cp.demandCategories.reduce((s, d) => s + (d.baseDemand || 0), 0)
+        : cp.baseDemand || 0;
+    for (const s of splits) {
+      map[s.nodeId] = (map[s.nodeId] || 0) + total * s.weight;
     }
   });
   return map;
@@ -1720,6 +1682,79 @@ function normalizeScriptSelectionItems(
   return resolved;
 }
 
+const MAX_SCRIPT_LENGTH = 100_000;
+
+const FORBIDDEN_SCRIPT_IDENTIFIERS =
+  /\b(?:eval|Function|AsyncFunction|GeneratorFunction|Proxy|Reflect|WebAssembly|window|document|globalThis|self|top|parent|frames|location|history|navigator|localStorage|sessionStorage|indexedDB|caches|cookieStore|fetch|XMLHttpRequest|WebSocket|EventSource|Worker|SharedWorker|ServiceWorker|importScripts|require|process|module|exports|Buffer|__proto__|prototype)\b/;
+
+const FORBIDDEN_SCRIPT_PATTERNS: Array<{ re: RegExp; reason: string }> = [
+  { re: /\bimport\s*\(/, reason: 'Dynamic import() is not permitted' },
+  { re: /\.constructor\b/, reason: 'Constructor access is not permitted' },
+  {
+    re: /\[\s*(['"`])(?:constructor|__proto__|prototype|fetch|eval|Function|localStorage|sessionStorage|indexedDB|document|window|globalThis)\1\s*\]/,
+    reason: 'Bracket access to restricted properties is not permitted',
+  },
+];
+
+function stripCommentsAndStringsForGuard(code: string): string {
+  // Remove comments and replace string/template literals with empty quotes
+  // so legitimate log messages containing words like "document" are allowed.
+  return code
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\/[^\n\r]*/g, ' ')
+    .replace(/`(?:\\[\s\S]|[^`\\])*`/g, '""')
+    .replace(/"(?:\\.|[^"\\\n\r])*"/g, '""')
+    .replace(/'(?:\\.|[^'\\\n\r])*'/g, '""');
+}
+
+function validateScriptSafety(code: string): string | null {
+  if (typeof code !== 'string') return 'Script must be a string';
+  if (code.length > MAX_SCRIPT_LENGTH) {
+    return `Script exceeds maximum allowed length (${MAX_SCRIPT_LENGTH} chars)`;
+  }
+  const strippedCommentsOnly = code
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\/[^\n\r]*/g, ' ');
+  for (const rule of FORBIDDEN_SCRIPT_PATTERNS) {
+    if (rule.re.test(strippedCommentsOnly)) {
+      return `Blocked script construct: ${rule.reason}`;
+    }
+  }
+  const codeOnly = stripCommentsAndStringsForGuard(code);
+  const forbiddenMatch = codeOnly.match(FORBIDDEN_SCRIPT_IDENTIFIERS);
+  if (forbiddenMatch) {
+    return `Blocked script identifier: "${forbiddenMatch[0]}" is not allowed in the restricted runner`;
+  }
+  return null;
+}
+
+const SHADOWED_SCRIPT_GLOBALS = [
+  'window',
+  'document',
+  'globalThis',
+  'self',
+  'top',
+  'parent',
+  'frames',
+  'fetch',
+  'XMLHttpRequest',
+  'WebSocket',
+  'EventSource',
+  'localStorage',
+  'sessionStorage',
+  'indexedDB',
+  'navigator',
+  'location',
+  'history',
+  'process',
+  'require',
+  'module',
+  'exports',
+  'Proxy',
+  'Reflect',
+  'Worker',
+] as const;
+
 export function runEpanetScript(
   code: string,
   network: HydraulicNetwork,
@@ -1897,6 +1932,21 @@ export function runEpanetScript(
     },
   };
 
+  const safetyError = validateScriptSafety(code);
+  if (safetyError) {
+    const endTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    return {
+      logs,
+      tableRows,
+      attachedFiles,
+      durationMs: Math.max(0, Math.round(endTime - startTime)),
+      executedAt,
+      code,
+      toastMessage,
+      error: safetyError,
+    };
+  }
+
   try {
     const fn = new Function(
       'nodes',
@@ -1921,7 +1971,8 @@ export function runEpanetScript(
       'selection',
       'ui',
       'console',
-      code
+      ...SHADOWED_SCRIPT_GLOBALS,
+      `"use strict";\n${code}`
     );
     fn(
       api.nodes,
@@ -1945,7 +1996,8 @@ export function runEpanetScript(
       api.network,
       api.selection,
       api.ui,
-      api.console
+      api.console,
+      ...SHADOWED_SCRIPT_GLOBALS.map(() => undefined)
     );
 
     const endTime = typeof performance !== 'undefined' ? performance.now() : Date.now();

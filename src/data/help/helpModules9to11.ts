@@ -615,10 +615,10 @@ export const HELP_MODULES_9_TO_11: HelpModuleDoc[] = [
     id: 'modul-11-ai-agent-indopanet',
     moduleNumber: 11,
     icon: 'bot',
-    title: 'Indopanet AI Agent: Router Gratis, Maskot & Jaringan Ikut Jalan',
-    menuPath: 'Toolbar Aksi Atas → Ikon AI Agent (Gratis Tanpa Login / Paywall)',
+    title: 'Indopanet AI Agent: Router Multi-Model, Maskot & Jaringan Ikut Jalan',
+    menuPath: 'Toolbar Aksi Atas → Ikon AI Agent (/api/agent/chat + Inti Lokal)',
     shortHook:
-      'Butuh asisten cepat untuk merangkai jaringan rapi bebas silang mengikuti jalan nyata (vertices) lengkap dengan titik pelanggan (SR) 100% terhubung, menganalisis tekanan drop, atau mencari panduan fitur? Indopanet AI Agent mengeksekusi perintah bahasa manusia langsung di browser lengkap dengan 50 tips Maskot interaktif.',
+      'Butuh asisten cepat untuk merangkai jaringan rapi bebas silang mengikuti jalan nyata (vertices) lengkap dengan titik pelanggan (SR) 100% terhubung, menganalisis tekanan drop, atau mencari panduan fitur? Indopanet AI Agent terhubung melalui router /api/agent/chat dengan cadangan inti lokal (indopanet-local-core) dan 50 tips Maskot interaktif.',
     realFunction: {
       whenToOpen:
         'Buka Indopanet AI Agent saat ingin membuat contoh jaringan distribusi rapi mengikuti jalan di kota mana pun (tanpa pipa bertumpuk atau pelanggan mengambang), mengatur Demand Scenarios, meminta diagnosa tekanan/kecepatan dari simulasi terakhir, atau menanyakan cara pakai setiap fitur Indopanet.',
@@ -670,7 +670,7 @@ export const HELP_MODULES_9_TO_11: HelpModuleDoc[] = [
               yPct: 10.9,
               wPct: 31.9,
               hPct: 7.8,
-              label: 'Header AI Agent & Model Aktif (indopanet-local-core)',
+              label: 'Header AI Agent & Model Aktif (/api/agent/chat atau indopanet-local-core)',
               arrowFrom: 'left',
             },
             {
@@ -684,7 +684,7 @@ export const HELP_MODULES_9_TO_11: HelpModuleDoc[] = [
             },
           ],
           caption:
-            'Indopanet AI Agent berjalan 100% di sisi klien (tanpa login atau paywall) dan berfokus penuh pada pemodelan hidrolika EPANET 2.2 serta alat GIS di Indopanet.',
+            'Indopanet AI Agent berfokus penuh pada pemodelan hidrolika EPANET 2.2 serta alat GIS di Indopanet melalui router /api/agent/chat (Gemini, Groq, OpenRouter) dan cadangan inti lokal (indopanet-local-core).',
         },
         {
           id: 'm11-s2',
@@ -779,20 +779,20 @@ export const HELP_MODULES_9_TO_11: HelpModuleDoc[] = [
               'Langsung menjalankan prompt teruji untuk membangun contoh jaringan mengikuti koridor jalan, mengaudit tekanan, maupun menyalakan simbologi peta.',
           },
           {
-            name: 'Maskot Indopanet (50 Tips Bergilir 10 Detik & Animasi Mood)',
+            name: 'Maskot Indopanet (50 Tips Bergilir 10 Detik & 6 Animasi Mood)',
             inputType: 'Indikator Visual Interaktif',
             status: 'Otomatis / Baca Saja',
             realisticExample: 'Setiap 10 detik Maskot menampilkan tips baru (1/50 s.d. 50/50), seperti contoh perintah membuat jaringan, analisis tekanan, atau fitur lanjutan.',
             effectIfChangedOrEmpty:
-              'Berpindah otomatis antar ekspresi dan animasi mood (siap/tips, berpikir, berhasil, peringatan error, maupun menyesal lalu bangkit mencari alternatif saat jawaban dinilai kurang puas). Mengklik Maskot langsung memfokuskan kursor ke kotak ketik.',
+              'Berpindah otomatis antar 6 mood (idle, loading, thinking, success, error, sad) sesuai status proses maupun saat tombol jempol bawah ditekan. Mengklik Maskot langsung mengganti tips aktif.',
           },
           {
-            name: 'Router Multi-AI Gratis (Auto-Switch Tanpa Proxy) · Kolom Prompt · Stop · Bersihkan',
-            inputType: 'Router Klien + Teks Multi-Baris + Tombol Aksi',
+            name: 'Router Multi-Model (/api/agent/chat) · Kolom Prompt · Stop · Bersihkan',
+            inputType: 'Router Backend + Teks Multi-Baris + Tombol Aksi',
             status: 'Wajib diisi',
             realisticExample: 'Ketik: "Buatkan jaringan distribusi di Malang (1 reservoir, 4 junction) mengikuti jalan lalu jalankan EPANET".',
             effectIfChangedOrEmpty:
-              'Mengirim permintaan langsung dari browser (client-side fetch gratis tanpa login/paywall atau proxy server). Bila satu model/provider mencapai batas kuota atau gagal parse JSON, router otomatis beralih ke cadangan berikutnya maupun fallback inti lokal. Mendukung penambahan vertex jalan (add_pipe / add_vertex) serta tombol Stop kapan saja.',
+              'Mengirim permintaan melalui endpoint /api/agent/chat yang otomatis beralih antar model free-tier: Gemini (gemini-4-hydrogen, gemini-3.5-flash-lite), Groq (llama-3.3-70b-versatile, llama-3.1-8b-instant), dan OpenRouter (google/gemma-3-27b-it:free, meta-llama/llama-3.3-70b-instruct:free). Bila tidak tersedia atau offline, agen beralih otomatis ke inti lokal (indopanet-local-core) tanpa panel kunci API di browser.',
           },
           {
             name: 'Cakupan Ketat & Operasi Online vs Mode Luring (PWA Offline)',
@@ -800,18 +800,18 @@ export const HELP_MODULES_9_TO_11: HelpModuleDoc[] = [
             status: 'Otomatis / Baca Saja',
             realisticExample: 'Saat survei tanpa internet, seluruh perhitungan EPANET 2.2 WASM, DEM luring, Skrip, dan simpan .idpnet.json tetap berjalan penuh.',
             effectIfChangedOrEmpty:
-              'AI Agent menguasai penuh 18 zona UTM NKRI (46N–54S), pencarian wilayah BPS, Profil Ketinggian + Pasang Node, Editor Simpul (Add Vertex), 15 demo ber-vertices, DDA/PDA, Demand Scenarios, Scripting Engine, alokasi SR, serta .idpnet.json—dan menolak sopan pertanyaan non-Indopanet.',
+              'AI Agent menguasai penuh 17 zona UTM NKRI (46N–54S), pencarian wilayah BPS, Profil Ketinggian + Pasang Node, Editor Simpul (Add Vertex), 15 demo ber-vertices, DDA/PDA, Demand Scenarios, Scripting Engine, alokasi SR, serta .idpnet.json—dan menolak sopan pertanyaan non-Indopanet.',
           },
         ],
       },
     ],
     troubleshooting: [
       {
-        mistake: 'AI Agent menampilkan status error atau beralih ke mode inti lokal',
+        mistake: 'AI Agent menampilkan status peringatan atau beralih ke mode inti lokal',
         whyItHappens:
-          'Koneksi internet sedang terputus, kuota provider gratis sedang habis serentak, atau belum ada API key provider pribadi yang dimasukkan di penyimpanan lokal browser.',
+          'Koneksi internet sedang terputus atau kuota penyedia pada endpoint /api/agent/chat sedang padat sementara.',
         quickFix:
-          'Periksa koneksi internet lalu kirim ulang pesan agar router mencoba rantai cadangan gratis, atau manfaatkan tombol saran cepat yang tetap mampu mengeksekusi tool jaringan lokal. Tanpa internet sekalipun, seluruh alat peta, EPANET 2.2 WASM, dan .idpnet.json tetap bekerja penuh.',
+          'Kirim ulang pesan saat koneksi stabil agar router mencoba cadangan Gemini, Groq, atau OpenRouter, atau tetap gunakan perintah cepat yang langsung menjalankan tool jaringan lokal melalui indopanet-local-core. Tanpa internet sekalipun, seluruh alat peta, EPANET 2.2 WASM, dan .idpnet.json tetap bekerja penuh.',
       },
       {
         mistake: 'AI Agent menolak menjawab pertanyaan di luar topik Indopanet',
@@ -822,8 +822,8 @@ export const HELP_MODULES_9_TO_11: HelpModuleDoc[] = [
       },
     ],
     tocSubItems: [
-      'Membuka Laci Indopanet AI Agent & Router Multi-AI Gratis (Tanpa Proxy / Paywall)',
-      'Maskot Indopanet: 4 Status Dinamis (Idle, Loading, Sukses, Error)',
+      'Membuka Laci Indopanet AI Agent & Router Multi-Model (/api/agent/chat + Inti Lokal)',
+      'Maskot Indopanet: 6 Mood Dinamis (Idle, Loading, Thinking, Success, Error, Sad) & 50 Tips',
       'Perintah Bangun Jaringan Mengikuti Jalan (Vertices) & 4 Saran Cepat',
       'Cakupan Ketat, Tool Aset EPANET 2.2 & Operasi Luring PWA',
     ],

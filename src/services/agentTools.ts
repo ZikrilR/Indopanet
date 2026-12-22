@@ -10,8 +10,13 @@ import {
   findHydraulicPath,
   runFireFlowAnalysisAsync,
   runHydraulicSimulationAsync,
+  runSandboxSimulationAsync,
   runValveCriticalityAnalysis,
 } from '../engine/solver';
+import {
+  parseCrisisIntent,
+  runCrisisScenarioAsync,
+} from '../engine/crisisEngine';
 import {
   BasemapStyle,
   ChemicalSourceType,
@@ -1158,6 +1163,58 @@ export async function executeIndopanetToolCall(
         return {
           actionLabel: 'Fire Flow',
           result: { count: fire.length, failedNodes: fire.filter((r) => !r.passed), sample: fire.slice(0, 15) },
+        };
+      }
+
+      case 'run_crisis_simulation': {
+        const net = cb.getNetwork();
+        const sim = cb.getSimResult();
+        const query = String(args.prompt || '').trim();
+        const spec = parseCrisisIntent(query || 'Simulasikan pipa utama pecah saat jam puncak', net, sim, 0);
+        if (typeof args.targetLinkId === 'string' && args.targetLinkId.trim() && net.links[args.targetLinkId.trim()]) {
+          spec.targetLinkId = args.targetLinkId.trim();
+        }
+        if (typeof args.targetNodeId === 'string' && args.targetNodeId.trim() && net.nodes[args.targetNodeId.trim()]) {
+          spec.targetNodeId = args.targetNodeId.trim();
+        }
+        if (args.kind === 'main_break' || args.kind === 'pump_outage' || args.kind === 'fire_flow') {
+          spec.kind = args.kind;
+        }
+        if (typeof args.fireFlowLps === 'number' && Number.isFinite(args.fireFlowLps)) {
+          spec.fireFlowLps = args.fireFlowLps;
+        }
+        if (typeof args.peakMultiplier === 'number' && Number.isFinite(args.peakMultiplier)) {
+          spec.peakMultiplier = Math.max(1, Math.min(3, args.peakMultiplier));
+        }
+        const report = await runCrisisScenarioAsync(net, spec, sim, (variant) =>
+          runSandboxSimulationAsync(variant)
+        );
+        if (args.openBottomTab !== false) cb.onOpenBottomTab('crisis');
+        return {
+          actionLabel: `AI Crisis: ${cb.lang === 'en' ? report.spec.titleEn : report.spec.titleId}`,
+          result: {
+            ok: true,
+            title: cb.lang === 'en' ? report.spec.titleEn : report.spec.titleId,
+            kind: report.spec.kind,
+            severity: report.impact.severity,
+            converged: report.impact.converged,
+            baselineMinPressure: report.impact.baselineMinPressure,
+            crisisMinPressure: report.impact.crisisMinPressure,
+            pressureDropM: report.impact.pressureDropM,
+            limitingNodeId: report.impact.limitingNodeId,
+            negativePressureNodes: report.impact.negativePressureNodes,
+            lowPressureNodes: report.impact.lowPressureNodes,
+            isolatedNodeIds: report.impact.isolatedNodeIds,
+            affectedCustomersCount: report.impact.affectedCustomerIds.length,
+            unservedDemand: report.impact.unservedDemand,
+            maxVelocity: report.impact.maxVelocity,
+            maxVelocityLinkId: report.impact.maxVelocityLinkId,
+            isolationValveIds: report.mitigation.isolationValveIds,
+            bypassLinks: report.mitigation.bypassActions.map((b) => b.linkId),
+            topSteps: report.mitigation.operatorSteps.map((s) =>
+              cb.lang === 'en' ? `${s.order}. ${s.titleEn}: ${s.detailEn}` : `${s.order}. ${s.titleId}: ${s.detailId}`
+            ),
+          },
         };
       }
 

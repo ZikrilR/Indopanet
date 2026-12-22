@@ -132,6 +132,7 @@ export function parseGeoJsonCustomerPoints(text: string, fileName: string): Pars
       properties.id = String(f.id);
     }
     for (const [k, v] of Object.entries(rawProps)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
       if (v === null || v === undefined) properties[k] = null;
       else if (typeof v === 'number' || typeof v === 'string') properties[k] = v;
       else properties[k] = JSON.stringify(v);
@@ -177,7 +178,8 @@ function splitDelimitedRow(line: string, delimiter: string): string[] {
 }
 
 export function parseCsvCustomerPoints(text: string, fileName: string): ParsedCustomerDataset {
-  const lines = text
+  const cleanText = text.replace(/^\uFEFF/, '');
+  const lines = cleanText
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
@@ -203,6 +205,7 @@ export function parseCsvCustomerPoints(text: string, fileName: string): ParsedCu
     const cols = splitDelimitedRow(lines[i], delimiter);
     const properties: Record<string, string | number | null> = {};
     headers.forEach((h, idx) => {
+      if (h === '__proto__' || h === 'constructor' || h === 'prototype') return;
       const raw = cols[idx] ?? '';
       if (raw === '') {
         properties[h] = null;

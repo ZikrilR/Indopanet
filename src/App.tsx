@@ -53,8 +53,10 @@ import {
 } from './engine/types';
 import { buildEmptyNetwork, sanitizeLoadedNetwork } from './engine/pipeLibraryPresets';
 import {
+  computeCalibrationProposals,
   findHydraulicPath,
   runHydraulicSimulationAsync,
+  runSandboxSimulationAsync,
 } from './engine/solver';
 import { EpanetSimulationError } from './engine/epanetRunnerCore';
 import { analyzeEpanetReport } from './engine/reportDiagnostics';
@@ -70,6 +72,55 @@ import {
   runCriticalScenariosBatch,
 } from './engine/criticalScenariosBatch';
 import {
+  buildScenarioRecordFromCrisis,
+  CrisisSimulationReport,
+} from './engine/crisisEngine';
+import type { User as FirebaseUser } from 'firebase/auth';
+import {
+  applyNetworkPatchesWithConflictResolution,
+  CollabConflict,
+  CollabMemberRecord,
+  CollabRole,
+  computeNetworkDiff,
+  createRevisionSnapshot,
+  findActiveLockForAsset,
+  getActiveAssetLocks,
+  parseCloudProjectIdFromSearch,
+  ProjectRevisionMeta,
+  RemotePresence,
+  restoreNetworkFromRevision,
+  sanitizeCollabId,
+  SpatialComment,
+} from './engine/cloudCollabSync';
+import {
+  addProjectMember,
+  addSpatialComment,
+  CloudProjectSummary,
+  createOrSaveCloudProject,
+  deleteCloudProject,
+  deleteSpatialComment,
+  isFirebaseConfigured,
+  listJoinedCloudProjects,
+  listOwnedCloudProjects,
+  listProjectRevisions,
+  loadCloudProjectById,
+  publishMyPresence,
+  pushPatchBatch,
+  removeMyPresence,
+  removeProjectMember,
+  saveProjectRevision,
+  setCloudProjectPublic,
+  setSpatialCommentStatus,
+  signInWithGoogleCollab,
+  signOutCollab,
+  subscribeAuthUser,
+  subscribeProjectMembers,
+  subscribeProjectPatches,
+  subscribeProjectPresence,
+  subscribeSpatialComments,
+} from './services/firebaseCollabService';
+import { CloudCollabModal, CollabTab } from './components/CloudCollabModal';
+import {
   fetchScadaObservations,
   loadScadaConfig,
   mergeScadaObservations,
@@ -77,6 +128,31 @@ import {
   ScadaPollingConfig,
   validateScadaEndpointUrl,
 } from './engine/scadaPolling';
+import {
+  applyTagMappingsAndConvert,
+  createScadaWebSocketClient,
+  detectScadaAnomalies,
+  generateSimulatedScadaReadings,
+  loadScadaTagMappings,
+  saveScadaTagMappings,
+  ScadaTagMapping,
+  ScadaWsClientHandle,
+  validateScadaWebSocketUrl,
+} from './engine/scadaStreamAdapter';
+import {
+  appendFrameToSession,
+  createScadaIncidentSession,
+  deleteReplaySession,
+  listReplaySessions,
+  parseIncidentSessionJson,
+  saveReplaySession,
+  ScadaIncidentSession,
+} from './engine/scadaReplay';
+import {
+  createScadaMqttWsClient,
+  DEFAULT_MQTT_TOPIC,
+  validateMqttTopicFilter,
+} from './engine/mqttWsClient';
 import { createDefaultSpamCriteria, SpamAuditCriteria } from './engine/spamComplianceAndSizing';
 import {
   HeatmapConfig,
@@ -492,11 +568,37 @@ export default function App() {
   const [isRunningCriticalBatch, setIsRunningCriticalBatch] = useState(false);
   const [criticalBatchResults, setCriticalBatchResults] = useState<CriticalBatchResult[] | null>(null);
   const [scadaConfig, setScadaConfig] = useState<ScadaPollingConfig>(() => loadScadaConfig());
+  const [scadaTagMappings, setScadaTagMappings] = useState<ScadaTagMapping[]>(() =>
+    loadScadaTagMappings()
+  );
   const [scadaPollingActive, setScadaPollingActive] = useState(false);
   const [scadaFetching, setScadaFetching] = useState(false);
   const [scadaLastSync, setScadaLastSync] = useState<string | null>(null);
   const [scadaError, setScadaError] = useState<string | null>(null);
   const [scadaLastCount, setScadaLastCount] = useState<number>(0);
+  // Session-only MQTT credentials: intentionally never persisted to localStorage.
+  const [scadaMqttCredentials, setScadaMqttCredentials] = useState<{
+    username: string;
+    password: string;
+  }>({ username: '', password: '' });
+  const scadaWsRef = useRef<ScadaWsClientHandle | null>(null);
+  const scadaSimTickRef = useRef<number>(0);
+  const scadaTagMappingsRef = useRef<ScadaTagMapping[]>(scadaTagMappings);
+  scadaTagMappingsRef.current = scadaTagMappings;
+  const scadaSimResultRef = useRef<SimulationResult | null>(simResult);
+  scadaSimResultRef.current = simResult;
+  const timestepIndexRef = useRef<number>(timestepIndex);
+  timestepIndexRef.current = timestepIndex;
+  // Tahap 14: SCADA Incident Recorder & IndexedDB Time-Travel Replay
+  const [scadaRecordingActive, setScadaRecordingActive] = useState(false);
+  const [scadaRecordingSession, setScadaRecordingSession] = useState<ScadaIncidentSession | null>(null);
+  const [scadaSavedReplaySessions, setScadaSavedReplaySessions] = useState<ScadaIncidentSession[]>([]);
+  const [activeReplaySessionId, setActiveReplaySessionId] = useState<string | null>(null);
+  const [replayFrameIndex, setReplayFrameIndex] = useState<number>(0);
+  const [isPlayingReplay, setIsPlayingReplay] = useState(false);
+  const [replaySpeed, setReplaySpeed] = useState<1 | 2 | 4>(1);
+  const scadaRecordingRef = useRef<ScadaIncidentSession | null>(null);
+  scadaRecordingRef.current = scadaRecordingSession;
   const [srVisibleColumns, setSrVisibleColumns] = useState<SrColumnKey[]>(COMPACT_SR_COLUMNS);
 
   // Initial branded loading splash (can be skipped via ?autostart=1)
@@ -549,6 +651,50 @@ export default function App() {
   const [aiAgentOpen, setAiAgentOpen] = useState(false);
   const [detailTarget, setDetailTarget] = useState<DetailModalTarget | null>(null);
 
+  // Opt-In Cloud Collaboration State (100% dormant in local-first mode)
+  const [cloudCollabOpen, setCloudCollabOpen] = useState(false);
+  const [cloudUser, setCloudUser] = useState<FirebaseUser | null>(null);
+  const [cloudAuthBusy, setCloudAuthBusy] = useState(false);
+  const [cloudSyncBusy, setCloudSyncBusy] = useState(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+  const [cloudProjectId, setCloudProjectId] = useState<string | null>(null);
+  const [cloudProjectName, setCloudProjectName] = useState<string>('');
+  const [cloudRole, setCloudRole] = useState<CollabRole>('owner');
+  const [cloudIsPublic, setCloudIsPublic] = useState(false);
+  const [cloudAutoSync, setCloudAutoSync] = useState(true);
+  const [cloudLiveCursor, setCloudLiveCursor] = useState(false);
+  const [cloudLastSynced, setCloudLastSynced] = useState<string | null>(null);
+  const [cloudOwnedProjects, setCloudOwnedProjects] = useState<CloudProjectSummary[]>([]);
+  const [cloudJoinedProjects, setCloudJoinedProjects] = useState<
+    Array<{ projectId: string; name: string; role: 'editor' | 'viewer'; ownerId: string }>
+  >([]);
+  const [cloudMembers, setCloudMembers] = useState<CollabMemberRecord[]>([]);
+  const [cloudPresences, setCloudPresences] = useState<RemotePresence[]>([]);
+  const [cloudComments, setCloudComments] = useState<SpatialComment[]>([]);
+  const [cloudRevisions, setCloudRevisions] = useState<ProjectRevisionMeta[]>([]);
+  const [cloudConflicts, setCloudConflicts] = useState<CollabConflict[]>([]);
+  const [cloudModalTab, setCloudModalTab] = useState<CollabTab>('status');
+  const [cloudFocusedCommentId, setCloudFocusedCommentId] = useState<string | null>(null);
+  const [cloudPendingJoinId, setCloudPendingJoinId] = useState<string | null>(null);
+  const cloudAuthInitRef = useRef(false);
+  const cloudBaseNetworkRef = useRef<HydraulicNetwork | null>(null);
+  const cloudVersionRef = useRef(0);
+  const cloudApplyingRemoteRef = useRef(false);
+  const cloudSeenPatchIdsRef = useRef<Set<string>>(new Set());
+  const cloudLastPresenceAtRef = useRef(0);
+  const cloudSyncTimerRef = useRef<number | null>(null);
+
+  // Detect optional ?cloudProject=<id> share link without forcing login or breaking offline boot
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sharedId = parseCloudProjectIdFromSearch(window.location.search);
+    if (!sharedId) return;
+    setCloudPendingJoinId(sharedId);
+    setCloudModalTab('projects');
+    setWelcomeOpen(false);
+    setCloudCollabOpen(true);
+  }, []);
+
   // Async simulation & Criticality states
   const [isSimulating, setIsSimulating] = useState(false);
   const [simProgressPct, setSimProgressPct] = useState(0);
@@ -590,8 +736,9 @@ export default function App() {
     };
   }, []);
 
-  // Persist user UI preferences locally
+  // Persist user UI preferences locally & keep <html lang> synchronized
   useEffect(() => {
+    document.documentElement.lang = lang;
     try {
       localStorage.setItem(LANG_STORAGE_KEY, lang);
     } catch {
@@ -2397,6 +2544,14 @@ export default function App() {
             ? `${srcLabel}${datumOffsetM !== 0 ? ` (offset ${datumOffsetM >= 0 ? '+' : ''}${datumOffsetM} m)` : ''} elevation synced for ${targetNodes.length} node(s).`
             : `Elevasi ${srcLabel}${datumOffsetM !== 0 ? ` (offset ${datumOffsetM >= 0 ? '+' : ''}${datumOffsetM} m)` : ''} disinkronkan untuk ${targetNodes.length} node.`
         );
+      } catch (err) {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : lang === 'en'
+              ? 'Failed to fetch DEM elevation.'
+              : 'Gagal mengambil elevasi DEM.'
+        );
       } finally {
         setIsFetchingDem(false);
       }
@@ -2667,12 +2822,13 @@ export default function App() {
       try {
         const text = await file.text();
         const parsed = JSON.parse(text);
-        const loadedNet: HydraulicNetwork | null =
+        const candidateNet =
           parsed?.format === 'indopanet-project-v1' && parsed?.network?.nodes && parsed?.network?.links
-            ? (parsed.network as HydraulicNetwork)
+            ? parsed.network
             : parsed?.nodes && parsed?.links
-              ? (parsed as HydraulicNetwork)
+              ? parsed
               : null;
+        const loadedNet: HydraulicNetwork | null = candidateNet ? sanitizeLoadedNetwork(candidateNet) : null;
 
         if (loadedNet) {
           networkRef.current = loadedNet;
@@ -2804,10 +2960,26 @@ export default function App() {
         customerPoints > 0 ? `${customerPoints} SR` : '',
       ].filter(Boolean);
 
+      const topo = output.topologyReport;
+      const topoNotes = topo
+        ? [
+            topo.intersectionsSplit > 0
+              ? `${topo.intersectionsSplit} ${lang === 'id' ? 'persimpangan dipecah' : 'intersections split'}`
+              : '',
+            topo.tJunctionsSnapped > 0
+              ? `${topo.tJunctionsSnapped} ${lang === 'id' ? 'T-junction tersambung' : 'T-junctions snapped'}`
+              : '',
+            topo.duplicatesRemoved > 0
+              ? `${topo.duplicatesRemoved} ${lang === 'id' ? 'duplikat dihapus' : 'duplicates removed'}`
+              : '',
+          ].filter(Boolean)
+        : [];
+      const topoSuffix = topoNotes.length > 0 ? ` · ${topoNotes.join(', ')}` : '';
+
       showToast(
         lang === 'en'
-          ? `Model "${output.network.name}" built (${summaryParts.join(', ')}).`
-          : `Model "${output.network.name}" berhasil dibangun (${summaryParts.join(', ')}).`
+          ? `Model "${output.network.name}" built (${summaryParts.join(', ')}${topoSuffix}).`
+          : `Model "${output.network.name}" berhasil dibangun (${summaryParts.join(', ')}${topoSuffix}).`
       );
     },
     [basemap, darkMode, lang, showToast]
@@ -3842,7 +4014,7 @@ export default function App() {
         simResult,
         timestepIndex,
         sensorObservations,
-        (candidateNet) => runHydraulicSimulationAsync(candidateNet, { lang }),
+        (candidateNet) => runSandboxSimulationAsync(candidateNet, { lang }),
         { maxEvaluations: 16, lang }
       );
       setAutoCalResult(result);
@@ -3878,7 +4050,7 @@ export default function App() {
         network,
         simResult,
         timestepIndex,
-        (variantNet) => runHydraulicSimulationAsync(variantNet, { lang })
+        (variantNet) => runSandboxSimulationAsync(variantNet, { lang })
       );
       setCriticalBatchResults(results);
       const critCount = results.filter((r) => r.status === 'kritis').length;
@@ -3919,21 +4091,397 @@ export default function App() {
     );
     setScenarios((prev) => [...records, ...prev]);
     setScenariosEnabled(true);
-    showToast(
-      lang === 'en'
-        ? `Saved ${records.length} critical scenarios.`
-        : `${records.length} skenario kritis disimpan.`
+      showToast(
+        lang === 'en'
+          ? `Saved ${records.length} critical scenarios.`
+          : `${records.length} skenario kritis disimpan.`
+      );
+    }, [criticalBatchResults, lang, showToast]);
+
+  const handleSaveCrisisScenario = useCallback(
+    (report: CrisisSimulationReport) => {
+      const record = buildScenarioRecordFromCrisis(report, lang);
+      setScenarios((prev) => [record, ...prev]);
+      setScenariosEnabled(true);
+      showToast(
+        lang === 'en'
+          ? `Saved crisis scenario: ${record.name}`
+          : `Skenario darurat disimpan: ${record.name}`
+      );
+    },
+    [lang, showToast]
+  );
+
+  // --- Opt-In Cloud Collaboration Lifecycle (Zero Firebase calls until opened) ---
+  const cloudFirebaseReady = useMemo(() => isFirebaseConfigured(), []);
+
+  useEffect(() => {
+    if (!cloudCollabOpen || cloudAuthInitRef.current || !cloudFirebaseReady) return;
+    cloudAuthInitRef.current = true;
+    const unsub = subscribeAuthUser((u) => {
+      setCloudUser(u);
+    });
+    return () => {
+      unsub();
+      cloudAuthInitRef.current = false;
+    };
+  }, [cloudCollabOpen, cloudFirebaseReady]);
+
+  const refreshCloudProjects = useCallback(async () => {
+    if (!cloudUser) return;
+    setCloudSyncBusy(true);
+    setCloudError(null);
+    try {
+      const [owned, joined] = await Promise.all([
+        listOwnedCloudProjects(),
+        listJoinedCloudProjects(),
+      ]);
+      setCloudOwnedProjects(owned);
+      setCloudJoinedProjects(joined);
+    } catch (err) {
+      setCloudError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCloudSyncBusy(false);
+    }
+  }, [cloudUser]);
+
+  useEffect(() => {
+    if (cloudCollabOpen && cloudUser) {
+      void refreshCloudProjects();
+    }
+  }, [cloudCollabOpen, cloudUser, refreshCloudProjects]);
+
+  useEffect(() => {
+    if (!cloudProjectId || !cloudUser) {
+      setCloudMembers([]);
+      setCloudPresences([]);
+      setCloudComments([]);
+      return;
+    }
+    const unsubMembers = subscribeProjectMembers(
+      cloudProjectId,
+      setCloudMembers,
+      (err) => {
+        setCloudMembers([]);
+        setCloudError(err.message);
+      }
     );
-  }, [criticalBatchResults, lang, showToast]);
+    const unsubPresence = subscribeProjectPresence(
+      cloudProjectId,
+      setCloudPresences,
+      (err) => {
+        setCloudPresences([]);
+        setCloudError(err.message);
+      }
+    );
+    const unsubComments = subscribeSpatialComments(
+      cloudProjectId,
+      setCloudComments,
+      (err) => {
+        setCloudComments([]);
+        setCloudError(err.message);
+      }
+    );
+    const unsubPatches = subscribeProjectPatches(
+      cloudProjectId,
+      (batches) => {
+        const fresh = batches.filter(
+          (b) => !cloudSeenPatchIdsRef.current.has(b.id) && b.authorId !== cloudUser.uid
+        );
+        if (fresh.length === 0) {
+          for (const b of batches) cloudSeenPatchIdsRef.current.add(b.id);
+          return;
+        }
+        const mergedOps = fresh.flatMap((b) => b.ops);
+        for (const b of batches) cloudSeenPatchIdsRef.current.add(b.id);
+        if (mergedOps.length === 0) return;
+
+        cloudApplyingRemoteRef.current = true;
+        commitNetwork((prev) => {
+          const applied = applyNetworkPatchesWithConflictResolution(prev, mergedOps, {
+            localAuthorId: cloudUser.uid,
+            localNodeBackup: prev.nodes,
+          });
+          if (applied.conflicts.length > 0) {
+            setCloudConflicts((cPrev) => [...applied.conflicts, ...cPrev].slice(0, 40));
+          }
+          cloudBaseNetworkRef.current = JSON.parse(JSON.stringify(applied.network)) as HydraulicNetwork;
+          cloudVersionRef.current += 1;
+          return applied.network;
+        });
+        setCloudLastSynced(new Date().toLocaleTimeString());
+        window.setTimeout(() => {
+          cloudApplyingRemoteRef.current = false;
+        }, 80);
+      },
+      (err) => {
+        setCloudError(err.message);
+      }
+    );
+    void listProjectRevisions(cloudProjectId)
+      .then(setCloudRevisions)
+      .catch(() => setCloudRevisions([]));
+
+    return () => {
+      unsubMembers();
+      unsubPresence();
+      unsubComments();
+      unsubPatches();
+    };
+  }, [cloudProjectId, cloudUser, commitNetwork]);
+
+  const handleCloudManualSync = useCallback(async () => {
+    if (!cloudProjectId || !cloudUser || cloudRole === 'viewer') return;
+    setCloudSyncBusy(true);
+    setCloudError(null);
+    try {
+      const prevNet = cloudBaseNetworkRef.current;
+      if (prevNet) {
+        const ops = computeNetworkDiff(prevNet, network, {
+          authorId: cloudUser.uid,
+          authorName: cloudUser.displayName || cloudUser.email?.split('@')[0] || 'Engineer',
+          baseVersion: cloudVersionRef.current,
+        });
+        if (ops.length > 0) {
+          const pid = await pushPatchBatch(cloudProjectId, ops, cloudVersionRef.current, lang);
+          if (pid) cloudSeenPatchIdsRef.current.add(pid);
+        }
+      }
+      const inp = exportToInp(network);
+      await createOrSaveCloudProject({
+        id: cloudProjectId,
+        name: network.name || cloudProjectName || cloudProjectId,
+        description: network.description || '',
+        basemap,
+        flowUnits: network.options.flowUnits,
+        headlossFormula: network.options.headlossFormula,
+        nodeCount: Object.keys(network.nodes).length,
+        linkCount: Object.keys(network.links).length,
+        inpContent: inp,
+        isExistingOwnerUpdate: cloudRole === 'owner',
+        isEditorUpdate: cloudRole === 'editor',
+      });
+      cloudBaseNetworkRef.current = JSON.parse(JSON.stringify(network)) as HydraulicNetwork;
+      cloudVersionRef.current += 1;
+      setCloudLastSynced(new Date().toLocaleTimeString());
+      showToast(lang === 'en' ? 'Cloud project synchronized.' : 'Proyek cloud tersinkronisasi.');
+    } catch (err) {
+      setCloudError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCloudSyncBusy(false);
+    }
+  }, [cloudProjectId, cloudUser, cloudRole, cloudProjectName, network, basemap, lang, showToast]);
+
+  // Debounced granular diff auto-sync when connected & enabled
+  useEffect(() => {
+    if (
+      !cloudProjectId ||
+      !cloudUser ||
+      !cloudAutoSync ||
+      cloudRole === 'viewer' ||
+      cloudApplyingRemoteRef.current
+    ) {
+      return;
+    }
+    const prevNet = cloudBaseNetworkRef.current;
+    if (!prevNet) {
+      cloudBaseNetworkRef.current = JSON.parse(JSON.stringify(network)) as HydraulicNetwork;
+      return;
+    }
+    if (cloudSyncTimerRef.current !== null) {
+      window.clearTimeout(cloudSyncTimerRef.current);
+    }
+    cloudSyncTimerRef.current = window.setTimeout(() => {
+      const ops = computeNetworkDiff(prevNet, network, {
+        authorId: cloudUser.uid,
+        authorName: cloudUser.displayName || cloudUser.email?.split('@')[0] || 'Engineer',
+        baseVersion: cloudVersionRef.current,
+      });
+      if (ops.length === 0) return;
+      void pushPatchBatch(cloudProjectId, ops, cloudVersionRef.current, lang)
+        .then((pid) => {
+          if (pid) cloudSeenPatchIdsRef.current.add(pid);
+          cloudBaseNetworkRef.current = JSON.parse(JSON.stringify(network)) as HydraulicNetwork;
+          cloudVersionRef.current += 1;
+          setCloudLastSynced(new Date().toLocaleTimeString());
+        })
+        .catch(() => {
+          // Keep local work intact even if network drops
+        });
+    }, 1500);
+    return () => {
+      if (cloudSyncTimerRef.current !== null) {
+        window.clearTimeout(cloudSyncTimerRef.current);
+        cloudSyncTimerRef.current = null;
+      }
+    };
+  }, [network, cloudProjectId, cloudUser, cloudAutoSync, cloudRole, lang]);
+
+  const handleCloudPublishCurrent = useCallback(async () => {
+    if (!cloudUser) return;
+    setCloudSyncBusy(true);
+    setCloudError(null);
+    try {
+      const newId = sanitizeCollabId(`${network.name || 'indopanet'}-${Date.now().toString(36)}`, 'ipn');
+      const inp = exportToInp(network);
+      const savedId = await createOrSaveCloudProject({
+        id: newId,
+        name: network.name || 'Indopanet Project',
+        description: network.description || '',
+        basemap,
+        flowUnits: network.options.flowUnits,
+        headlossFormula: network.options.headlossFormula,
+        nodeCount: Object.keys(network.nodes).length,
+        linkCount: Object.keys(network.links).length,
+        inpContent: inp,
+        isPublic: false,
+      });
+      cloudSeenPatchIdsRef.current = new Set();
+      cloudBaseNetworkRef.current = JSON.parse(JSON.stringify(network)) as HydraulicNetwork;
+      cloudVersionRef.current = 1;
+      setCloudProjectId(savedId);
+      setCloudProjectName(network.name || savedId);
+      setCloudRole('owner');
+      setCloudIsPublic(false);
+      setCloudLastSynced(new Date().toLocaleTimeString());
+      await refreshCloudProjects();
+      showToast(lang === 'en' ? `Published to cloud: ${savedId}` : `Diunggah ke cloud: ${savedId}`);
+    } catch (err) {
+      setCloudError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCloudSyncBusy(false);
+    }
+  }, [cloudUser, network, basemap, refreshCloudProjects, lang, showToast]);
+
+  const handleCloudOpenProject = useCallback(
+    async (projectId: string) => {
+      setCloudSyncBusy(true);
+      setCloudError(null);
+      try {
+        const proj = await loadCloudProjectById(projectId);
+        if (!proj) {
+          setCloudError(lang === 'en' ? 'Cloud project not found.' : 'Proyek cloud tidak ditemukan.');
+          return;
+        }
+        const parsed = parseInpFile(proj.inpContent, `${proj.name}.inp`);
+        cloudApplyingRemoteRef.current = true;
+        cloudSeenPatchIdsRef.current = new Set();
+        commitNetwork(() => ({
+          ...parsed,
+          id: proj.id,
+          name: proj.name,
+          description: proj.description,
+        }));
+        cloudBaseNetworkRef.current = JSON.parse(JSON.stringify(parsed)) as HydraulicNetwork;
+        cloudVersionRef.current = 1;
+        setCloudProjectId(proj.id);
+        setCloudProjectName(proj.name);
+        setCloudRole(proj.role);
+        setCloudIsPublic(proj.isPublic);
+        setCloudLastSynced(new Date().toLocaleTimeString());
+        window.setTimeout(() => {
+          cloudApplyingRemoteRef.current = false;
+        }, 120);
+        showToast(lang === 'en' ? `Opened cloud project: ${proj.name}` : `Membuka proyek cloud: ${proj.name}`);
+      } catch (err) {
+        setCloudError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setCloudSyncBusy(false);
+      }
+    },
+    [commitNetwork, lang, showToast]
+  );
+
+  const handleCloudCursorMove = useCallback(
+    (lat: number, lng: number) => {
+      if (!cloudProjectId || !cloudUser || !cloudLiveCursor) return;
+      const now = Date.now();
+      if (now - cloudLastPresenceAtRef.current < 2500) return;
+      cloudLastPresenceAtRef.current = now;
+      const selId = selectedAssets[0]?.id;
+      void publishMyPresence(cloudProjectId, {
+        lat,
+        lng,
+        selectedAssetId: selId,
+        lockedAssetId: selId && cloudRole !== 'viewer' ? selId : undefined,
+      }).catch(() => {});
+    },
+    [cloudProjectId, cloudUser, cloudLiveCursor, selectedAssets, cloudRole]
+  );
+
+  const cloudRemoteCursors = useMemo(
+    () =>
+      cloudLiveCursor || cloudProjectId
+        ? cloudPresences.filter((p) => p.userId !== cloudUser?.uid && Date.now() - p.updatedAtMs < 60_000)
+        : [],
+    [cloudLiveCursor, cloudProjectId, cloudPresences, cloudUser?.uid]
+  );
+
+  const cloudActiveLocks = useMemo(
+    () => (cloudUser ? getActiveAssetLocks(cloudPresences, cloudUser.uid) : []),
+    [cloudPresences, cloudUser]
+  );
+
+  const cloudSelectedAssetLockBanner = useMemo(() => {
+    if (!cloudProjectId || selectedAssets.length === 0) return null;
+    const lock = findActiveLockForAsset(cloudActiveLocks, selectedAssets[0]?.id);
+    if (!lock) return null;
+    return lang === 'en'
+      ? `Asset ${lock.assetId} is currently being viewed/edited by ${lock.ownerName}. Coordinate edits to avoid conflicts.`
+      : `Aset ${lock.assetId} sedang dibuka/diedit oleh ${lock.ownerName}. Koordinasikan perubahan agar tidak bentrok.`;
+  }, [cloudProjectId, cloudActiveLocks, selectedAssets, lang]);
 
   const handleChangeScadaConfig = useCallback((next: ScadaPollingConfig) => {
+    if (scadaConfig.transport !== next.transport) {
+      scadaWsRef.current?.close();
+      scadaWsRef.current = null;
+      setScadaPollingActive(false);
+    }
     setScadaConfig(next);
     saveScadaConfig(next);
     setScadaError(null);
+  }, [scadaConfig.transport]);
+
+  const handleChangeScadaTagMappings = useCallback((next: ScadaTagMapping[]) => {
+    setScadaTagMappings(next);
+    saveScadaTagMappings(next);
   }, []);
 
   const handleFetchScadaOnce = useCallback(
     async (silent = false) => {
+      const transport = scadaConfig.transport ?? 'rest';
+      if (transport === 'simulator') {
+        const tick = scadaSimTickRef.current++;
+        const rawObs = generateSimulatedScadaReadings(
+          networkRef.current,
+          scadaSimResultRef.current,
+          timestepIndexRef.current,
+          { tick, simulateAnomaly: Boolean(scadaConfig.simulateAnomaly) }
+        );
+        const mapped = applyTagMappingsAndConvert(rawObs, scadaTagMappingsRef.current);
+        const nowLabel = new Date().toLocaleTimeString('id-ID', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        });
+        setSensorObservations((prev) => mergeScadaObservations(prev, mapped));
+        setScadaLastSync(nowLabel);
+        setScadaLastCount(mapped.length);
+        setScadaError(null);
+        if (!silent) {
+          showToast(
+            lang === 'en'
+              ? `Simulator emitted ${mapped.length} sensor reading(s).`
+              : `Simulator mengirim ${mapped.length} pembacaan sensor.`
+          );
+        }
+        return;
+      }
+
+      if (transport === 'websocket' || transport === 'mqtt-ws') {
+        return;
+      }
+
       const check = validateScadaEndpointUrl(scadaConfig.endpointUrl);
       if (!check.ok) {
         setScadaError(lang === 'en' ? check.reasonEn : check.reasonId);
@@ -3944,14 +4492,15 @@ export default function App() {
       setScadaError(null);
       try {
         const { observations, fetchedAt } = await fetchScadaObservations(check.url, 10000);
-        setSensorObservations((prev) => mergeScadaObservations(prev, observations));
+        const mapped = applyTagMappingsAndConvert(observations, scadaTagMappingsRef.current);
+        setSensorObservations((prev) => mergeScadaObservations(prev, mapped));
         setScadaLastSync(fetchedAt);
-        setScadaLastCount(observations.length);
+        setScadaLastCount(mapped.length);
         if (!silent) {
           showToast(
             lang === 'en'
-              ? `SCADA synced: ${observations.length} sensor reading(s).`
-              : `SCADA tersinkron: ${observations.length} pembacaan sensor.`
+              ? `SCADA synced: ${mapped.length} sensor reading(s).`
+              : `SCADA tersinkron: ${mapped.length} pembacaan sensor.`
           );
         }
       } catch (err) {
@@ -3970,12 +4519,46 @@ export default function App() {
         setScadaFetching(false);
       }
     },
-    [scadaConfig.endpointUrl, lang, showToast]
+    [scadaConfig.transport, scadaConfig.endpointUrl, scadaConfig.simulateAnomaly, lang, showToast]
   );
 
   const handleToggleScadaPolling = useCallback(() => {
+    const transport = scadaConfig.transport ?? 'rest';
     if (scadaPollingActive) {
+      scadaWsRef.current?.close();
+      scadaWsRef.current = null;
       setScadaPollingActive(false);
+      return;
+    }
+    if (transport === 'websocket') {
+      const check = validateScadaWebSocketUrl(scadaConfig.endpointUrl);
+      if (!check.ok) {
+        setScadaError(lang === 'en' ? check.reasonEn : check.reasonId);
+        return;
+      }
+      setScadaError(null);
+      setScadaPollingActive(true);
+      return;
+    }
+    if (transport === 'mqtt-ws') {
+      const urlCheck = validateScadaWebSocketUrl(scadaConfig.endpointUrl);
+      if (!urlCheck.ok) {
+        setScadaError(lang === 'en' ? urlCheck.reasonEn : urlCheck.reasonId);
+        return;
+      }
+      const topicCheck = validateMqttTopicFilter(scadaConfig.mqttTopic ?? DEFAULT_MQTT_TOPIC);
+      if (!topicCheck.ok) {
+        setScadaError(lang === 'en' ? topicCheck.reasonEn : topicCheck.reasonId);
+        return;
+      }
+      setScadaError(null);
+      setScadaPollingActive(true);
+      return;
+    }
+    if (transport === 'simulator') {
+      setScadaError(null);
+      setScadaPollingActive(true);
+      void handleFetchScadaOnce(true);
       return;
     }
     const check = validateScadaEndpointUrl(scadaConfig.endpointUrl);
@@ -3985,16 +4568,299 @@ export default function App() {
     }
     setScadaPollingActive(true);
     void handleFetchScadaOnce(true);
-  }, [scadaPollingActive, scadaConfig.endpointUrl, lang, handleFetchScadaOnce]);
+  }, [
+    scadaPollingActive,
+    scadaConfig.transport,
+    scadaConfig.endpointUrl,
+    scadaConfig.mqttTopic,
+    lang,
+    handleFetchScadaOnce,
+  ]);
 
   useEffect(() => {
-    if (!scadaPollingActive) return;
-    const ms = Math.max(5, scadaConfig.intervalSec) * 1000;
+    if (!scadaPollingActive) {
+      scadaWsRef.current?.close();
+      scadaWsRef.current = null;
+      return;
+    }
+    const transport = scadaConfig.transport ?? 'rest';
+    if (transport === 'websocket') {
+      const check = validateScadaWebSocketUrl(scadaConfig.endpointUrl);
+      if (!check.ok) {
+        setScadaError(lang === 'en' ? check.reasonEn : check.reasonId);
+        setScadaPollingActive(false);
+        return;
+      }
+      const handle = createScadaWebSocketClient({
+        url: check.url,
+        onObservations: (obs) => {
+          const mapped = applyTagMappingsAndConvert(obs, scadaTagMappingsRef.current);
+          const nowLabel = new Date().toLocaleTimeString('id-ID', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+          });
+          setSensorObservations((prev) => mergeScadaObservations(prev, mapped));
+          setScadaLastSync(nowLabel);
+          setScadaLastCount(mapped.length);
+          setScadaError(null);
+        },
+        onStatus: (state, detail) => {
+          if (state === 'error') {
+            setScadaError(detail ?? (lang === 'en' ? 'WebSocket error.' : 'Kesalahan WebSocket.'));
+          } else if (state === 'connected') {
+            setScadaError(null);
+          }
+        },
+      });
+      scadaWsRef.current = handle;
+      return () => {
+        handle.close();
+        if (scadaWsRef.current === handle) scadaWsRef.current = null;
+      };
+    }
+
+    if (transport === 'mqtt-ws') {
+      const urlCheck = validateScadaWebSocketUrl(scadaConfig.endpointUrl);
+      if (!urlCheck.ok) {
+        setScadaError(lang === 'en' ? urlCheck.reasonEn : urlCheck.reasonId);
+        setScadaPollingActive(false);
+        return;
+      }
+      const topicCheck = validateMqttTopicFilter(scadaConfig.mqttTopic ?? DEFAULT_MQTT_TOPIC);
+      if (!topicCheck.ok) {
+        setScadaError(lang === 'en' ? topicCheck.reasonEn : topicCheck.reasonId);
+        setScadaPollingActive(false);
+        return;
+      }
+      const handle = createScadaMqttWsClient({
+        url: urlCheck.url,
+        topic: topicCheck.topic,
+        username: scadaMqttCredentials.username.trim() || undefined,
+        password: scadaMqttCredentials.password || undefined,
+        onObservations: (obs) => {
+          const mapped = applyTagMappingsAndConvert(obs, scadaTagMappingsRef.current);
+          const nowLabel = new Date().toLocaleTimeString('id-ID', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+          });
+          setSensorObservations((prev) => mergeScadaObservations(prev, mapped));
+          setScadaLastSync(nowLabel);
+          setScadaLastCount(mapped.length);
+          setScadaError(null);
+        },
+        onStatus: (state, detail) => {
+          if (state === 'error') {
+            setScadaError(
+              detail ?? (lang === 'en' ? 'MQTT WebSocket error.' : 'Kesalahan MQTT WebSocket.')
+            );
+          } else if (state === 'connected') {
+            setScadaError(null);
+          }
+        },
+      });
+      scadaWsRef.current = handle;
+      return () => {
+        handle.close();
+        if (scadaWsRef.current === handle) scadaWsRef.current = null;
+      };
+    }
+
+    const minSec = transport === 'simulator' ? 2 : 5;
+    const ms = Math.max(minSec, scadaConfig.intervalSec) * 1000;
     const timer = window.setInterval(() => {
       void handleFetchScadaOnce(true);
     }, ms);
     return () => window.clearInterval(timer);
-  }, [scadaPollingActive, scadaConfig.intervalSec, handleFetchScadaOnce]);
+  }, [
+    scadaPollingActive,
+    scadaConfig.transport,
+    scadaConfig.endpointUrl,
+    scadaConfig.mqttTopic,
+    scadaConfig.intervalSec,
+    scadaMqttCredentials.username,
+    scadaMqttCredentials.password,
+    lang,
+    handleFetchScadaOnce,
+  ]);
+
+  // Load persisted SCADA incident replay sessions from IndexedDB on mount
+  useEffect(() => {
+    let active = true;
+    void listReplaySessions().then((rows) => {
+      if (active) setScadaSavedReplaySessions(rows);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const recordScadaSnapshot = useCallback(
+    (obsList: SensorObservation[], customLabel?: string) => {
+      const currentSess = scadaRecordingRef.current;
+      if (!currentSess || obsList.length === 0) return;
+      const cal = computeCalibrationProposals(
+        networkRef.current,
+        scadaSimResultRef.current,
+        timestepIndexRef.current,
+        obsList
+      );
+      const anomalies = detectScadaAnomalies(cal.comparisons);
+      const { session: nextSession } = appendFrameToSession(
+        currentSess,
+        obsList,
+        anomalies,
+        customLabel
+      );
+      scadaRecordingRef.current = nextSession;
+      setScadaRecordingSession(nextSession);
+      setScadaSavedReplaySessions((prev) => [
+        nextSession,
+        ...prev.filter((s) => s.id !== nextSession.id),
+      ]);
+      void saveReplaySession(nextSession);
+    },
+    []
+  );
+
+  // Auto-append frame whenever live telemetry arrives while recording
+  const prevRecordedSyncRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!scadaRecordingActive || !scadaLastSync || sensorObservations.length === 0) return;
+    const key = `${scadaLastSync}:${sensorObservations.map((o) => `${o.id}=${o.value}`).join(',')}`;
+    if (prevRecordedSyncRef.current === key) return;
+    prevRecordedSyncRef.current = key;
+    recordScadaSnapshot(sensorObservations);
+  }, [scadaRecordingActive, scadaLastSync, sensorObservations, recordScadaSnapshot]);
+
+  const handleToggleScadaRecording = useCallback(() => {
+    if (scadaRecordingActive) {
+      const curr = scadaRecordingRef.current;
+      if (curr) {
+        const finalized: ScadaIncidentSession = {
+          ...curr,
+          status: 'completed',
+          updatedAt: new Date().toISOString(),
+        };
+        scadaRecordingRef.current = null;
+        setScadaRecordingSession(null);
+        setScadaSavedReplaySessions((prev) =>
+          finalized.frames.length > 0
+            ? [finalized, ...prev.filter((s) => s.id !== finalized.id)]
+            : prev.filter((s) => s.id !== finalized.id)
+        );
+        if (finalized.frames.length > 0) {
+          void saveReplaySession(finalized);
+        } else {
+          void deleteReplaySession(finalized.id);
+        }
+      }
+      setScadaRecordingActive(false);
+      return;
+    }
+
+    const created = createScadaIncidentSession({
+      networkId: network.id,
+      networkName: network.name,
+      transport: scadaConfig.transport ?? 'simulator',
+    });
+    scadaRecordingRef.current = created;
+    setScadaRecordingSession(created);
+    setScadaRecordingActive(true);
+    setActiveReplaySessionId(null);
+    setIsPlayingReplay(false);
+    if (sensorObservations.length > 0) {
+      if (scadaLastSync) {
+        prevRecordedSyncRef.current = `${scadaLastSync}:${sensorObservations.map((o) => `${o.id}=${o.value}`).join(',')}`;
+      }
+      recordScadaSnapshot(sensorObservations);
+    }
+  }, [
+    scadaRecordingActive,
+    scadaLastSync,
+    network.id,
+    network.name,
+    scadaConfig.transport,
+    sensorObservations,
+    recordScadaSnapshot,
+  ]);
+
+  const handleSelectReplaySession = useCallback((sessionId: string | null) => {
+    setIsPlayingReplay(false);
+    setReplayFrameIndex(0);
+    setActiveReplaySessionId(sessionId);
+    if (sessionId) {
+      setScadaRecordingActive(false);
+      setScadaPollingActive(false);
+    }
+  }, []);
+
+  const handleDeleteReplaySession = useCallback(
+    (sessionId: string) => {
+      if (activeReplaySessionId === sessionId) {
+        setActiveReplaySessionId(null);
+        setIsPlayingReplay(false);
+        setReplayFrameIndex(0);
+      }
+      setScadaSavedReplaySessions((prev) => prev.filter((s) => s.id !== sessionId));
+      void deleteReplaySession(sessionId);
+    },
+    [activeReplaySessionId]
+  );
+
+  const handleImportReplaySessionJson = useCallback(
+    (rawJson: string) => {
+      const parsed = parseIncidentSessionJson(rawJson);
+      if (!parsed) {
+        showToast(
+          lang === 'en'
+            ? 'Invalid SCADA replay JSON format.'
+            : 'Format JSON rekaman SCADA tidak valid.'
+        );
+        return;
+      }
+      setScadaSavedReplaySessions((prev) => [
+        parsed,
+        ...prev.filter((s) => s.id !== parsed.id),
+      ]);
+      void saveReplaySession(parsed);
+      setActiveReplaySessionId(parsed.id);
+      setReplayFrameIndex(0);
+      setIsPlayingReplay(false);
+    },
+    [lang, showToast]
+  );
+
+  const activeReplaySession = useMemo(
+    () => scadaSavedReplaySessions.find((s) => s.id === activeReplaySessionId) ?? null,
+    [scadaSavedReplaySessions, activeReplaySessionId]
+  );
+
+  useEffect(() => {
+    if (!isPlayingReplay || !activeReplaySession || activeReplaySession.frames.length <= 1) {
+      return;
+    }
+    const ms = Math.max(200, Math.round(900 / replaySpeed));
+    const timer = window.setInterval(() => {
+      setReplayFrameIndex((prev) => {
+        if (prev >= activeReplaySession.frames.length - 1) {
+          setIsPlayingReplay(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, ms);
+    return () => window.clearInterval(timer);
+  }, [isPlayingReplay, activeReplaySession, replaySpeed]);
+
+  const displayedSensorObservations = useMemo(() => {
+    if (activeReplaySession && activeReplaySession.frames.length > 0) {
+      const safeIdx = Math.min(replayFrameIndex, activeReplaySession.frames.length - 1);
+      return activeReplaySession.frames[safeIdx].observations;
+    }
+    return sensorObservations;
+  }, [activeReplaySession, replayFrameIndex, sensorObservations]);
 
   const currentTimestep = simResult?.timesteps[timestepIndex] ?? simResult?.timesteps[0];
 
@@ -4457,6 +5323,41 @@ export default function App() {
               : `Berkas CAD "${slug}_utm_${stats.utmZoneId}.dxf" diekspor (${stats.entityCount} entitas, UTM ${stats.utmZoneId}).`
           );
         }}
+        onExportKml={async () => {
+          const { exportNetworkToKml } = await import('./engine/kmlCodec');
+          const { kmlText, stats } = exportNetworkToKml(network, {
+            timestep: currentTimestep,
+            includeCustomerPoints: true,
+            includeZones: true,
+          });
+          const slug = network.name.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'indopanet';
+          downloadTextFile(
+            `${slug}.kml`,
+            kmlText,
+            'application/vnd.google-earth.kml+xml;charset=utf-8'
+          );
+          showToast(
+            lang === 'en'
+              ? `Google Earth KML "${slug}.kml" exported (${stats.linkCount} links, ${stats.nodeCount} nodes).`
+              : `Google Earth "${slug}.kml" diekspor (${stats.linkCount} link, ${stats.nodeCount} node).`
+          );
+        }}
+        onExportKmz={async () => {
+          const { buildKmzFromKml, exportNetworkToKml } = await import('./engine/kmlCodec');
+          const { kmlText, stats } = exportNetworkToKml(network, {
+            timestep: currentTimestep,
+            includeCustomerPoints: true,
+            includeZones: true,
+          });
+          const kmzBytes = buildKmzFromKml(kmlText);
+          const slug = network.name.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'indopanet';
+          downloadBinaryFile(`${slug}.kmz`, kmzBytes, 'application/vnd.google-earth.kmz');
+          showToast(
+            lang === 'en'
+              ? `Google Earth KMZ "${slug}.kmz" exported (${stats.linkCount} links, ${stats.nodeCount} nodes).`
+              : `Google Earth "${slug}.kmz" diekspor (${stats.linkCount} link, ${stats.nodeCount} node).`
+          );
+        }}
         onExportExecutivePdf={async () => {
           if (!simResult) return;
           const { exportExecutiveReportPdf } = await import('./services/executivePdfExporter');
@@ -4493,6 +5394,9 @@ export default function App() {
         showAiAgent={!isDesktopRuntime}
         aiAgentOpen={aiAgentOpen}
         onToggleAiAgent={() => setAiAgentOpen((v) => !v)}
+        onOpenCloudCollab={() => setCloudCollabOpen(true)}
+        cloudConnected={Boolean(cloudProjectId && cloudUser)}
+        cloudPeerCount={cloudRemoteCursors.length}
         onOpenDonateModal={() => setDonateModalOpen(true)}
         onOpenFeedbackModal={() => setFeedbackModalOpen(true)}
         onTogglePlayEps={() => setIsPlayingEps((p) => !p)}
@@ -4621,11 +5525,19 @@ export default function App() {
                 userDem={userDem}
                 gisOverlay={gisOverlay}
                 customMapLayers={customMapLayers}
-                sensorObservations={sensorObservations}
+                sensorObservations={displayedSensorObservations}
                 highlightedCriticality={highlightedCriticalityProp}
                 heatmapConfig={heatmapConfig}
                 heatmapDeltaReport={scenarioDeltaReport}
                 focusTarget={focusTarget}
+                remoteCursors={cloudRemoteCursors}
+                spatialComments={cloudProjectId ? cloudComments : []}
+                onMapCursorMoveLatLng={cloudLiveCursor && cloudProjectId ? handleCloudCursorMove : undefined}
+                onSelectSpatialComment={(commentId) => {
+                  setCloudFocusedCommentId(commentId);
+                  setCloudModalTab('comments');
+                  setCloudCollabOpen(true);
+                }}
                 onViewportChange={setCurrentViewport}
                 onToggleDisplayCrs={handleToggleDisplayCrs}
                 linkEditMode={linkEditMode}
@@ -4650,7 +5562,7 @@ export default function App() {
                 onMovePipeVertex={handleMovePipeVertex}
                 onDeletePipeVertex={handleDeletePipeVertex}
                 onStatusToast={showToast}
-                bannerMessage={null}
+                bannerMessage={cloudSelectedAssetLockBanner}
                 onDismissBanner={handleDismissBanner}
                 onShowElevationProfile={handleShowElevationProfile}
                 activeElevationProfileLinkIds={elevationProfileLinkIds}
@@ -4733,7 +5645,7 @@ export default function App() {
             highlightedCriticalityLinkId={highlightedCriticality?.targetLinkId ?? null}
             onHighlightCriticality={setHighlightedCriticality}
             onSimulateIsolationClose={handleSimulateIsolationClose}
-            sensorObservations={sensorObservations}
+            sensorObservations={displayedSensorObservations}
             onImportSensorPrompt={() => calibrationSensorRef.current?.click()}
             onUpdateObservationValue={(obsId, nextVal) =>
               setSensorObservations((prev) =>
@@ -4753,6 +5665,36 @@ export default function App() {
             scadaError={scadaError}
             onFetchScadaOnce={() => void handleFetchScadaOnce(false)}
             onToggleScadaPolling={handleToggleScadaPolling}
+            scadaTagMappings={scadaTagMappings}
+            onChangeScadaTagMappings={handleChangeScadaTagMappings}
+            scadaMqttCredentials={scadaMqttCredentials}
+            onChangeScadaMqttCredentials={setScadaMqttCredentials}
+            scadaReplayProps={{
+              isRecording: scadaRecordingActive,
+              recordingSession: scadaRecordingSession,
+              savedSessions: scadaSavedReplaySessions,
+              activeReplaySessionId,
+              replayFrameIndex,
+              isPlayingReplay,
+              playbackSpeed: replaySpeed,
+              onToggleRecording: handleToggleScadaRecording,
+              onCaptureFrameNow: () => recordScadaSnapshot(sensorObservations),
+              onSelectReplaySession: handleSelectReplaySession,
+              onSetReplayFrameIndex: (idx) => {
+                setIsPlayingReplay(false);
+                setReplayFrameIndex(idx);
+              },
+              onTogglePlayReplay: () => {
+                if (!activeReplaySession || activeReplaySession.frames.length <= 1) return;
+                if (replayFrameIndex >= activeReplaySession.frames.length - 1) {
+                  setReplayFrameIndex(0);
+                }
+                setIsPlayingReplay((v) => !v);
+              },
+              onChangePlaybackSpeed: setReplaySpeed,
+              onDeleteReplaySession: handleDeleteReplaySession,
+              onImportReplaySessionJson: handleImportReplaySessionJson,
+            }}
             scriptOutput={scriptOutput}
             scenarios={scenarios}
             activeScenarioId={activeScenarioId}
@@ -4774,6 +5716,7 @@ export default function App() {
             criticalBatchResults={criticalBatchResults}
             onSaveBatchScenario={handleSaveBatchScenario}
             onSaveAllBatchScenarios={handleSaveAllBatchScenarios}
+            onSaveCrisisScenario={handleSaveCrisisScenario}
             onExportScenarioAsProject={(sc) => {
               const parsed = parseInpFile(sc.inpContent, `${network.name} - ${sc.name}`);
               const slug = `${network.name}_${sc.name}`.toLowerCase().replace(/[^a-z0-9]+/g, '_');
@@ -5195,6 +6138,50 @@ export default function App() {
                   : `${allocatedCount} titik pelanggan berhasil dialokasikan ke jaringan.`
               );
             }}
+            onExecuteAllocationReport={(report, { activateCustomerScenario }) => {
+              commitNetwork((prev) => {
+                const nextOptions = report.writesToJunctions
+                  ? {
+                      ...prev.options,
+                      demandIncludeCustomerPoints: false,
+                    }
+                  : activateCustomerScenario && prev.options.demandIncludeCustomerPoints === false
+                    ? {
+                        ...prev.options,
+                        demandIncludeCustomerPoints: true,
+                      }
+                    : prev.options;
+                return {
+                  ...prev,
+                  customerPoints: report.updated,
+                  nodes: report.writesToJunctions ? report.updatedNodes : prev.nodes,
+                  options: nextOptions,
+                };
+              });
+              const methodSummary =
+                report.method === 'nearest-pipe-split'
+                  ? lang === 'en'
+                    ? `${report.splitAllocatedCount} split across 2 nodes`
+                    : `${report.splitAllocatedCount} terbagi 2 node`
+                  : report.method === 'nearest-junction'
+                    ? lang === 'en'
+                      ? 'nearest junction'
+                      : 'junction terdekat'
+                    : lang === 'en'
+                      ? 'nearest pipe endpoint'
+                      : 'ujung pipa terdekat';
+              const unallocMsg =
+                report.unallocatedCount > 0
+                  ? lang === 'en'
+                    ? ` · ${report.unallocatedCount} unallocated`
+                    : ` · ${report.unallocatedCount} tidak terjangkau`
+                  : '';
+              showToast(
+                lang === 'en'
+                  ? `${report.allocatedCount} customer point(s) allocated (${report.totalAllocatedLps.toFixed(2)} L/s · ${methodSummary}${unallocMsg}).`
+                  : `${report.allocatedCount} titik pelanggan dialokasikan (${report.totalAllocatedLps.toFixed(2)} L/s · ${methodSummary}${unallocMsg}).`
+              );
+            }}
           />
         </Suspense>
       )}
@@ -5348,12 +6335,47 @@ export default function App() {
         hasSimulation={simResult !== null}
         selectedCount={selectedAssets.length}
         customerCount={Object.keys(network.customerPoints ?? {}).length}
+        defaultUtmZone={
+          network.coordinateBounds?.preferredUtmZone &&
+          network.coordinateBounds.preferredUtmZone !== 'auto'
+            ? network.coordinateBounds.preferredUtmZone
+            : '48S'
+        }
         onClose={() => setExportGeoJsonOpen(false)}
-        onExport={({ includeResults, selectedOnly, includeCustomerPoints }) => {
+        onExport={async ({ format = 'geojson', crsCode = 'wgs84', includeResults, selectedOnly, includeCustomerPoints }) => {
           const slug = network.name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
           const selectedAssetKeys = selectedOnly
             ? new Set(selectedAssets.map((a) => `${a.kind}:${a.id}`))
             : undefined;
+          if (format === 'shapefile') {
+            const [{ exportNetworkToShapefileZip }, { makeCrsSpec }] = await Promise.all([
+              import('./engine/shapefileExporter'),
+              import('./engine/utmProjection'),
+            ]);
+            const targetCrs =
+              crsCode === 'wgs84' || crsCode === '4326'
+                ? makeCrsSpec('wgs84', '4326')
+                : crsCode === '3857'
+                  ? makeCrsSpec('web_mercator', '3857')
+                  : crsCode.startsWith('tm3:')
+                    ? makeCrsSpec('tm3', crsCode.slice(4))
+                    : makeCrsSpec('utm', crsCode.replace(/^utm:/, ''));
+            const { bytes, summary } = exportNetworkToShapefileZip(network, {
+              crs: targetCrs,
+              timestep: includeResults ? currentTimestep : undefined,
+              includeResults,
+              selectedAssetKeys,
+              includeCustomerPoints,
+              includeZones: true,
+            });
+            downloadBinaryFile(summary.fileName, bytes, 'application/zip');
+            showToast(
+              lang === 'en'
+                ? `Shapefile "${summary.fileName}" exported (${summary.layers.nodes} nodes, ${summary.layers.links} links, ${summary.crs.labelEn}).`
+                : `Shapefile "${summary.fileName}" berhasil diekspor (${summary.layers.nodes} node, ${summary.layers.links} link, ${summary.crs.labelId}).`
+            );
+            return;
+          }
           downloadTextFile(
             `${slug}.geojson`,
             exportToGeoJSON(network, {
@@ -5521,6 +6543,194 @@ export default function App() {
           />
         </Suspense>
       )}
+
+      <CloudCollabModal
+        open={cloudCollabOpen}
+        onClose={() => setCloudCollabOpen(false)}
+        lang={lang}
+        firebaseAvailable={cloudFirebaseReady}
+        user={cloudUser}
+        authBusy={cloudAuthBusy}
+        syncBusy={cloudSyncBusy}
+        activeProjectId={cloudProjectId}
+        activeProjectName={cloudProjectName}
+        activeRole={cloudRole}
+        activeIsPublic={cloudIsPublic}
+        autoSyncEnabled={cloudAutoSync}
+        liveCursorEnabled={cloudLiveCursor}
+        lastSyncedLabel={cloudLastSynced}
+        ownedProjects={cloudOwnedProjects}
+        joinedProjects={cloudJoinedProjects}
+        members={cloudMembers}
+        presences={cloudPresences}
+        activeLocks={cloudActiveLocks}
+        comments={cloudComments}
+        revisions={cloudRevisions}
+        conflicts={cloudConflicts}
+        selectedAssetId={selectedAssets[0]?.id ?? null}
+        errorMessage={cloudError}
+        onSignIn={async () => {
+          setCloudAuthBusy(true);
+          setCloudError(null);
+          try {
+            const u = await signInWithGoogleCollab();
+            setCloudUser(u);
+          } catch (err) {
+            setCloudError(err instanceof Error ? err.message : String(err));
+          } finally {
+            setCloudAuthBusy(false);
+          }
+        }}
+        onSignOut={async () => {
+          if (cloudProjectId) await removeMyPresence(cloudProjectId);
+          await signOutCollab();
+          setCloudUser(null);
+          setCloudProjectId(null);
+          setCloudMembers([]);
+          setCloudPresences([]);
+          setCloudComments([]);
+          setCloudRevisions([]);
+        }}
+        onToggleAutoSync={setCloudAutoSync}
+        onToggleLiveCursor={setCloudLiveCursor}
+        onPublishCurrentProject={handleCloudPublishCurrent}
+        onManualSyncNow={handleCloudManualSync}
+        onDisconnectProject={() => {
+          if (cloudProjectId) void removeMyPresence(cloudProjectId);
+          setCloudProjectId(null);
+          setCloudMembers([]);
+          setCloudPresences([]);
+          setCloudComments([]);
+          setCloudRevisions([]);
+          cloudBaseNetworkRef.current = null;
+        }}
+        onOpenCloudProject={handleCloudOpenProject}
+        onTogglePublic={async (pub) => {
+          if (!cloudProjectId) return;
+          try {
+            await setCloudProjectPublic(cloudProjectId, pub);
+            setCloudIsPublic(pub);
+          } catch (err) {
+            setCloudError(err instanceof Error ? err.message : String(err));
+          }
+        }}
+        onRefreshProjects={refreshCloudProjects}
+        onAddMember={async (uid, displayName, role) => {
+          if (!cloudProjectId) return;
+          try {
+            await addProjectMember(cloudProjectId, uid, displayName, role);
+            showToast(lang === 'en' ? `Added collaborator: ${displayName}` : `Kolaborator ditambahkan: ${displayName}`);
+          } catch (err) {
+            setCloudError(err instanceof Error ? err.message : String(err));
+          }
+        }}
+        onRemoveMember={async (uid) => {
+          if (!cloudProjectId) return;
+          try {
+            await removeProjectMember(cloudProjectId, uid);
+          } catch (err) {
+            setCloudError(err instanceof Error ? err.message : String(err));
+          }
+        }}
+        onAddComment={async (text, anchorSelected) => {
+          if (!cloudProjectId) return;
+          let lat = currentViewport?.lat ?? -6.2;
+          let lng = currentViewport?.lng ?? 106.8;
+          let assetId: string | undefined;
+          if (anchorSelected && selectedAssets[0]) {
+            const sel = selectedAssets[0];
+            assetId = sel.id;
+            if (sel.kind === 'node' && network.nodes[sel.id]) {
+              lat = network.nodes[sel.id].lat;
+              lng = network.nodes[sel.id].lng;
+            } else if (sel.kind === 'link' && network.links[sel.id]) {
+              const lk = network.links[sel.id];
+              const n1 = network.nodes[lk.fromNode];
+              const n2 = network.nodes[lk.toNode];
+              if (n1 && n2) {
+                lat = (n1.lat + n2.lat) / 2;
+                lng = (n1.lng + n2.lng) / 2;
+              }
+            }
+          }
+          try {
+            await addSpatialComment(cloudProjectId, { text, lat, lng, assetId });
+          } catch (err) {
+            setCloudError(err instanceof Error ? err.message : String(err));
+          }
+        }}
+        onToggleCommentStatus={async (commentId, nextStatus) => {
+          if (!cloudProjectId) return;
+          try {
+            await setSpatialCommentStatus(cloudProjectId, commentId, nextStatus);
+          } catch (err) {
+            setCloudError(err instanceof Error ? err.message : String(err));
+          }
+        }}
+        onDeleteComment={async (commentId) => {
+          if (!cloudProjectId) return;
+          try {
+            await deleteSpatialComment(cloudProjectId, commentId);
+          } catch (err) {
+            setCloudError(err instanceof Error ? err.message : String(err));
+          }
+        }}
+        onFocusComment={(comment) => {
+          setFocusTarget({ lat: comment.lat, lng: comment.lng, zoom: 18, ts: Date.now() });
+          setCloudCollabOpen(false);
+        }}
+        onCreateRevision={async (label, notes) => {
+          if (!cloudProjectId || !cloudUser) return;
+          setCloudSyncBusy(true);
+          try {
+            const rev = createRevisionSnapshot(cloudProjectId, network, {
+              label,
+              notes,
+              authorId: cloudUser.uid,
+              authorName: cloudUser.displayName || cloudUser.email?.split('@')[0] || 'Engineer',
+            });
+            await saveProjectRevision(rev);
+            setCloudRevisions((prev) => [rev, ...prev]);
+            showToast(lang === 'en' ? `Revision saved: ${rev.label}` : `Revisi disimpan: ${rev.label}`);
+          } catch (err) {
+            setCloudError(err instanceof Error ? err.message : String(err));
+          } finally {
+            setCloudSyncBusy(false);
+          }
+        }}
+        onRestoreRevision={(rev) => {
+          const restored = restoreNetworkFromRevision(rev, network);
+          commitNetwork(() => restored);
+          cloudBaseNetworkRef.current = JSON.parse(JSON.stringify(restored)) as HydraulicNetwork;
+          setCloudCollabOpen(false);
+          showToast(lang === 'en' ? `Rolled back to: ${rev.label}` : `Dipulihkan ke revisi: ${rev.label}`);
+        }}
+        onClearConflicts={() => setCloudConflicts([])}
+        initialTab={cloudModalTab}
+        focusedCommentId={cloudFocusedCommentId}
+        pendingJoinProjectId={cloudPendingJoinId}
+        onDeleteCloudProject={async (projectId) => {
+          setCloudSyncBusy(true);
+          setCloudError(null);
+          try {
+            await deleteCloudProject(projectId);
+            if (cloudProjectId === projectId) {
+              setCloudProjectId(null);
+              setCloudMembers([]);
+              setCloudPresences([]);
+              setCloudComments([]);
+              setCloudRevisions([]);
+              cloudBaseNetworkRef.current = null;
+            }
+            await refreshCloudProjects();
+            showToast(lang === 'en' ? `Deleted cloud project: ${projectId}` : `Proyek cloud dihapus: ${projectId}`);
+          } catch (err) {
+            setCloudError(err instanceof Error ? err.message : String(err));
+          } finally {
+            setCloudSyncBusy(false);
+          }
+        }}
+      />
 
       {/* Keyboard Shortcuts Modal */}
       {shortcutsOpen && (

@@ -95,6 +95,16 @@ import {
   MULTI_SERIES_PALETTE,
 } from '../engine/analysisCharts';
 import { CalibrationScatterPlot } from './CalibrationScatterPlot';
+import {
+  ScadaAnomalyBanner,
+  ScadaControlPanel,
+  SensorSparklineSvg,
+} from './ScadaTelemetryControls';
+import { detectScadaAnomalies, ScadaTagMapping } from '../engine/scadaStreamAdapter';
+import { ScadaIncidentSession } from '../engine/scadaReplay';
+import { ScadaReplayPanel } from './ScadaReplayPanel';
+import { CrisisSimulationPanel } from './CrisisSimulationPanel';
+import { CrisisSimulationReport } from '../engine/crisisEngine';
 
 export type BottomPanelTab =
   | 'tables'
@@ -103,6 +113,7 @@ export type BottomPanelTab =
   | 'fireflow'
   | 'criticality'
   | 'calibration'
+  | 'crisis'
   | 'scripts'
   | 'scenarios'
   | 'boq';
@@ -150,6 +161,27 @@ export interface BottomWorkspacePanelProps {
   scadaError?: string | null;
   onFetchScadaOnce?: () => void;
   onToggleScadaPolling?: () => void;
+  scadaTagMappings?: ScadaTagMapping[];
+  onChangeScadaTagMappings?: (next: ScadaTagMapping[]) => void;
+  scadaMqttCredentials?: { username: string; password: string };
+  onChangeScadaMqttCredentials?: (next: { username: string; password: string }) => void;
+  scadaReplayProps?: {
+    isRecording: boolean;
+    recordingSession: ScadaIncidentSession | null;
+    savedSessions: ScadaIncidentSession[];
+    activeReplaySessionId: string | null;
+    replayFrameIndex: number;
+    isPlayingReplay: boolean;
+    playbackSpeed: 1 | 2 | 4;
+    onToggleRecording: () => void;
+    onCaptureFrameNow: () => void;
+    onSelectReplaySession: (sessionId: string | null) => void;
+    onSetReplayFrameIndex: (idx: number) => void;
+    onTogglePlayReplay: () => void;
+    onChangePlaybackSpeed: (speed: 1 | 2 | 4) => void;
+    onDeleteReplaySession: (sessionId: string) => void;
+    onImportReplaySessionJson: (rawJson: string) => void;
+  };
   scriptOutput: ScriptExecutionResult | null;
   scenarios: ScenarioRecord[];
   activeScenarioId?: string | null;
@@ -168,6 +200,7 @@ export interface BottomWorkspacePanelProps {
   criticalBatchResults?: CriticalBatchResult[] | null;
   onSaveBatchScenario?: (item: CriticalBatchResult) => void;
   onSaveAllBatchScenarios?: () => void;
+  onSaveCrisisScenario?: (report: CrisisSimulationReport) => void;
   elevationSource?: ElevationSourceId;
   datumOffsetM?: number;
   userDem?: UserDemLayerConfig | null;
@@ -279,11 +312,17 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
   scadaError = null,
   onFetchScadaOnce,
   onToggleScadaPolling,
+  scadaTagMappings = [],
+  onChangeScadaTagMappings,
+  scadaMqttCredentials,
+  onChangeScadaMqttCredentials,
+  scadaReplayProps,
   onRunCriticalBatch,
   isRunningCriticalBatch = false,
   criticalBatchResults = null,
   onSaveBatchScenario,
   onSaveAllBatchScenarios,
+  onSaveCrisisScenario,
   onUpdateNetwork,
 }) => {
   const [localBoqSettings, setLocalBoqSettings] = useState<BoqSettings>(() =>
@@ -608,6 +647,19 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
     [isOpen, activeTab, network, simResult, timestepIndex, sensorObservations]
   );
 
+  const scadaAnomalies = useMemo(
+    () =>
+      isOpen && activeTab === 'calibration'
+        ? detectScadaAnomalies(calibrationAnalysis.comparisons)
+        : [],
+    [isOpen, activeTab, calibrationAnalysis.comparisons]
+  );
+
+  const obsById = useMemo(
+    () => new Map(sensorObservations.map((o) => [o.id, o])),
+    [sensorObservations]
+  );
+
   const counts = useMemo(() => {
     if (!isOpen) {
       return {
@@ -672,6 +724,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
               { id: 'fireflow', label: isEn ? 'Fire Flow' : 'Aliran Pemadam', icon: Flame },
               { id: 'criticality', label: isEn ? 'Valve Criticality' : 'Kekritisan Katup', icon: ShieldAlert },
               { id: 'calibration', label: isEn ? 'Calibration' : 'Kalibrasi', icon: SlidersHorizontal },
+              { id: 'crisis', label: isEn ? 'AI Crisis' : 'Darurat AI', icon: AlertTriangle },
               { id: 'scripts', label: isEn ? 'Script output' : 'Output Skrip', icon: Terminal },
               { id: 'scenarios', label: `${isEn ? 'Scenarios' : 'Skenario'} (${scenarios.length})`, icon: GitBranch },
               { id: 'boq', label: isEn ? 'BoQ / Cost' : 'RAB / BoQ', icon: Calculator },
@@ -2767,106 +2820,37 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
             )}
 
             {showScadaPanel && scadaConfig && onChangeScadaConfig && (
-              <div
-                data-testid="scada-polling-panel"
-                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 p-2.5 space-y-1.5"
-              >
-                <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                  <input
-                    type="url"
-                    data-testid="scada-url-input"
-                    value={scadaConfig.endpointUrl}
-                    onChange={(e) =>
-                      onChangeScadaConfig({ ...scadaConfig, endpointUrl: e.target.value })
-                    }
-                    placeholder="https://scada.pdam.local/api/telemetry"
-                    className="flex-1 min-w-[220px] px-2.5 py-1 font-mono bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded"
-                  />
-                  <label className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
-                    <span>{isEn ? 'Interval (s):' : 'Interval (dtk):'}</span>
-                    <input
-                      type="number"
-                      data-testid="scada-interval-input"
-                      min={5}
-                      max={3600}
-                      step={5}
-                      value={scadaConfig.intervalSec}
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        if (Number.isFinite(v)) {
-                          onChangeScadaConfig({
-                            ...scadaConfig,
-                            intervalSec: Math.max(5, Math.min(3600, Math.round(v))),
-                          });
-                        }
-                      }}
-                      className="w-16 px-1.5 py-1 font-mono tabular-nums bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded"
-                    />
-                  </label>
-                  {onFetchScadaOnce && (
-                    <button
-                      type="button"
-                      data-testid="scada-fetch-now-btn"
-                      disabled={scadaFetching}
-                      onClick={onFetchScadaOnce}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-sky-400 font-semibold text-slate-700 dark:text-slate-200 disabled:opacity-50"
-                    >
-                      {scadaFetching && <Loader2 className="w-3 h-3 animate-spin" />}
-                      {isEn ? 'Pull Now' : 'Tarik Sekarang'}
-                    </button>
-                  )}
-                  {onToggleScadaPolling && (
-                    <button
-                      type="button"
-                      data-testid="scada-toggle-poll-btn"
-                      onClick={onToggleScadaPolling}
-                      className={`px-2.5 py-1 rounded font-semibold text-white transition-colors ${
-                        scadaPollingActive
-                          ? 'bg-rose-600 hover:bg-rose-700'
-                          : 'bg-emerald-600 hover:bg-emerald-700'
-                      }`}
-                    >
-                      {scadaPollingActive
-                        ? isEn
-                          ? 'Stop Polling'
-                          : 'Hentikan'
-                        : isEn
-                          ? 'Start Polling'
-                          : 'Mulai Polling'}
-                    </button>
-                  )}
-                </div>
+              <ScadaControlPanel
+                lang={lang}
+                network={network}
+                scadaConfig={scadaConfig}
+                onChangeScadaConfig={onChangeScadaConfig}
+                scadaPollingActive={scadaPollingActive}
+                scadaFetching={scadaFetching}
+                scadaLastSync={scadaLastSync}
+                scadaLastCount={scadaLastCount}
+                scadaError={scadaError}
+                scadaTagMappings={scadaTagMappings}
+                onChangeTagMappings={onChangeScadaTagMappings}
+                onFetchScadaOnce={onFetchScadaOnce}
+                onToggleScadaPolling={onToggleScadaPolling}
+                mqttCredentials={scadaMqttCredentials}
+                onChangeMqttCredentials={onChangeScadaMqttCredentials}
+              />
+            )}
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
-                  <span className="font-mono text-slate-500 dark:text-slate-400">
-                    {isEn
-                      ? 'JSON: { "readings": [{ "nodeId": "J-1", "metric": "pressure", "value": 24.5 }] }'
-                      : 'JSON: { "readings": [{ "nodeId": "J-1", "metric": "pressure", "value": 24.5 }] }'}
-                  </span>
-                  {scadaError ? (
-                    <span
-                      data-testid="scada-status-error"
-                      className="font-medium text-rose-600 dark:text-rose-400"
-                    >
-                      {scadaError}
-                    </span>
-                  ) : scadaLastSync ? (
-                    <span
-                      data-testid="scada-status-ok"
-                      className="font-mono tabular-nums text-emerald-700 dark:text-emerald-300"
-                    >
-                      {isEn ? 'Last sync:' : 'Sinkron terakhir:'} {scadaLastSync} ({scadaLastCount}{' '}
-                      {isEn ? 'readings' : 'sensor'})
-                    </span>
-                  ) : (
-                    <span className="text-slate-500 dark:text-slate-400">
-                      {isEn
-                        ? 'Enter an HTTP(S) CORS-enabled SCADA/IoT JSON gateway URL.'
-                        : 'Masukkan URL gateway JSON SCADA/IoT HTTP(S) yang mendukung CORS.'}
-                    </span>
-                  )}
-                </div>
-              </div>
+            <ScadaAnomalyBanner
+              anomalies={scadaAnomalies}
+              lang={lang}
+              onSelectAsset={(kind, id) => onSelectAsset(kind, id)}
+            />
+
+            {scadaReplayProps && (showScadaPanel || scadaReplayProps.savedSessions.length > 0 || scadaReplayProps.isRecording || scadaReplayProps.activeReplaySessionId) && (
+              <ScadaReplayPanel
+                lang={lang}
+                hasObservations={sensorObservations.length > 0}
+                {...scadaReplayProps}
+              />
             )}
 
             {autoCalResult && (
@@ -2913,6 +2897,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                         <th className="py-1.5 px-2">{isEn ? 'Observed (Edit)' : 'Observasi (Edit)'}</th>
                         <th className="py-1.5 px-2">{isEn ? 'Simulated' : 'Simulasi'}</th>
                         <th className="py-1.5 px-2">{isEn ? 'Residual' : 'Selisih'}</th>
+                        <th className="py-1.5 px-2">{isEn ? 'Trend' : 'Tren'}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -2924,9 +2909,13 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                               ? isEn
                                 ? 'Pressure'
                                 : 'Tekanan'
-                              : isEn
-                                ? 'Flow'
-                                : 'Debit'}
+                              : row.metric === 'head'
+                                ? 'HGL'
+                                : row.metric === 'level'
+                                  ? 'Level'
+                                  : isEn
+                                    ? 'Flow'
+                                    : 'Debit'}
                           </td>
                           <td className="py-1 px-2">
                             <input
@@ -2943,10 +2932,26 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                           <td className="py-1 px-2">{row.simulated.toFixed(2)}</td>
                           <td
                             className={`py-1 px-2 font-semibold ${
-                              Math.abs(row.residual) > 2 ? 'text-amber-600' : 'text-emerald-600'
+                              Math.abs(row.residual) >= 4
+                                ? 'text-rose-600'
+                                : Math.abs(row.residual) >= 2
+                                  ? 'text-amber-600'
+                                  : 'text-emerald-600'
                             }`}
                           >
                             {row.residual > 0 ? `+${row.residual.toFixed(2)}` : row.residual.toFixed(2)}
+                          </td>
+                          <td className="py-1 px-2">
+                            <SensorSparklineSvg
+                              series={obsById.get(row.observationId)?.series}
+                              color={
+                                Math.abs(row.residual) >= 4
+                                  ? '#e11d48'
+                                  : Math.abs(row.residual) >= 2
+                                    ? '#d97706'
+                                    : '#059669'
+                              }
+                            />
                           </td>
                         </tr>
                       ))}
@@ -3520,6 +3525,33 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
               </div>
             )}
           </div>
+        )}
+
+        {activeTab === 'crisis' && (
+          <CrisisSimulationPanel
+            lang={lang}
+            network={network}
+            simResult={simResult}
+            timestepIndex={timestepIndex}
+            onSelectAsset={onSelectAsset}
+            onHighlightCrisis={(payload) =>
+              onHighlightCriticality(
+                payload
+                  ? {
+                      targetLinkId: payload.targetLinkId,
+                      targetLabel: payload.targetLinkId || (isEn ? 'Crisis Area' : 'Area Krisis'),
+                      isolatedNodeIds: payload.isolatedNodeIds,
+                      isolatedLinkIds: payload.isolatedLinkIds,
+                      affectedCustomerIds: [],
+                      unservedDemand: 0,
+                      percentDemandLost: 0,
+                      severity: payload.isolatedNodeIds.length > 0 ? 'Tinggi' : 'Rendah',
+                    }
+                  : null
+              )
+            }
+            onSaveCrisisScenario={onSaveCrisisScenario}
+          />
         )}
 
         {activeTab === 'boq' && (

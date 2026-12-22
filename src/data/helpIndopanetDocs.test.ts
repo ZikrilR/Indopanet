@@ -198,3 +198,59 @@ test('PDF manual generator builds >= 100 pages with resolved TOC, on-image red a
   assert.ok(res.byteSize > 100_000, `Expected substantial PDF byte size, got ${res.byteSize}`);
 });
 
+test('Stage 3 sync: docs match live codebase counts, AI router, 17 UTM zones, exports, and neutral copy', async () => {
+  const serializedModules = JSON.stringify(HELP_INDOPANET_MODULES);
+  const pdfContent = await import('./help/indopanetPdfContent');
+  const serializedPdf = JSON.stringify(pdfContent);
+  const { MASCOT_TIPS_ID, MASCOT_TIPS_EN } = await import('./mascotTips');
+  const { resolveSlideAnnotationSpec } = await import('./helpAnnotations');
+
+  // Exact live counts & updated features
+  assert.ok(serializedModules.includes('17 zona UTM'), 'Modules must document 17 Indonesian UTM zones');
+  assert.ok(serializedModules.includes('Panel Bawah 10 Tab'), 'Modules must document 10 Bottom Panel tabs');
+  assert.ok(serializedModules.includes('5 tab'), 'Modules must document 5 Simulation Report tabs');
+  assert.ok(serializedModules.includes('DMA & Sensor'), 'Missing DMA & Sensor report tab');
+  assert.ok(serializedModules.includes('Penjadwal Pompa'), 'Missing PumpSchedulerSection note');
+  assert.ok(serializedModules.includes('Auto-Flushing'), 'Missing AutoFlushingPlannerSection note');
+  assert.ok(serializedModules.includes('Darurat AI'), 'Missing Darurat AI bottom tab');
+  assert.ok(serializedModules.includes('ScadaReplayPanel'), 'Missing ScadaReplayPanel note');
+  assert.ok(serializedModules.includes('PipeOptimizerPanel'), 'Missing PipeOptimizerPanel note');
+  assert.ok(serializedModules.includes('CloudCollabModal'), 'Missing CloudCollabModal note');
+  assert.ok(serializedModules.includes('SVG hidrolika'), 'Missing custom SVG hydraulic symbols note');
+  assert.ok(serializedModules.includes('maxZoom: 24'), 'Missing basemap over-zoom maxZoom: 24 note');
+  assert.ok(serializedModules.includes('.dxf') && serializedModules.includes('.kml') && serializedModules.includes('.kmz'), 'Missing DXF/KML/KMZ export docs');
+  assert.ok(serializedModules.includes('/api/agent/chat'), 'Missing /api/agent/chat router docs');
+  assert.ok(serializedModules.includes('gemini-4-hydrogen'), 'Missing gemini-4-hydrogen model');
+  assert.ok(serializedModules.includes('llama-3.3-70b-versatile'), 'Missing Groq llama-3.3-70b-versatile model');
+  assert.ok(serializedModules.includes('google/gemma-3-27b-it:free'), 'Missing OpenRouter gemma-3-27b-it:free model');
+  assert.ok(serializedModules.includes('indopanet-local-core'), 'Missing indopanet-local-core fallback');
+
+  // Zero stale claims in modules & PDF content
+  for (const [label, blob] of [
+    ['modules', serializedModules],
+    ['pdfContent', serializedPdf],
+  ] as const) {
+    assert.equal(/18 zona/i.test(blob), false, `${label} must not contain stale "18 zona"`);
+    assert.equal(/\b54N\b/.test(blob), false, `${label} must not contain nonexistent UTM zone 54N`);
+    assert.equal(/Panel Bawah 9 [Tt]ab/i.test(blob), false, `${label} must not contain stale "Panel Bawah 9 Tab"`);
+    assert.equal(/Laporan Simulasi 4 [Tt]ab/i.test(blob), false, `${label} must not contain stale "Laporan Simulasi 4 Tab"`);
+    assert.equal(/API key provider pribadi|penyimpanan lokal browser.*key/i.test(blob), false, `${label} must not contain removed browser API key copy`);
+    assert.equal(/Permen\s*[^\n"]{0,40}(19|20)\d{2}/i.test(blob), false, `${label} must not cite specific regulation/Permen years`);
+  }
+
+  // Mascot tips stay synced & remove obsolete settings cog instructions
+  assert.ok(MASCOT_TIPS_ID.length >= 50 && MASCOT_TIPS_EN.length >= 50);
+  const tipsBlob = [...MASCOT_TIPS_ID, ...MASCOT_TIPS_EN].join(' ');
+  assert.equal(/ikon pengaturan di atas|settings icon above/i.test(tipsBlob), false, 'Mascot tips must not reference removed API key settings icon');
+
+  // Every module slide resolves cleanly to a verified annotation spec with matching callouts
+  for (const mod of HELP_INDOPANET_MODULES) {
+    for (const slide of mod.carousel.slides) {
+      const spec = resolveSlideAnnotationSpec(slide);
+      assert.equal(spec.verified, true, `Slide ${slide.id} spec must be verified`);
+      assert.ok(spec.callouts.length >= 1, `Slide ${slide.id} must have >=1 callout`);
+    }
+  }
+});
+
+

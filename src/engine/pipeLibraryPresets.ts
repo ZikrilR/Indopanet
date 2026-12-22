@@ -1,4 +1,5 @@
 import { createDefaultOptions } from './inpParser';
+import { repairNetworkInvariants } from './topologyInvariants';
 import { HeadlossFormula, HydraulicNetwork, PipeLibraryItem } from './types';
 
 export const INDONESIA_FULL_BOUNDS: [[number, number], [number, number]] = [
@@ -302,6 +303,7 @@ export function sanitizeLoadedNetwork(raw: unknown): HydraulicNetwork | null {
   for (const [key, val] of Object.entries(raw.nodes)) {
     if (!isPlainRecord(val)) continue;
     const id = typeof val.id === 'string' && val.id.trim() ? val.id : key;
+    if (!id || id === '__proto__' || id === 'constructor' || id === 'prototype') continue;
     const lat = Number(val.lat);
     const lng = Number(val.lng);
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
@@ -317,6 +319,7 @@ export function sanitizeLoadedNetwork(raw: unknown): HydraulicNetwork | null {
   for (const [key, val] of Object.entries(raw.links)) {
     if (!isPlainRecord(val)) continue;
     const id = typeof val.id === 'string' && val.id.trim() ? val.id : key;
+    if (!id || id === '__proto__' || id === 'constructor' || id === 'prototype') continue;
     const fromNode =
       typeof val.fromNode === 'string'
         ? val.fromNode
@@ -355,7 +358,7 @@ export function sanitizeLoadedNetwork(raw: unknown): HydraulicNetwork | null {
     mergedOptions.flowUnits = legacyUnits as HydraulicNetwork['options']['flowUnits'];
   }
 
-  return {
+  return repairNetworkInvariants({
     ...base,
     ...(raw as unknown as Partial<HydraulicNetwork>),
     id: typeof raw.id === 'string' && raw.id.trim() ? raw.id : base.id,
@@ -393,5 +396,5 @@ export function sanitizeLoadedNetwork(raw: unknown): HydraulicNetwork | null {
     zones: Array.isArray(raw.zones)
       ? (raw.zones as HydraulicNetwork['zones'])
       : [],
-  };
+  }).network;
 }

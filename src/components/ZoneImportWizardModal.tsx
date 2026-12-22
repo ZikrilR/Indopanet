@@ -140,27 +140,32 @@ export const ZoneImportWizardModal: React.FC<ZoneImportWizardModalProps> = ({
 
   const handleFilesAdded = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
-    const incoming = await Promise.all(
-      Array.from(fileList).map(async (f) => {
-        const buffer = await f.arrayBuffer();
-        return {
-          id: `${f.name}_${f.size}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          name: f.name,
-          buffer,
-        };
-      })
-    );
-
-    const merged = [...uploadedFiles];
-    for (const item of incoming) {
-      const existingIdx = merged.findIndex(
-        (m) => m.name.toLowerCase() === item.name.toLowerCase()
+    setParseError(null);
+    try {
+      const incoming = await Promise.all(
+        Array.from(fileList).map(async (f) => {
+          const buffer = await f.arrayBuffer();
+          return {
+            id: `${f.name}_${f.size}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            name: f.name,
+            buffer,
+          };
+        })
       );
-      if (existingIdx >= 0) merged[existingIdx] = item;
-      else merged.push(item);
+
+      const merged = [...uploadedFiles];
+      for (const item of incoming) {
+        const existingIdx = merged.findIndex(
+          (m) => m.name.toLowerCase() === item.name.toLowerCase()
+        );
+        if (existingIdx >= 0) merged[existingIdx] = item;
+        else merged.push(item);
+      }
+      setUploadedFiles(merged);
+      await reparseUploaded(merged, utmZoneOverrides, selectedDefaultUtm);
+    } catch (err) {
+      setParseError(err instanceof Error ? err.message : String(err));
     }
-    setUploadedFiles(merged);
-    await reparseUploaded(merged, utmZoneOverrides, selectedDefaultUtm);
   };
 
   const handleRemoveFile = async (fileName: string) => {
@@ -201,14 +206,19 @@ export const ZoneImportWizardModal: React.FC<ZoneImportWizardModalProps> = ({
 
   const handleConfirmImport = () => {
     if (!dataset) return;
-    const zones = buildZonesFromParsedFeatures(dataset.features, {
-      labelField,
-      customAttributeFields: customAttrFields,
-      paletteId: activePaletteId,
-    });
-    const summary = onImportComplete(zones);
-    setImportSummary(summary);
-    setStep(3);
+    setParseError(null);
+    try {
+      const zones = buildZonesFromParsedFeatures(dataset.features, {
+        labelField,
+        customAttributeFields: customAttrFields,
+        paletteId: activePaletteId,
+      });
+      const summary = onImportComplete(zones);
+      setImportSummary(summary);
+      setStep(3);
+    } catch (err) {
+      setParseError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   if (!isOpen) return null;

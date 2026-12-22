@@ -25,25 +25,122 @@ import { formatHourLabel, getUnitConversion } from './units';
 import { analyzeEpanetReport } from './reportDiagnostics';
 import { getTranslations, Language } from '../i18n/translations';
 
+export const DEFAULT_BATCH_RECYCLE_THRESHOLD = 25;
+
 let cachedWorkspace: Workspace | null = null;
 let loadingWorkspacePromise: Promise<Workspace> | null = null;
+let workspaceRunCount = 0;
+let workspaceRecycledCount = 0;
 
-export function resetEpanetWorkspaceCache(): void {
-  cachedWorkspace = null;
-  loadingWorkspacePromise = null;
+export function getWasmWorkspaceStats(): {
+  runCount: number;
+  recycledCount: number;
+  hasCachedWorkspace: boolean;
+} {
+  return {
+    runCount: workspaceRunCount,
+    recycledCount: workspaceRecycledCount,
+    hasCachedWorkspace: Boolean(cachedWorkspace),
+  };
 }
 
-export async function getEpanetWorkspace(): Promise<Workspace> {
+export function resetEpanetWorkspaceCache(): void {
+  if (cachedWorkspace || workspaceRunCount > 0) {
+    workspaceRecycledCount += 1;
+  }
+  cachedWorkspace = null;
+  loadingWorkspacePromise = null;
+  workspaceRunCount = 0;
+}
+
+export async function getEpanetWorkspace(opts?: {
+  forceReset?: boolean;
+  recycleAfterRuns?: number;
+}): Promise<Workspace> {
+  const threshold = opts?.recycleAfterRuns ?? 0;
+  if (opts?.forceReset || (threshold > 0 && workspaceRunCount >= threshold && cachedWorkspace)) {
+    resetEpanetWorkspaceCache();
+  }
   if (cachedWorkspace) return cachedWorkspace;
   if (!loadingWorkspacePromise) {
     loadingWorkspacePromise = (async () => {
-      const ws = new Workspace();
-      await ws.loadModule();
-      cachedWorkspace = ws;
-      return ws;
+      try {
+        const ws = new Workspace();
+        await ws.loadModule();
+        cachedWorkspace = ws;
+        return ws;
+      } catch (err) {
+        loadingWorkspacePromise = null;
+        throw err;
+      }
     })();
   }
   return loadingWorkspacePromise;
+}
+
+/**
+ * Creates an isolated deep clone of hydraulic entities suitable for Sandbox / What-If
+ * simulations (strips heavy UI-only libraries, bookmarks, and raw coordinate caches).
+ */
+export function cloneNetworkForSandbox(network: HydraulicNetwork): HydraulicNetwork {
+  const nodes: HydraulicNetwork['nodes'] = {};
+  for (const [id, n] of Object.entries(network.nodes)) {
+    nodes[id] =
+      n.type === 'junction' && n.demandCategories
+        ? { ...n, demandCategories: n.demandCategories.map((dc) => ({ ...dc })) }
+        : { ...n };
+  }
+  const links: HydraulicNetwork['links'] = {};
+  for (const [id, l] of Object.entries(network.links)) {
+    links[id] = {
+      ...l,
+      vertices: Array.isArray(l.vertices) ? l.vertices.map((v) => ({ lat: v.lat, lng: v.lng })) : [],
+    };
+  }
+  const patterns: HydraulicNetwork['patterns'] = {};
+  for (const [id, p] of Object.entries(network.patterns)) {
+    patterns[id] = { ...p, multipliers: [...p.multipliers] };
+  }
+  const curves: HydraulicNetwork['curves'] = {};
+  for (const [id, c] of Object.entries(network.curves)) {
+    curves[id] = { ...c, points: c.points.map((pt) => ({ x: pt.x, y: pt.y })) };
+  }
+  const customerPoints: NonNullable<HydraulicNetwork['customerPoints']> = {};
+  for (const [id, cp] of Object.entries(network.customerPoints ?? {})) {
+    customerPoints[id] = cp.demandCategories
+      ? { ...cp, demandCategories: cp.demandCategories.map((dc) => ({ ...dc })) }
+      : { ...cp };
+  }
+  return {
+    id: `${network.id}_sandbox`,
+    name: network.name,
+    description: network.description,
+    nodes,
+    links,
+    patterns,
+    curves,
+    controls: network.controls.map((c) => ({ ...c })),
+    rules: (network.rules ?? []).map((r) => ({ ...r })),
+    options: {
+      ...network.options,
+      demandCategoryMultipliers: network.options.demandCategoryMultipliers
+        ? { ...network.options.demandCategoryMultipliers }
+        : undefined,
+    },
+    customerPoints,
+    demandScenarios: (network.demandScenarios ?? []).map((s) => ({
+      ...s,
+      categoryMultipliers: s.categoryMultipliers ? { ...s.categoryMultipliers } : undefined,
+    })),
+    coordinateBounds: network.coordinateBounds
+      ? {
+          isSchematic: network.coordinateBounds.isSchematic,
+          projectionStatus: network.coordinateBounds.projectionStatus,
+          preferredUtmZone: network.coordinateBounds.preferredUtmZone,
+          displayCrs: network.coordinateBounds.displayCrs,
+        }
+      : undefined,
+  };
 }
 
 export class EpanetSimulationError extends Error {
@@ -194,6 +291,7 @@ export async function runEpanetWasmCore(
     shouldAbort?: () => boolean;
     onProgress?: (pct: number, label: string) => void;
     yieldBetweenSteps?: boolean;
+    recycleAfterRuns?: number;
   }
 ): Promise<SimulationResult> {
   const lang: Language = opts?.lang ?? 'id';
@@ -238,7 +336,10 @@ export async function runEpanetWasmCore(
   validateReachableHydraulics(network, connectivity.reachableLinkIds, lang);
 
   emitProgress(6, tr.running, true);
-  const ws = await getEpanetWorkspace();
+  const ws = await getEpanetWorkspace({
+    recycleAfterRuns: opts?.recycleAfterRuns ?? DEFAULT_BATCH_RECYCLE_THRESHOLD,
+  });
+  workspaceRunCount += 1;
   checkAbort();
 
   const conv = getUnitConversion(network.options.flowUnits, network.options.specificGravity);
@@ -787,6 +888,66 @@ export async function runFireFlowViaEpanetWasm(
       limitingPressure: Math.round(atTarget.minSysP * 100) / 100,
       passed: atTarget.minSysP >= minResidualPressureUser,
     });
+  }
+
+  return results;
+}
+
+export interface SandboxBatchItem {
+  id: string;
+  network: HydraulicNetwork;
+}
+
+export interface SandboxBatchItemResult {
+  id: string;
+  ok: boolean;
+  result?: SimulationResult;
+  error?: string;
+}
+
+/**
+ * Runs a batch of isolated sandbox simulations sequentially, recycling the EPANET WASM
+ * workspace periodically so Emscripten heap & MEMFS stay bounded across large batches.
+ */
+export async function runSandboxBatchCore(
+  items: SandboxBatchItem[],
+  opts?: {
+    lang?: Language;
+    shouldAbort?: () => boolean;
+    recycleEveryRuns?: number;
+    onItemComplete?: (completed: number, total: number, id: string) => void;
+  }
+): Promise<SandboxBatchItemResult[]> {
+  const lang: Language = opts?.lang ?? 'id';
+  const recycleEveryRuns = Math.max(1, opts?.recycleEveryRuns ?? DEFAULT_BATCH_RECYCLE_THRESHOLD);
+  const results: SandboxBatchItemResult[] = [];
+
+  for (let i = 0; i < items.length; i++) {
+    if (opts?.shouldAbort?.()) {
+      const err = new Error(getTranslations(lang).simulation.aborted);
+      err.name = 'AbortError';
+      throw err;
+    }
+    const item = items[i];
+    try {
+      const res = await runEpanetWasmCore(item.network, {
+        lang,
+        shouldAbort: opts?.shouldAbort,
+        yieldBetweenSteps: false,
+        recycleAfterRuns: recycleEveryRuns,
+      });
+      results.push({ id: item.id, ok: true, result: res });
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw err;
+      }
+      results.push({
+        id: item.id,
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    opts?.onItemComplete?.(i + 1, items.length, item.id);
   }
 
   return results;

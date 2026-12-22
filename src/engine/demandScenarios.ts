@@ -5,6 +5,7 @@ import {
   JunctionNode,
   SimulationOptions,
 } from './types';
+import { resolveCustomerAllocationSplits } from './spatialDemandAllocator';
 
 export interface EffectiveDemandConfig {
   activeScenarioId: string;
@@ -169,9 +170,9 @@ export function computeNetworkDemandBreakdown(
   let cpCount = 0;
   let cpRaw = 0;
   Object.values(network.customerPoints ?? {}).forEach((cp) => {
-    if (cp.enabled === false || !cp.allocatedNodeId || !network.nodes[cp.allocatedNodeId]) {
-      return;
-    }
+    if (cp.enabled === false) return;
+    const splits = resolveCustomerAllocationSplits(cp, network.nodes);
+    if (splits.length === 0) return;
     const cpTotal =
       cp.demandCategories && cp.demandCategories.length > 0
         ? cp.demandCategories.reduce((sum, dc) => sum + dc.baseDemand, 0)

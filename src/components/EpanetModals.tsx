@@ -16,6 +16,7 @@ import {
   Maximize2,
   Minimize2,
   Printer,
+  Radar,
   Search,
   Sparkles,
   X,
@@ -24,6 +25,7 @@ import {
 import { WaterBalanceIwaContent } from './WaterBalanceIwaContent';
 import { PumpEnergyReportContent } from './PumpEnergyReportContent';
 import { WaterQualityReportContent } from './WaterQualityReportContent';
+import { DmaSensorReportContent } from './DmaSensorReportContent';
 import {
   IwaBalanceSettings,
   createDefaultIwaSettings,
@@ -74,6 +76,18 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
   onToggleLang,
 }) => {
   const inpRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -250,7 +264,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
 
 
 /* =========================================================
-   2B. Export GeoJSON Options Modal
+   2B. Export GIS Data Modal (GeoJSON & Shapefile .zip)
    ========================================================= */
 export interface ExportGeoJsonModalProps {
   isOpen: boolean;
@@ -258,8 +272,11 @@ export interface ExportGeoJsonModalProps {
   hasSimulation: boolean;
   selectedCount: number;
   customerCount: number;
+  defaultUtmZone?: string;
   onClose: () => void;
   onExport: (opts: {
+    format?: 'geojson' | 'shapefile';
+    crsCode?: string;
     includeResults: boolean;
     selectedOnly: boolean;
     includeCustomerPoints: boolean;
@@ -272,10 +289,13 @@ export const ExportGeoJsonModal: React.FC<ExportGeoJsonModalProps> = ({
   hasSimulation,
   selectedCount,
   customerCount,
+  defaultUtmZone = '48S',
   onClose,
   onExport,
 }) => {
   const isEn = lang === 'en';
+  const [format, setFormat] = useState<'geojson' | 'shapefile'>('geojson');
+  const [crsCode, setCrsCode] = useState<string>('wgs84');
   const [includeResults, setIncludeResults] = useState(hasSimulation);
   const [selectedOnly, setSelectedOnly] = useState(false);
   const [includeCustomerPoints, setIncludeCustomerPoints] = useState(true);
@@ -288,17 +308,20 @@ export const ExportGeoJsonModal: React.FC<ExportGeoJsonModalProps> = ({
 
   if (!isOpen) return null;
 
+  const utmFallback = defaultUtmZone && defaultUtmZone !== 'auto' ? defaultUtmZone : '48S';
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={isEn ? 'Export Asset Data GeoJSON' : 'Opsi Ekspor Data Aset GeoJSON'}
+      aria-label={isEn ? 'Export GIS Asset Data' : 'Ekspor Data Aset GIS'}
+      data-testid="export-gis-modal"
       className="fixed inset-0 z-[910] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
     >
       <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden text-xs">
         <div className="px-4 sm:px-5 py-3.5 border-b border-sky-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/70 flex items-center justify-between shrink-0">
           <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            {isEn ? 'Export Asset Data (GeoJSON WGS84)' : 'Ekspor Data Aset (GeoJSON WGS84)'}
+            {isEn ? 'Export Asset Data (GIS)' : 'Ekspor Data Aset (GIS)'}
           </h2>
           <button
             type="button"
@@ -310,7 +333,86 @@ export const ExportGeoJsonModal: React.FC<ExportGeoJsonModalProps> = ({
           </button>
         </div>
 
-        <div className="p-4 sm:p-5 space-y-3 overflow-y-auto">
+        <div className="p-4 sm:p-5 space-y-3.5 overflow-y-auto">
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              {isEn ? 'Export format' : 'Format berkas'}
+            </div>
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-slate-200 dark:border-slate-700 p-1 bg-slate-100 dark:bg-slate-950">
+              <button
+                type="button"
+                aria-pressed={format === 'geojson'}
+                data-testid="export-format-geojson"
+                onClick={() => setFormat('geojson')}
+                className={`py-1.5 px-2 rounded-md font-semibold transition-colors duration-75 ${
+                  format === 'geojson'
+                    ? 'bg-sky-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-white/70 dark:hover:bg-slate-900'
+                }`}
+              >
+                GeoJSON (.geojson)
+              </button>
+              <button
+                type="button"
+                aria-pressed={format === 'shapefile'}
+                data-testid="export-format-shapefile"
+                onClick={() => setFormat('shapefile')}
+                className={`py-1.5 px-2 rounded-md font-semibold transition-colors duration-75 ${
+                  format === 'shapefile'
+                    ? 'bg-sky-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-white/70 dark:hover:bg-slate-900'
+                }`}
+              >
+                Shapefile (.zip)
+              </button>
+            </div>
+          </div>
+
+          {format === 'shapefile' && (
+            <div className="space-y-1">
+              <label
+                htmlFor="export-shp-crs"
+                className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300"
+              >
+                {isEn ? 'Target projection (.prj)' : 'Sistem koordinat target (.prj)'}
+              </label>
+              <select
+                id="export-shp-crs"
+                data-testid="export-shp-crs"
+                value={crsCode}
+                onChange={(e) => setCrsCode(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs"
+              >
+                <option value="wgs84">WGS84 Geografis (EPSG:4326)</option>
+                <option value={`utm:${utmFallback}`}>
+                  {isEn
+                    ? `UTM ${utmFallback} (Active project zone)`
+                    : `UTM ${utmFallback} (Zona proyek aktif)`}
+                </option>
+                <optgroup label={isEn ? 'Indonesian UTM (WGS84)' : 'UTM Indonesia (WGS84)'}>
+                  {['46N', '47N', '47S', '48N', '48S', '49S', '50S', '51N', '51S', '52S', '53S', '54S'].map((z) => (
+                    <option key={`utm:${z}`} value={`utm:${z}`}>
+                      UTM {z} (EPSG:{(z.endsWith('N') ? 32600 : 32700) + Number.parseInt(z, 10)})
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="TM-3° DGN95 (BPN / PUPR)">
+                  {['47.2', '48.1', '48.2', '49.1', '49.2', '50.1', '50.2', '51.2', '54.1'].map((z) => (
+                    <option key={`tm3:${z}`} value={`tm3:${z}`}>
+                      TM-3° Zona {z}
+                    </option>
+                  ))}
+                </optgroup>
+                <option value="3857">Web Mercator (EPSG:3857)</option>
+              </select>
+              <p className="text-[10px] text-slate-500">
+                {isEn
+                  ? 'Bundles .shp, .shx, .dbf, .prj & UTF-8 .cpg for nodes, links, customers & DMA zones.'
+                  : 'Berisi .shp, .shx, .dbf, .prj & .cpg UTF-8 terpisah untuk node, pipa, SR, dan zona DMA.'}
+              </p>
+            </div>
+          )}
+
           <label className="flex items-start gap-2.5 cursor-pointer select-none">
             <input
               type="checkbox"
@@ -394,8 +496,11 @@ export const ExportGeoJsonModal: React.FC<ExportGeoJsonModalProps> = ({
           </button>
           <button
             type="button"
+            data-testid="export-gis-confirm-btn"
             onClick={() => {
               onExport({
+                format,
+                crsCode,
                 includeResults: includeResults && hasSimulation,
                 selectedOnly: selectedOnly && selectedCount > 0,
                 includeCustomerPoints: includeCustomerPoints && customerCount > 0,
@@ -404,7 +509,13 @@ export const ExportGeoJsonModal: React.FC<ExportGeoJsonModalProps> = ({
             }}
             className="px-4 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-md"
           >
-            {isEn ? 'Export .geojson' : 'Unduh .geojson'}
+            {format === 'shapefile'
+              ? isEn
+                ? 'Export .zip (SHP)'
+                : 'Unduh Shapefile (.zip)'
+              : isEn
+                ? 'Export .geojson'
+                : 'Unduh .geojson'}
           </button>
         </div>
       </div>
@@ -464,7 +575,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
 }) => {
   const [copiedRpt, setCopiedRpt] = useState(false);
   const [rptExpanded, setRptExpanded] = useState(true);
-  const [reportViewTab, setReportViewTab] = useState<'rpt' | 'iwa' | 'energy' | 'quality'>('rpt');
+  const [reportViewTab, setReportViewTab] = useState<'rpt' | 'iwa' | 'dma' | 'energy' | 'quality'>('rpt');
   const [localIwaSettings, setLocalIwaSettings] = useState<IwaBalanceSettings>(() =>
     createDefaultIwaSettings()
   );
@@ -620,7 +731,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const startResize = (axis: 'e' | 's' | 'se', e: React.PointerEvent) => {
@@ -870,7 +981,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
               <div
                 role="tablist"
                 aria-label={isId ? 'Bagian Laporan Simulasi' : 'Simulation Report Sections'}
-                className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 shrink-0"
+                className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 shrink-0 overflow-x-auto"
               >
                 <button
                   type="button"
@@ -878,7 +989,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                   data-testid="report-tab-rpt"
                   aria-selected={reportViewTab === 'rpt'}
                   onClick={() => setReportViewTab('rpt')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors ${
+                  className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                     reportViewTab === 'rpt'
                       ? 'border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
                       : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -893,7 +1004,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                   data-testid="report-tab-iwa"
                   aria-selected={reportViewTab === 'iwa'}
                   onClick={() => setReportViewTab('iwa')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors ${
+                  className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                     reportViewTab === 'iwa'
                       ? 'border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
                       : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -905,10 +1016,25 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                 <button
                   type="button"
                   role="tab"
+                  data-testid="report-tab-dma"
+                  aria-selected={reportViewTab === 'dma'}
+                  onClick={() => setReportViewTab('dma')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                    reportViewTab === 'dma'
+                      ? 'border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
+                      : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Radar className="w-3.5 h-3.5" />
+                  <span>{isId ? 'DMA & Sensor' : 'DMA & Sensors'}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
                   data-testid="report-tab-energy"
                   aria-selected={reportViewTab === 'energy'}
                   onClick={() => setReportViewTab('energy')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors ${
+                  className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                     reportViewTab === 'energy'
                       ? 'border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
                       : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -923,7 +1049,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                   data-testid="report-tab-quality"
                   aria-selected={reportViewTab === 'quality'}
                   onClick={() => setReportViewTab('quality')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors ${
+                  className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                     reportViewTab === 'quality'
                       ? 'border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
                       : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -947,11 +1073,22 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
             />
           )}
 
+          {!isFailedRun && reportViewTab === 'dma' && (
+            <DmaSensorReportContent
+              network={network}
+              simResult={simResult}
+              lang={lang}
+              onUpdateNetwork={onUpdateNetwork}
+              onJumpToAsset={onSelectAsset ? (kind, id) => jumpToAsset(kind, id) : undefined}
+            />
+          )}
+
           {!isFailedRun && reportViewTab === 'energy' && (
             <PumpEnergyReportContent
               network={network}
               simResult={simResult}
               lang={lang}
+              onUpdateNetwork={onUpdateNetwork}
             />
           )}
 

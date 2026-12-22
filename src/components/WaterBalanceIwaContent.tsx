@@ -125,7 +125,7 @@ export const WaterBalanceIwaContent: React.FC<WaterBalanceIwaContentProps> = ({
     a.href = url;
     a.download = `${network.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_emitter_kebocoran.csv`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const updateSetting = <K extends keyof IwaBalanceSettings>(
@@ -152,7 +152,7 @@ export const WaterBalanceIwaContent: React.FC<WaterBalanceIwaContentProps> = ({
     a.href = url;
     a.download = `${slug}_neraca_air_iwa.csv`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const siv = report.systemInputVolumeM3Day;

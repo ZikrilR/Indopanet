@@ -51,7 +51,7 @@ export const MASCOT_TIPS_ID: readonly string[] = [
   'Tanyakan: "Bagaimana menambahkan atribut kustom pada node, pipa, dan titik pelanggan (SR)?".',
   'Tanyakan: "Bagaimana menggunakan Trace untuk melacak persentase air dari dua reservoir berbeda?".',
   'Perintahkan: "Buat jaringan gravitasi di Makassar dengan 1 reservoir, 4 junction, 6 pipa, dan 8 SR".',
-  'Klik aku kapan saja untuk ganti tips cepat, atau klik ikon pengaturan di atas untuk key Gemini/Groq lokal!',
+  'Klik aku kapan saja untuk ganti tips cepat! Asisten memakai router multi-model otomatis dengan cadangan inti lokal.',
 ];
 
 export const MASCOT_TIPS_EN: readonly string[] = [
@@ -104,7 +104,7 @@ export const MASCOT_TIPS_EN: readonly string[] = [
   'Ask: "How do I attach custom attributes to nodes, pipes, and customer SR points?".',
   'Ask: "How do I use Source Tracing (TRACE) to track water percentages from two reservoirs?".',
   'Try: "Build a gravity network in Makassar with 1 reservoir, 4 junctions, 6 pipes, and 8 SR".',
-  'Click me anytime to cycle tips, or open the settings icon above to add a local Gemini/Groq key!',
+  'Click me anytime to cycle tips! The assistant uses an automatic multi-model router with local core fallback.',
 ];
 
 export function getMascotTips(lang: 'id' | 'en'): readonly string[] {

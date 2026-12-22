@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   Loader2,
   Send,
-  Settings2,
   Square,
   ThumbsDown,
   ThumbsUp,
@@ -24,12 +23,7 @@ import {
   runIndopanetAgentLoop,
 } from '../services/agentClient';
 import {
-  clearFreeAiSlotFromStorage,
-  type FreeAiProviderId,
-  type FreeAiSlotConfig,
   getActiveFreeAiModelLabel,
-  readFreeAiSlotFromStorage,
-  saveFreeAiSlotToStorage,
 } from '../ai/freeAiRouter';
 import { getTranslations } from '../i18n/translations';
 import { IndopanetMascot } from './IndopanetMascot';
@@ -134,9 +128,7 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
   const [statusLabel, setStatusLabel] = useState('');
   const [lastError, setLastError] = useState<string | null>(null);
   const [activeModelLabel, setActiveModelLabel] = useState(() => getActiveFreeAiModelLabel());
-  const [configOpen, setConfigOpen] = useState(false);
-  const [slotDraft, setSlotDraft] = useState<FreeAiSlotConfig>(() => readFreeAiSlotFromStorage());
-  const [configSavedNotice, setConfigSavedNotice] = useState(false);
+  const [serverModelLabel, setServerModelLabel] = useState<string | null>(null);
   const conversationContentsRef = useRef<RawGeminiContent[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
   const msgSeqRef = useRef(0);
@@ -164,9 +156,24 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    setSlotDraft(readFreeAiSlotFromStorage());
     setActiveModelLabel(getActiveFreeAiModelLabel());
-    setConfigSavedNotice(false);
+    let cancelled = false;
+    fetch('/api/health')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { configured?: boolean; model?: string } | null) => {
+        if (cancelled) return;
+        if (data?.configured && typeof data.model === 'string' && data.model.trim()) {
+          setServerModelLabel(data.model.trim());
+        } else {
+          setServerModelLabel(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setServerModelLabel(null);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -326,25 +333,14 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
     setLastError(null);
   };
 
-  const handleSaveSlot = (e: React.FormEvent) => {
-    e.preventDefault();
-    const saved = saveFreeAiSlotToStorage(slotDraft);
-    setSlotDraft(saved);
-    setActiveModelLabel(getActiveFreeAiModelLabel(saved));
-    setConfigSavedNotice(true);
-  };
-
-  const handleResetSlot = () => {
-    clearFreeAiSlotFromStorage();
-    setSlotDraft({});
-    setActiveModelLabel(getActiveFreeAiModelLabel({}));
-    setConfigSavedNotice(false);
-  };
-
+  const effectiveModelLabel =
+    activeModelLabel === 'indopanet-local-core' && serverModelLabel
+      ? serverModelLabel
+      : activeModelLabel;
   const providerSummary =
-    activeModelLabel === 'indopanet-local-core'
+    effectiveModelLabel === 'indopanet-local-core'
       ? aiText.localCoreBadge
-      : `${aiText.activeProviderPrefix}: ${activeModelLabel}`;
+      : `${aiText.activeProviderPrefix}: ${effectiveModelLabel}`;
 
   return (
     <aside
@@ -371,24 +367,6 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            data-testid="ai-config-toggle"
-            aria-expanded={configOpen}
-            onClick={() => {
-              setConfigOpen((v) => !v);
-              setConfigSavedNotice(false);
-            }}
-            title={aiText.configBtnTitle}
-            aria-label={aiText.configBtnTitle}
-            className={`ipn-icon-btn p-1.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
-              configOpen
-                ? 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-sky-100/60 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Settings2 className="w-3.5 h-3.5" />
-          </button>
           {messages.length > 0 && (
             <button
               type="button"
@@ -410,167 +388,6 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
           </button>
         </div>
       </div>
-
-      {/* Collapsible Free AI Provider & Local API Key Config */}
-      {configOpen && (
-        <form
-          onSubmit={handleSaveSlot}
-          data-testid="ai-local-config-panel"
-          className="ipn-panel-fade px-3.5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-[#0B111D] space-y-2 text-[11px] max-h-[45dvh] overflow-y-auto shrink-0"
-        >
-          <div className="font-semibold text-slate-900 dark:text-slate-100">
-            {aiText.configPanelTitle}
-          </div>
-          <p className="text-slate-600 dark:text-slate-300 leading-snug">
-            {aiText.configPanelDesc}
-          </p>
-          <p className="text-[10.5px] text-[#0E7490] dark:text-cyan-300 leading-snug bg-cyan-50/60 dark:bg-cyan-950/30 border border-cyan-200/80 dark:border-cyan-900/60 rounded-md px-2.5 py-1.5">
-            {aiText.localKeyGuide}
-          </p>
-
-          <label className="block space-y-1">
-            <span className="text-slate-600 dark:text-slate-300 font-medium block">
-              {aiText.preferredProviderLabel}
-            </span>
-            <select
-              value={slotDraft.preferredProvider ?? ''}
-              onChange={(e) =>
-                setSlotDraft((prev) => ({
-                  ...prev,
-                  preferredProvider: (e.target.value || undefined) as
-                    | Exclude<FreeAiProviderId, 'local'>
-                    | undefined,
-                }))
-              }
-              className="w-full h-8 px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
-            >
-              <option value="">{aiText.providerAuto}</option>
-              <option value="gemini">{aiText.providerGemini}</option>
-              <option value="groq">{aiText.providerGroq}</option>
-              <option value="openrouter">{aiText.providerOpenRouter}</option>
-              <option value="custom">{aiText.providerCustom}</option>
-            </select>
-          </label>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <label className="block space-y-0.5">
-              <span className="text-slate-600 dark:text-slate-400 block truncate">
-                {aiText.geminiKeyLabel}
-              </span>
-              <input
-                type="password"
-                autoComplete="off"
-                value={slotDraft.geminiApiKey ?? ''}
-                onChange={(e) =>
-                  setSlotDraft((prev) => ({ ...prev, geminiApiKey: e.target.value }))
-                }
-                placeholder="AIza..."
-                className="w-full h-7 px-2 font-mono rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
-              />
-            </label>
-            <label className="block space-y-0.5">
-              <span className="text-slate-600 dark:text-slate-400 block truncate">
-                {aiText.groqKeyLabel}
-              </span>
-              <input
-                type="password"
-                autoComplete="off"
-                value={slotDraft.groqApiKey ?? ''}
-                onChange={(e) =>
-                  setSlotDraft((prev) => ({ ...prev, groqApiKey: e.target.value }))
-                }
-                placeholder="gsk_..."
-                className="w-full h-7 px-2 font-mono rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
-              />
-            </label>
-          </div>
-
-          <label className="block space-y-0.5">
-            <span className="text-slate-600 dark:text-slate-400 block truncate">
-              {aiText.openRouterKeyLabel}
-            </span>
-            <input
-              type="password"
-              autoComplete="off"
-              value={slotDraft.openRouterApiKey ?? ''}
-              onChange={(e) =>
-                setSlotDraft((prev) => ({ ...prev, openRouterApiKey: e.target.value }))
-              }
-              placeholder="sk-or-v1-..."
-              className="w-full h-7 px-2 font-mono rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
-            />
-          </label>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <label className="block space-y-0.5">
-              <span className="text-slate-600 dark:text-slate-400 block truncate">
-                {aiText.customEndpointLabel}
-              </span>
-              <input
-                type="url"
-                value={slotDraft.customEndpoint ?? ''}
-                onChange={(e) =>
-                  setSlotDraft((prev) => ({ ...prev, customEndpoint: e.target.value }))
-                }
-                placeholder="https://.../v1/chat/completions"
-                className="w-full h-7 px-2 font-mono rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
-              />
-            </label>
-            <label className="block space-y-0.5">
-              <span className="text-slate-600 dark:text-slate-400 block truncate">
-                {aiText.customModelLabel}
-              </span>
-              <input
-                type="text"
-                value={slotDraft.customModel ?? ''}
-                onChange={(e) =>
-                  setSlotDraft((prev) => ({ ...prev, customModel: e.target.value }))
-                }
-                placeholder="gpt-4o-mini"
-                className="w-full h-7 px-2 font-mono rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
-              />
-            </label>
-          </div>
-
-          <label className="block space-y-0.5">
-            <span className="text-slate-600 dark:text-slate-400 block truncate">
-              {aiText.customKeyLabel}
-            </span>
-            <input
-              type="password"
-              autoComplete="off"
-              value={slotDraft.customApiKey ?? ''}
-              onChange={(e) =>
-                setSlotDraft((prev) => ({ ...prev, customApiKey: e.target.value }))
-              }
-              placeholder="Bearer key"
-              className="w-full h-7 px-2 font-mono rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
-            />
-          </label>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <button
-              type="button"
-              onClick={handleResetSlot}
-              className="px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium"
-            >
-              {aiText.clearConfigBtn}
-            </button>
-            <button
-              type="submit"
-              className="px-3 py-1.5 rounded-md bg-[#0E7490] hover:bg-[#155E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold"
-            >
-              {aiText.saveConfigBtn}
-            </button>
-          </div>
-
-          {configSavedNotice && (
-            <div className="text-emerald-700 dark:text-emerald-400 font-medium">
-              {aiText.savedNotice}
-            </div>
-          )}
-        </form>
-      )}
 
       {/* Messages Area */}
       <div className="flex-1 min-h-0 overflow-y-auto p-4 pb-6 space-y-3 text-xs">

@@ -22,9 +22,23 @@ import {
   ZonePolygon,
 } from './types';
 import { calculatePolylineLengthMeters, getUnitConversion } from './units';
-import { detectNaturalUtmZone, parseUtmZoneId, utmToLatLng } from './utmProjection';
+import {
+  detectCrsFromPrjWkt,
+  detectNaturalUtmZone,
+  GisCrsSpec,
+  makeCrsSpec,
+  parseUtmZoneId,
+  unprojectCrsToLatLng,
+} from './utmProjection';
+import {
+  cleanGisTopology,
+  TopologyCleanOptions,
+  TopologyCleanReport,
+} from './gisTopologyCleaner';
+import { repairNetworkInvariants } from './topologyInvariants';
 import { readZipEntries } from '../utils/zipCodec';
 import { sampleActiveDemElevationMeters } from '../services/elevationService';
+import { extractKmlFromKmzBytes, parseKmlToGeoJson } from './kmlCodec';
 
 export type GisGeometryKind = 'point' | 'line' | 'polygon';
 
@@ -81,9 +95,11 @@ export interface GisSourceFile {
   id: string;
   name: string;
   fileName: string;
-  formatLabel: 'JSON' | 'DXF' | 'CSV' | 'SHP' | 'ZIP';
+  formatLabel: 'JSON' | 'DXF' | 'CSV' | 'SHP' | 'ZIP' | 'KML' | 'KMZ';
   isProjected: boolean;
   utmZoneId: string;
+  crsSpec?: GisCrsSpec;
+  prjDetected?: boolean;
   layers: GisLayerItem[];
   warnings: string[];
 }
@@ -541,15 +557,14 @@ function autoPickProjectedUtm(rawRings: Array<Array<[number, number]>>, prjText?
   return parseUtmZoneId(fallbackUtm) ? fallbackUtm : '48S';
 }
 
-function projectRawRings(
+function projectRawRingsWithCrs(
   rawRings: Array<Array<[number, number]>>,
-  isProjected: boolean,
-  utmZoneId: string
+  crs: GisCrsSpec
 ): Array<Array<LatLngPoint>> {
   return rawRings.map((ring) =>
     ring.map(([x, y]) => {
-      if (!isProjected) return { lat: y, lng: x };
-      const pt = utmToLatLng(x, y, utmZoneId);
+      if (crs.kind === 'wgs84') return { lat: y, lng: x };
+      const pt = unprojectCrsToLatLng(x, y, crs);
       return { lat: pt.lat, lng: pt.lng };
     })
   );
@@ -584,6 +599,7 @@ function normalizeProps(
   }
   if (!raw) return props;
   for (const [k, v] of Object.entries(raw)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
     if (v === undefined || v === null) props[k] = null;
     else if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') props[k] = v;
     else props[k] = JSON.stringify(v);
@@ -1006,13 +1022,35 @@ function parseCsvFeatures(text: string): GisRawFeature[] {
   return out;
 }
 
-function parseDbfRecords(buffer: Uint8Array): Array<Record<string, string | number | null>> {
+function createDbfDecoder(cpgText?: string): TextDecoder {
+  const raw = (cpgText ?? '').trim().toLowerCase();
+  const candidates: string[] = [];
+  if (raw.includes('1252') || raw.includes('ansi') || raw.includes('latin1') || raw.includes('8859')) {
+    candidates.push('windows-1252', 'iso-8859-1');
+  } else if (raw.includes('utf-8') || raw.includes('utf8') || raw.includes('65001')) {
+    candidates.push('utf-8');
+  }
+  candidates.push('utf-8');
+  for (const label of candidates) {
+    try {
+      return new TextDecoder(label);
+    } catch {
+      // Fallback to next supported label
+    }
+  }
+  return new TextDecoder('utf-8');
+}
+
+function parseDbfRecords(
+  buffer: Uint8Array,
+  cpgText?: string
+): Array<Record<string, string | number | null>> {
   const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
   if (buffer.length < 32) return [];
   const numRecords = view.getUint32(4, true);
   const headerLen = view.getUint16(8, true);
   const recordLen = view.getUint16(10, true);
-  const decoder = new TextDecoder('utf-8');
+  const decoder = createDbfDecoder(cpgText);
 
   const fields: Array<{ name: string; type: string; length: number }> = [];
   let pos = 32;
@@ -1028,7 +1066,10 @@ function parseDbfRecords(buffer: Uint8Array): Array<Record<string, string | numb
   for (let r = 0; r < numRecords; r++) {
     const recStart = headerLen + r * recordLen;
     if (recStart + recordLen > buffer.length) break;
-    if (buffer[recStart] === 0x2a) continue;
+    if (buffer[recStart] === 0x2a) {
+      out.push({}); // Preserve record index alignment with .shp geometry records
+      continue;
+    }
     let fOff = recStart + 1;
     const obj: Record<string, string | number | null> = {};
     for (const f of fields) {
@@ -1050,7 +1091,8 @@ function parseDbfRecords(buffer: Uint8Array): Array<Record<string, string | numb
 
 function parseShpBinaryFeatures(
   shpBytes: Uint8Array,
-  dbfBytes?: Uint8Array
+  dbfBytes?: Uint8Array,
+  cpgText?: string
 ): GisRawFeature[] {
   if (shpBytes.length < 100) throw new Error('Berkas .shp tidak valid atau terlalu pendek.');
   const view = new DataView(shpBytes.buffer, shpBytes.byteOffset, shpBytes.byteLength);
@@ -1058,7 +1100,7 @@ function parseShpBinaryFeatures(
     throw new Error('Header berkas Shapefile (.shp) tidak valid.');
   }
 
-  const dbfRows = dbfBytes ? parseDbfRecords(dbfBytes) : [];
+  const dbfRows = dbfBytes ? parseDbfRecords(dbfBytes, cpgText) : [];
   const out: GisRawFeature[] = [];
   let offset = 100;
   let recIdx = 0;
@@ -1160,12 +1202,24 @@ function buildSourceFromFeatures(
   }
 
   const allRawRings = features.flatMap((f) => f.rawRings);
+  const sampleCoord = allRawRings[0]?.[0];
   const isProjected = checkProjectedCoords(allRawRings);
-  const utmZoneId = isProjected ? autoPickProjectedUtm(allRawRings, prjText, defaultUtmZone) : defaultUtmZone;
+  const detected = detectCrsFromPrjWkt(prjText, sampleCoord, defaultUtmZone);
+  const crsSpec: GisCrsSpec =
+    isProjected && detected.crs.kind === 'wgs84'
+      ? makeCrsSpec('utm', autoPickProjectedUtm(allRawRings, prjText, defaultUtmZone))
+      : detected.crs;
+  const effectiveIsProjected = isProjected || crsSpec.kind !== 'wgs84';
+  const utmZoneId =
+    crsSpec.kind === 'utm'
+      ? crsSpec.code
+      : parseUtmZoneId(defaultUtmZone)
+        ? defaultUtmZone
+        : '48S';
 
   const projectedFeatures = features.map((f) => ({
     ...f,
-    latLngRings: projectRawRings(f.rawRings, isProjected, utmZoneId),
+    latLngRings: projectRawRingsWithCrs(f.rawRings, crsSpec),
   }));
 
   const byKind = new Map<GisGeometryKind, GisRawFeature[]>();
@@ -1194,9 +1248,11 @@ function buildSourceFromFeatures(
   });
 
   const warnings: string[] = [];
-  if (isProjected) {
+  if (effectiveIsProjected) {
     warnings.push(
-      `Koordinat terproyeksi (UTM/meter) terdeteksi pada "${displayName}" dan dipetakan dengan UTM ${utmZoneId}.`
+      detected.detectedFromPrj
+        ? `Proyeksi ${crsSpec.labelId} terdeteksi otomatis dari berkas .prj pada "${displayName}".`
+        : `Koordinat terproyeksi (meter) terdeteksi tanpa .prj pada "${displayName}"; sementara diasumsikan ${crsSpec.labelId}.`
     );
   }
 
@@ -1205,24 +1261,42 @@ function buildSourceFromFeatures(
     name: displayName,
     fileName,
     formatLabel,
-    isProjected,
+    isProjected: effectiveIsProjected,
     utmZoneId,
+    crsSpec,
+    prjDetected: detected.detectedFromPrj,
     layers,
     warnings,
   };
 }
 
-export function reprojectGisSource(source: GisSourceFile, nextUtmZoneId: string): GisSourceFile {
+export function reprojectGisSource(
+  source: GisSourceFile,
+  nextCrsOrUtmZone: string | GisCrsSpec
+): GisSourceFile {
+  const nextCrs: GisCrsSpec =
+    typeof nextCrsOrUtmZone === 'string'
+      ? nextCrsOrUtmZone === '4326' || nextCrsOrUtmZone.toLowerCase() === 'wgs84'
+        ? makeCrsSpec('wgs84', '4326')
+        : nextCrsOrUtmZone === '3857'
+          ? makeCrsSpec('web_mercator', '3857')
+          : nextCrsOrUtmZone.startsWith('tm3:')
+            ? makeCrsSpec('tm3', nextCrsOrUtmZone.slice(4))
+            : makeCrsSpec('utm', nextCrsOrUtmZone.replace(/^utm:/i, ''))
+      : nextCrsOrUtmZone;
+
   const layers = source.layers.map((layer) => ({
     ...layer,
     features: layer.features.map((f) => ({
       ...f,
-      latLngRings: projectRawRings(f.rawRings, source.isProjected, nextUtmZoneId),
+      latLngRings: projectRawRingsWithCrs(f.rawRings, nextCrs),
     })),
   }));
   return {
     ...source,
-    utmZoneId: nextUtmZoneId,
+    isProjected: nextCrs.kind !== 'wgs84',
+    utmZoneId: nextCrs.kind === 'utm' ? nextCrs.code : source.utmZoneId,
+    crsSpec: nextCrs,
     layers,
   };
 }
@@ -1236,7 +1310,7 @@ export async function parseGisSourceFiles(
 
   const shpGroups = new Map<
     string,
-    { name: string; shp?: Uint8Array; dbf?: Uint8Array; prj?: string }
+    { name: string; shp?: Uint8Array; dbf?: Uint8Array; prj?: string; cpg?: string }
   >();
 
   const registerShpPart = (fileName: string, data: Uint8Array) => {
@@ -1247,6 +1321,7 @@ export async function parseGisSourceFiles(
     if (lower.endsWith('.shp')) grp.shp = data;
     else if (lower.endsWith('.dbf')) grp.dbf = data;
     else if (lower.endsWith('.prj')) grp.prj = decoder.decode(data);
+    else if (lower.endsWith('.cpg')) grp.cpg = decoder.decode(data);
     shpGroups.set(key, grp);
   };
 
@@ -1259,7 +1334,7 @@ export async function parseGisSourceFiles(
       for (const [entryName, data] of entries.entries()) {
         const el = entryName.toLowerCase();
         if (el.startsWith('__macosx')) continue;
-        if (el.endsWith('.shp') || el.endsWith('.dbf') || el.endsWith('.prj')) {
+        if (el.endsWith('.shp') || el.endsWith('.dbf') || el.endsWith('.prj') || el.endsWith('.cpg')) {
           registerShpPart(entryName, data);
         } else if (el.endsWith('.geojson') || el.endsWith('.json')) {
           const text = decoder.decode(data);
@@ -1279,15 +1354,43 @@ export async function parseGisSourceFiles(
           results.push(
             buildSourceFromFeatures(display, entryName, 'ZIP', parseCsvFeatures(text), undefined, defaultUtmZone)
           );
+        } else if (el.endsWith('.kml')) {
+          const text = decoder.decode(data);
+          const display = entryName.split('/').pop()?.replace(/\.kml$/i, '') || entryName;
+          const kmlJson = JSON.stringify(parseKmlToGeoJson(text));
+          results.push(
+            buildSourceFromFeatures(display, entryName, 'KML', parseGeoJsonFeatures(kmlJson), undefined, defaultUtmZone)
+          );
+        } else if (el.endsWith('.kmz')) {
+          const { kmlText } = await extractKmlFromKmzBytes(data);
+          const display = entryName.split('/').pop()?.replace(/\.kmz$/i, '') || entryName;
+          const kmlJson = JSON.stringify(parseKmlToGeoJson(kmlText));
+          results.push(
+            buildSourceFromFeatures(display, entryName, 'KMZ', parseGeoJsonFeatures(kmlJson), undefined, defaultUtmZone)
+          );
         }
       }
-    } else if (lower.endsWith('.shp') || lower.endsWith('.dbf') || lower.endsWith('.prj')) {
+    } else if (lower.endsWith('.shp') || lower.endsWith('.dbf') || lower.endsWith('.prj') || lower.endsWith('.cpg')) {
       registerShpPart(f.name, rawBytes);
     } else if (lower.endsWith('.geojson') || lower.endsWith('.json')) {
       const text = f.text ?? decoder.decode(rawBytes);
       const display = f.name.replace(/\.(geojson|json)$/i, '');
       results.push(
         buildSourceFromFeatures(display, f.name, 'JSON', parseGeoJsonFeatures(text), undefined, defaultUtmZone)
+      );
+    } else if (lower.endsWith('.kml')) {
+      const text = f.text ?? decoder.decode(rawBytes);
+      const display = f.name.replace(/\.kml$/i, '');
+      const kmlJson = JSON.stringify(parseKmlToGeoJson(text));
+      results.push(
+        buildSourceFromFeatures(display, f.name, 'KML', parseGeoJsonFeatures(kmlJson), undefined, defaultUtmZone)
+      );
+    } else if (lower.endsWith('.kmz')) {
+      const { kmlText } = await extractKmlFromKmzBytes(rawBytes);
+      const display = f.name.replace(/\.kmz$/i, '');
+      const kmlJson = JSON.stringify(parseKmlToGeoJson(kmlText));
+      results.push(
+        buildSourceFromFeatures(display, f.name, 'KMZ', parseGeoJsonFeatures(kmlJson), undefined, defaultUtmZone)
       );
     } else if (lower.endsWith('.dxf')) {
       const text = f.text ?? decoder.decode(rawBytes);
@@ -1306,7 +1409,7 @@ export async function parseGisSourceFiles(
 
   for (const grp of shpGroups.values()) {
     if (!grp.shp) continue;
-    const feats = parseShpBinaryFeatures(grp.shp, grp.dbf);
+    const feats = parseShpBinaryFeatures(grp.shp, grp.dbf, grp.cpg);
     results.push(
       buildSourceFromFeatures(grp.name, `${grp.name}.shp`, 'SHP', feats, grp.prj, defaultUtmZone)
     );
@@ -1314,7 +1417,7 @@ export async function parseGisSourceFiles(
 
   if (results.length === 0) {
     throw new Error(
-      'Tidak ada layer GIS yang dapat dibaca. Gunakan GeoJSON (.geojson/.json), DXF (.dxf), CSV (.csv), Shapefile (.shp+.dbf), atau ZIP.'
+      'Tidak ada layer GIS yang dapat dibaca. Gunakan GeoJSON (.geojson/.json), KML/KMZ (.kml/.kmz), DXF (.dxf), CSV (.csv), Shapefile (.shp+.dbf), atau ZIP.'
     );
   }
 
@@ -1556,6 +1659,7 @@ export interface BuildNetworkOptions {
   layerMappings: Record<string, LayerAttributeMapping>;
   customMappingsByTarget: Partial<Record<GisAssignTarget, CustomAttrMapping[]>>;
   snapToleranceMeters?: number;
+  topologyClean?: TopologyCleanOptions;
   demOpts?: {
     elevationSource: ElevationSourceId;
     datumOffsetM: number;
@@ -1566,6 +1670,7 @@ export interface BuildNetworkOptions {
 export interface BuildNetworkOutput {
   network: HydraulicNetwork;
   gisOverlay: GeoJSON.FeatureCollection | null;
+  topologyReport?: TopologyCleanReport;
   stats: {
     junctions: number;
     reservoirs: number;
@@ -1808,7 +1913,16 @@ export function buildNetworkFromGisBuilder(opts: BuildNetworkOptions): BuildNetw
     return j;
   };
 
-  // Pass 2: Line-based links
+  // Pass 2: Line-based links with SpatialGrid Topology Cleaning
+  interface PendingLinkRecord {
+    assignTo: 'pipe' | 'pump' | 'valve';
+    feat: GisRawFeature;
+    featIdx: number;
+    mapping: LayerAttributeMapping;
+  }
+  const pendingLinkMeta = new Map<string, PendingLinkRecord>();
+  const rawTopologyLines: Array<{ sourceKey: string; points: LatLngPoint[] }> = [];
+
   for (const layer of allLayers) {
     if (!['pipe', 'pump', 'valve'].includes(layer.assignTo)) continue;
     const mapping =
@@ -1818,18 +1932,48 @@ export function buildNetworkFromGisBuilder(opts: BuildNetworkOptions): BuildNetw
     filtered.forEach((feat, idx) => {
       const line = feat.latLngRings[0];
       if (!line || line.length < 2) return;
-      const startPt = line[0];
-      const endPt = line[line.length - 1];
-      const fromNode = getOrCreateEndpointNode(startPt);
-      const toNode = getOrCreateEndpointNode(endPt);
-      if (fromNode.id === toNode.id) return;
+      const sourceKey = `${layer.id}::${feat.id}::${idx}`;
+      pendingLinkMeta.set(sourceKey, {
+        assignTo: layer.assignTo as 'pipe' | 'pump' | 'valve',
+        feat,
+        featIdx: idx,
+        mapping,
+      });
+      rawTopologyLines.push({ sourceKey, points: line });
+    });
+  }
 
-      const vertices = line.slice(1, -1);
-      const idRes = resolveMappedValue(feat, idx, 'id', mapping.id, layer.assignTo, settings);
-      const id = uniqueId(String(idRes.raw ?? ''), links, getIdPrefixForTarget(layer.assignTo));
-      const customAttrs = extractCustomAttrs(feat, layer.assignTo);
+  const topoResult = cleanGisTopology(
+    rawTopologyLines,
+    Object.values(nodes).map((n) => ({ id: n.id, lat: n.lat, lng: n.lng })),
+    {
+      snapToleranceMeters: opts.topologyClean?.snapToleranceMeters ?? snapMeters,
+      splitIntersections: opts.topologyClean?.splitIntersections ?? true,
+      snapToSegments: opts.topologyClean?.snapToSegments ?? true,
+      deduplicateSegments: opts.topologyClean?.deduplicateSegments ?? true,
+      minSegmentLengthMeters: opts.topologyClean?.minSegmentLengthMeters ?? 0.25,
+    }
+  );
 
-      if (layer.assignTo === 'pipe') {
+  for (const cleanLine of topoResult.lines) {
+    const meta = pendingLinkMeta.get(cleanLine.sourceKey);
+    if (!meta) continue;
+    const { assignTo, feat, featIdx: idx, mapping } = meta;
+    const line = cleanLine.points;
+    if (line.length < 2) continue;
+
+    const startPt = line[0];
+    const endPt = line[line.length - 1];
+    const fromNode = getOrCreateEndpointNode(startPt);
+    const toNode = getOrCreateEndpointNode(endPt);
+    if (fromNode.id === toNode.id) continue;
+
+    const vertices = line.slice(1, -1);
+    const idRes = resolveMappedValue(feat, idx, 'id', mapping.id, assignTo, settings);
+    const id = uniqueId(String(idRes.raw ?? ''), links, getIdPrefixForTarget(assignTo));
+    const customAttrs = extractCustomAttrs(feat, assignTo);
+
+    if (assignTo === 'pipe') {
         const diaRes = resolveMappedValue(feat, idx, 'diameter', mapping.diameter, 'pipe', settings);
         const mlRes = resolveMappedValue(feat, idx, 'minorLoss', mapping.minorLoss, 'pipe', settings);
         const stRes = resolveMappedValue(feat, idx, 'status', mapping.status, 'pipe', settings);
@@ -1892,7 +2036,7 @@ export function buildNetworkFromGisBuilder(opts: BuildNetworkOptions): BuildNetw
           customAttributes: customAttrs,
         };
         links[id] = pipe;
-      } else if (layer.assignTo === 'pump') {
+      } else if (assignTo === 'pump') {
         const pwrRes = resolveMappedValue(feat, idx, 'power', mapping.power, 'pump', settings);
         const stRes = resolveMappedValue(feat, idx, 'status', mapping.status, 'pump', settings);
         const pump: PumpLink = {
@@ -1934,7 +2078,6 @@ export function buildNetworkFromGisBuilder(opts: BuildNetworkOptions): BuildNetw
         };
         links[id] = valve;
       }
-    });
   }
 
   // Pass 3: Customer points
@@ -2034,21 +2177,25 @@ export function buildNetworkFromGisBuilder(opts: BuildNetworkOptions): BuildNetw
     },
   };
 
+  // Enforce Tahap 1 Topology Invariant Gate before handing network to workspace/WASM
+  const repairedNetwork = repairNetworkInvariants(network).network;
+
   const stats = {
-    junctions: Object.values(nodes).filter((n) => n.type === 'junction').length,
-    reservoirs: Object.values(nodes).filter((n) => n.type === 'reservoir').length,
-    tanks: Object.values(nodes).filter((n) => n.type === 'tank').length,
-    pipes: Object.values(links).filter((l) => l.type === 'pipe').length,
-    pumps: Object.values(links).filter((l) => l.type === 'pump').length,
-    valves: Object.values(links).filter((l) => l.type === 'valve').length,
-    customerPoints: Object.keys(customerPoints).length,
-    zones: zones.length,
+    junctions: Object.values(repairedNetwork.nodes).filter((n) => n.type === 'junction').length,
+    reservoirs: Object.values(repairedNetwork.nodes).filter((n) => n.type === 'reservoir').length,
+    tanks: Object.values(repairedNetwork.nodes).filter((n) => n.type === 'tank').length,
+    pipes: Object.values(repairedNetwork.links).filter((l) => l.type === 'pipe').length,
+    pumps: Object.values(repairedNetwork.links).filter((l) => l.type === 'pump').length,
+    valves: Object.values(repairedNetwork.links).filter((l) => l.type === 'valve').length,
+    customerPoints: Object.keys(repairedNetwork.customerPoints ?? {}).length,
+    zones: (repairedNetwork.zones ?? []).length,
   };
 
   return {
-    network,
+    network: repairedNetwork,
     gisOverlay:
       zoneGeoFeatures.length > 0 ? { type: 'FeatureCollection', features: zoneGeoFeatures } : null,
+    topologyReport: topoResult.report,
     stats,
   };
 }

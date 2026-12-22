@@ -453,6 +453,27 @@ test('Network Review, Customer Point Allocation, Boundary Trace, Valve Criticali
 
   const generated = generateScriptFromPrompt('Cari pipa dengan kecepatan > 1.5 m/s', cleanNet);
   assert.ok(generated.code.includes('1.5'));
+
+  // Security guard checks for restricted script runner (BUG-056)
+  const blockedPayloads = [
+    'fetch("https://evil.example")',
+    'localStorage.getItem("secret")',
+    'window.location.href = "https://evil.example"',
+    'const f = ({}).constructor.constructor("return 1")',
+    'const x = globalThis["fetch"]',
+    'eval("1 + 1")',
+    'import("node:fs")',
+    'const p = ({}).__proto__',
+    'a'.repeat(100_005),
+  ];
+  for (const payload of blockedPayloads) {
+    const blocked = runEpanetScript(payload, cleanNet, sim, 0, [], () => null);
+    assert.ok(blocked.error, `Expected payload to be blocked: ${payload.slice(0, 40)}`);
+  }
+  // Benign string literal containing a restricted word must still execute cleanly
+  const benign = runEpanetScript('log("Checking document label for J2")', cleanNet, sim, 0, [], () => null);
+  assert.equal(benign.error, undefined);
+  assert.ok(benign.logs.some((l) => l.includes('document label')));
 });
 
 test('Async WASM simulation supports progress callbacks and AbortController stop signal', async () => {
@@ -1603,4 +1624,42 @@ Units LPS
   assert.ok(illegalValveErr.includes('V_ILL') && illegalValveErr.includes('R1'), `Expected valve & source IDs, got: ${illegalValveErr}`);
 });
 
+test('INP parser ignores prototype-pollution IDs, truncated links, and preserves explicit zero options', () => {
+  const inp = `
+[JUNCTIONS]
+__proto__ 10 5
+J1 10 5
+[RESERVOIRS]
+R1 50
+[PIPES]
+P_TRUNC R1
+constructor R1 J1 100 150 130 0 Open
+P_OK R1 J1 100 150 130 0 Open
+[PUMPS]
+PMP1 R1 J1 POWER invalid SPEED 0
+[OPTIONS]
+Units LPS
+DEMAND MULTIPLIER 0
+[END]
+  `;
+  const parsed = parseInpFile(inp, 'GuardTest');
+  assert.equal(Object.hasOwn(parsed.nodes, '__proto__'), false);
+  assert.equal(Object.hasOwn(parsed.links, 'constructor'), false);
+  assert.equal(parsed.links['P_TRUNC'], undefined);
+  assert.ok(parsed.links['P_OK']);
+  const pmp = parsed.links['PMP1'];
+  assert.ok(pmp && pmp.type === 'pump');
+  assert.equal(pmp.power, undefined);
+  assert.equal(pmp.speed, 0);
+  assert.equal(parsed.options.demandMultiplier, 0);
+});
 
+test('CSV customer importer strips UTF-8 BOM and skips prototype-pollution columns', () => {
+  const csv = '\uFEFFid,lat,lng,__proto__,demand\nSR-1,-6.91,107.61,evil,500\n';
+  const parsed = parseCsvCustomerPoints(csv, 'bom-customers.csv');
+  assert.equal(parsed.rows.length, 1);
+  assert.equal(parsed.fields[0], 'id');
+  assert.equal(parsed.rows[0].lat, -6.91);
+  assert.equal(parsed.rows[0].lng, 107.61);
+  assert.equal(Object.hasOwn(parsed.rows[0].properties, '__proto__'), false);
+});

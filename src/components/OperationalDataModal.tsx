@@ -109,6 +109,29 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
     setTab(initialTab);
   }, [initialTab, isOpen]);
 
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  const makeUniqueKey = (existing: Record<string, unknown>, base: string, startIndex?: number): string => {
+    if (startIndex === undefined && !(base in existing)) return base;
+    let idx = startIndex ?? 2;
+    let candidate = startIndex !== undefined ? `${base}_${idx}` : `${base}_${idx}`;
+    while (candidate in existing) {
+      idx += 1;
+      candidate = `${base}_${idx}`;
+    }
+    return candidate;
+  };
+
   const selectedPipeIds = useMemo(
     () =>
       selectedAssets
@@ -216,18 +239,20 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      const id = `PAT_${Object.keys(network.patterns).length + 1}`;
                       const cat: PatternCategory =
                         patternCatFilter === 'all' ? 'demand' : patternCatFilter;
-                      const p: Pattern = {
-                        id,
-                        description: isId ? 'Pola Waktu Baru' : 'New Time Pattern',
-                        category: cat,
-                        multipliers: Array.from({ length: 24 }, (_, i) =>
-                          cat === 'demand' ? Number((0.75 + Math.sin((i / 24) * Math.PI * 2) * 0.35).toFixed(2)) : 1.0
-                        ),
-                      };
-                      onUpdateNetwork((n) => ({ ...n, patterns: { ...n.patterns, [id]: p } }));
+                      onUpdateNetwork((n) => {
+                        const id = makeUniqueKey(n.patterns, 'PAT', Object.keys(n.patterns).length + 1);
+                        const p: Pattern = {
+                          id,
+                          description: isId ? 'Pola Waktu Baru' : 'New Time Pattern',
+                          category: cat,
+                          multipliers: Array.from({ length: 24 }, (_, i) =>
+                            cat === 'demand' ? Number((0.75 + Math.sin((i / 24) * Math.PI * 2) * 0.35).toFixed(2)) : 1.0
+                          ),
+                        };
+                        return { ...n, patterns: { ...n.patterns, [id]: p } };
+                      });
                     }}
                     className="flex items-center gap-1 px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded"
                   >
@@ -311,14 +336,16 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              const copyId = `${pat.id}_COPY`;
-                              onUpdateNetwork((n) => ({
-                                ...n,
-                                patterns: {
-                                  ...n.patterns,
-                                  [copyId]: { ...pat, id: copyId, multipliers: [...pat.multipliers] },
-                                },
-                              }));
+                              onUpdateNetwork((n) => {
+                                const copyId = makeUniqueKey(n.patterns, `${pat.id}_COPY`);
+                                return {
+                                  ...n,
+                                  patterns: {
+                                    ...n.patterns,
+                                    [copyId]: { ...pat, id: copyId, multipliers: [...pat.multipliers] },
+                                  },
+                                };
+                              });
                             }}
                             title={t.common.duplicate}
                             className="p-1 text-slate-600 hover:text-sky-700 dark:text-slate-300 rounded"
@@ -400,18 +427,20 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const id = `CRV_${Object.keys(network.curves).length + 1}`;
-                    const c: Curve = {
-                      id,
-                      curveType: 'PUMP',
-                      description: isId ? 'Kurva Pompa Baru' : 'New Pump Curve',
-                      points: [
-                        { x: 0, y: 60 },
-                        { x: 50, y: 45 },
-                        { x: 100, y: 12 },
-                      ],
-                    };
-                    onUpdateNetwork((n) => ({ ...n, curves: { ...n.curves, [id]: c } }));
+                    onUpdateNetwork((n) => {
+                      const id = makeUniqueKey(n.curves, 'CRV', Object.keys(n.curves).length + 1);
+                      const c: Curve = {
+                        id,
+                        curveType: 'PUMP',
+                        description: isId ? 'Kurva Pompa Baru' : 'New Pump Curve',
+                        points: [
+                          { x: 0, y: 60 },
+                          { x: 50, y: 45 },
+                          { x: 100, y: 12 },
+                        ],
+                      };
+                      return { ...n, curves: { ...n.curves, [id]: c } };
+                    });
                   }}
                   className="flex items-center gap-1 px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded"
                 >

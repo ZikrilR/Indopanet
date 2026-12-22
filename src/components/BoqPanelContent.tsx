@@ -35,8 +35,9 @@ import {
   PipeAgeCondition,
 } from '../engine/pipeAgeAndReplacement';
 import { downloadTextFile } from '../services/localFileService';
+import { PipeOptimizerPanel } from './PipeOptimizerPanel';
 
-type BoqSubView = 'summary' | 'pipes' | 'zones' | 'prices' | 'age';
+type BoqSubView = 'summary' | 'pipes' | 'zones' | 'prices' | 'age' | 'optimizer';
 
 export interface BoqPanelContentProps {
   lang: 'id' | 'en';
@@ -264,6 +265,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
               { id: 'zones', label: isEn ? 'By DMA Zone' : 'Per Zona DMA' },
               { id: 'prices', label: isEn ? 'Unit Prices' : 'Harga Satuan' },
               { id: 'age', label: isEn ? 'Pipe Age & Replacement' : 'Umur & Penggantian' },
+              { id: 'optimizer', label: isEn ? 'DN Optimizer' : 'Optimasi DN' },
             ] as const
           ).map((v) => (
             <button
@@ -1108,6 +1110,17 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
             </table>
           </div>
         </div>
+      )}
+
+      {subView === 'optimizer' && (
+        <PipeOptimizerPanel
+          lang={lang}
+          network={network}
+          boqSettings={boqSettings}
+          selectedPipeIds={Array.from(selectedSets.linkIds)}
+          onUpdateNetwork={onUpdateNetwork}
+          onSelectPipe={onSelectPipe}
+        />
       )}
     </div>
   );

@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Cloud,
   Crosshair,
   Download,
   FileCode2,
@@ -88,6 +89,8 @@ export interface ActionToolbarProps {
   onExportCsv: () => void;
   onExportXlsx: () => void;
   onExportDxf?: () => void;
+  onExportKml?: () => void;
+  onExportKmz?: () => void;
   onExportExecutivePdf?: () => void;
   onAllocateCustomers: () => void;
   onUndo: () => void;
@@ -113,6 +116,9 @@ export interface ActionToolbarProps {
   onToggleAiAgent?: () => void;
   onOpenDonateModal?: () => void;
   onOpenFeedbackModal?: () => void;
+  onOpenCloudCollab?: () => void;
+  cloudConnected?: boolean;
+  cloudPeerCount?: number;
 }
 
 type FileSubmenu = 'new' | 'import' | 'export' | 'recents' | null;
@@ -153,6 +159,8 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
   onExportCsv,
   onExportXlsx,
   onExportDxf,
+  onExportKml,
+  onExportKmz,
   onExportExecutivePdf,
   onAllocateCustomers,
   onUndo,
@@ -178,6 +186,9 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
   onToggleAiAgent,
   onOpenDonateModal,
   onOpenFeedbackModal,
+  onOpenCloudCollab,
+  cloudConnected = false,
+  cloudPeerCount = 0,
 }) => {
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [fileSubmenu, setFileSubmenu] = useState<FileSubmenu>(null);
@@ -471,7 +482,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                       className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
                       <FileText className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      <span>{lang === 'id' ? 'Data aset GeoJSON...' : 'Asset data GeoJSON...'}</span>
+                      <span>{lang === 'id' ? 'Data aset (GeoJSON / SHP)...' : 'Asset data (GeoJSON / SHP)...'}</span>
                     </button>
                     <button
                       type="button"
@@ -509,6 +520,34 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                       >
                         <FileCode2 className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
                         <span>{lang === 'id' ? 'Gambar CAD AutoCAD (.dxf)' : 'AutoCAD Drawing (.dxf)'}</span>
+                      </button>
+                    )}
+                    {onExportKml && (
+                      <button
+                        type="button"
+                        data-testid="menu-export-kml"
+                        onClick={() => {
+                          onExportKml();
+                          closeAll();
+                        }}
+                        className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                      >
+                        <Globe className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                        <span>{lang === 'id' ? 'Google Earth (.kml)' : 'Google Earth (.kml)'}</span>
+                      </button>
+                    )}
+                    {onExportKmz && (
+                      <button
+                        type="button"
+                        data-testid="menu-export-kmz"
+                        onClick={() => {
+                          onExportKmz();
+                          closeAll();
+                        }}
+                        className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                      >
+                        <Globe className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span>{lang === 'id' ? 'Google Earth Terkompresi (.kmz)' : 'Google Earth Archive (.kmz)'}</span>
                       </button>
                     )}
                     {onExportExecutivePdf && (
@@ -1168,6 +1207,34 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           </button>
         )}
 
+        {onOpenCloudCollab && (
+          <button
+            type="button"
+            data-testid="toolbar-cloud-collab-btn"
+            onClick={onOpenCloudCollab}
+            title={
+              lang === 'id'
+                ? 'Kolaborasi Cloud & Sinkronisasi Tim (Opsional — Local-First tetap default)'
+                : 'Cloud Collaboration & Team Sync (Optional — Local-First remains default)'
+            }
+            aria-label={lang === 'id' ? 'Kolaborasi Cloud' : 'Cloud Collaboration'}
+            className={`flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium rounded-md border transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
+              cloudConnected
+                ? 'bg-sky-50 dark:bg-cyan-500/15 text-[#0E7490] dark:text-cyan-300 border-[#0E7490]/50 dark:border-cyan-400/50'
+                : 'text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border-slate-200/95 dark:border-slate-700/80'
+            }`}
+          >
+            <Cloud className={`w-3.5 h-3.5 shrink-0 ${cloudConnected ? 'text-[#0E7490] dark:text-cyan-400' : 'text-slate-500 dark:text-slate-400'}`} />
+            <span className="hidden sm:inline">Cloud</span>
+            {cloudConnected && (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+            )}
+            {cloudConnected && cloudPeerCount > 0 && (
+              <span className="text-[10px] font-mono tabular-nums">{cloudPeerCount}</span>
+            )}
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onOpenDonateModal}
@@ -1176,7 +1243,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           className="flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border border-slate-200/95 dark:border-slate-700/80 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
         >
           <Heart className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
-          <span>{lang === 'id' ? 'Donasi' : 'Donate'}</span>
+          <span className="hidden xl:inline">{lang === 'id' ? 'Donasi' : 'Donate'}</span>
         </button>
 
         <button
@@ -1191,7 +1258,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           className="flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border border-slate-200/95 dark:border-slate-700/80 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
         >
           <MessageSquareWarning className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
-          <span>{lang === 'id' ? 'Lapor & Saran' : 'Feedback'}</span>
+          <span className="hidden xl:inline">{lang === 'id' ? 'Lapor & Saran' : 'Feedback'}</span>
         </button>
       </div>
 

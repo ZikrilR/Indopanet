@@ -41,7 +41,42 @@ async function startServer() {
     });
   });
 
+  const chatRateWindowMs = 60_000;
+  const chatRateLimitMax = 30;
+  const chatRateBuckets = new Map<string, number[]>();
+
   app.post('/api/agent/chat', async (req: Request, res: Response) => {
+    const now = Date.now();
+    const clientIp =
+      (typeof req.headers['x-forwarded-for'] === 'string'
+        ? req.headers['x-forwarded-for'].split(',')[0].trim()
+        : '') ||
+      req.socket.remoteAddress ||
+      'unknown';
+    const recent = (chatRateBuckets.get(clientIp) || []).filter(
+      (ts) => now - ts < chatRateWindowMs
+    );
+    if (recent.length >= chatRateLimitMax) {
+      const retryAfterSec = Math.max(
+        1,
+        Math.ceil((chatRateWindowMs - (now - recent[0])) / 1000)
+      );
+      res.setHeader('Retry-After', String(retryAfterSec));
+      res.status(429).json({
+        error: `Too many requests. Please retry in ${retryAfterSec}s.`,
+      });
+      return;
+    }
+    recent.push(now);
+    chatRateBuckets.set(clientIp, recent);
+    if (chatRateBuckets.size > 500) {
+      for (const [ip, hits] of chatRateBuckets.entries()) {
+        if (hits.every((ts) => now - ts >= chatRateWindowMs)) {
+          chatRateBuckets.delete(ip);
+        }
+      }
+    }
+
     const body = (req.body || {}) as {
       contents?: unknown;
       lang?: unknown;

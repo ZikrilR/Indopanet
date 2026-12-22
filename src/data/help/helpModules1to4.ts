@@ -283,12 +283,12 @@ export const HELP_MODULES_1_TO_4: HelpModuleDoc[] = [
               'Langsung mengganti seluruh label tombol, menu, dan grafik tanpa me-reload proyek. Mode Gelap/Terang ikut mengubah kontras kanvas.',
           },
           {
-            name: 'Bantuan, Instal Aplikasi (PWA), Info Lisensi, Donasi, Lapor & Saran & Layar Pembuka Animasi',
+            name: 'Bantuan, Instal Aplikasi (PWA), Kolaborasi Cloud, Info Lisensi, Donasi, Lapor & Saran',
             inputType: 'Tombol Ikon Header & Toolbar',
             status: 'Tombol Aksi',
-            realisticExample: 'Klik Instal Aplikasi untuk memasang PWA, atau klik Lapor & Saran di samping Donasi untuk mengirim laporan bug/saran ke indopanet@gmail.com.',
+            realisticExample: 'Klik Instal Aplikasi untuk memasang PWA, Kolaborasi Cloud untuk berbagi proyek tim, atau Lapor & Saran untuk mengirim masukan ke indopanet@gmail.com.',
             effectIfChangedOrEmpty:
-              'Membuka Pusat Bantuan (help.indopanet) lengkap dengan tombol Unduh Panduan PDF (100+ halaman), memicu dialog instalasi PWA native Chrome/Edge, menampilkan lisensi MIT © ZeecDev, Donasi, serta Pelaporan & Saran ke indopanet@gmail.com. Saat pertama dibuka, Indopanet menampilkan animasi logo GIF resmi selama inisialisasi mesin hidrolika. Untuk simulasi 24 jam (EPS), kontrol Play, kecepatan (1x), dan pilihan jam otomatis tampil di toolbar atas tepat sebelum tombol AI Agent.',
+              'Membuka Pusat Bantuan (help.indopanet) lengkap dengan tombol Unduh Panduan PDF (100+ halaman), memicu instalasi PWA native Chrome/Edge, membuka jendela Kolaborasi Cloud (CloudCollabModal) bila ingin berbagi proyek lintas perangkat, serta menampilkan lisensi MIT © ZeecDev, Donasi, dan Pelaporan & Saran ke indopanet@gmail.com. Saat pertama dibuka, Indopanet menampilkan animasi logo GIF resmi selama inisialisasi mesin hidrolika. Untuk simulasi 24 jam (EPS), kontrol Play, kecepatan (1x), dan pilihan jam otomatis tampil di toolbar atas tepat sebelum tombol AI Agent.',
           },
         ],
       },
@@ -339,10 +339,10 @@ export const HELP_MODULES_1_TO_4: HelpModuleDoc[] = [
             ],
           },
           {
-            name: 'Menu Berkas > Ekspor (Submenu Lengkap)',
+            name: 'Menu Berkas > Ekspor (10 Format & Layanan Lengkap)',
             inputType: 'Submenu Pilihan',
             status: 'Tombol Aksi',
-            realisticExample: 'Pilih Ekspor > Workbook Excel (.xlsx) untuk laporan tabel teknik lengkap atau EPANET INP untuk EPANET desktop.',
+            realisticExample: 'Pilih Ekspor > Workbook Excel (.xlsx), Gambar CAD AutoCAD (.dxf), Google Earth (.kml / .kmz), atau Laporan Eksekutif (.pdf).',
             effectIfChangedOrEmpty:
               'Menghasilkan file keluar sesuai format yang dipilih tanpa mengubah proyek yang sedang terbuka.',
             optionsComparison: [
@@ -352,14 +352,24 @@ export const HELP_MODULES_1_TO_4: HelpModuleDoc[] = [
                 whenToChoose: 'Pilih saat harus menyerahkan model ke konsultan/dinas atau memisahkan satu alternatif skenario menjadi proyek baru.',
               },
               {
-                optionName: 'Data aset GeoJSON...',
-                meaningAndBehavior: 'Mengekspor geometri node, pipa, dan titik pelanggan + atribut tekanan/aliran dalam koordinat WGS84 untuk QGIS/ArcGIS.',
+                optionName: 'Data aset (GeoJSON / SHP)...',
+                meaningAndBehavior: 'Mengekspor geometri node, pipa, dan titik pelanggan + atribut tekanan/aliran dalam koordinat WGS84/UTM untuk QGIS/ArcGIS.',
                 whenToChoose: 'Pilih untuk pembuatan peta cetak atau analisis spasial lanjutan di perangkat lunak GIS.',
               },
               {
                 optionName: 'Hasil simulasi CSV & Workbook Excel (.xlsx)',
                 meaningAndBehavior: 'Mengunduh ringkasan hasil simulasi per node dan pipa ke CSV atau buku kerja multi-sheet Excel (.xlsx).',
                 whenToChoose: 'Pilih untuk penyusunan lampiran tabel laporan teknik dan rekapitulasi evaluasi SPAM.',
+              },
+              {
+                optionName: 'Gambar CAD AutoCAD (.dxf), Google Earth (.kml & .kmz)',
+                meaningAndBehavior: 'Menghasilkan gambar vektor CAD (.dxf) siap buka di AutoCAD/Civil 3D serta arsip Google Earth (.kml/.kmz) lengkap dengan elevasi dan gaya warna pipa.',
+                whenToChoose: 'Pilih saat berkoordinasi dengan drafter CAD atau menampilkan rute jaringan di Google Earth untuk survei lapangan.',
+              },
+              {
+                optionName: 'Laporan Eksekutif (.pdf) & Layout Cetak Peta (PDF/PNG)...',
+                meaningAndBehavior: 'Mencetak ringkasan eksekutif hasil simulasi (.pdf) atau membuka editor tata letak peta WYSIWYG (A4/A3/A2, graticule UTM, kop gambar) untuk unduhan PNG/PDF.',
+                whenToChoose: 'Pilih saat menyerahkan laporan resmi, bahan paparan pimpinan, atau lampiran gambar kerja.',
               },
             ],
           },
@@ -482,7 +492,7 @@ export const HELP_MODULES_1_TO_4: HelpModuleDoc[] = [
         stepNumber: 2,
         title: 'Pasang node (Reservoir, Tank, Junction) dan tarik Pipa dengan pintasan 1–8',
         exactClickAction:
-          'Tekan angka 3 untuk Reservoir lalu klik di posisi sumber air. Tekan angka 2 lalu klik beberapa titik Junction di jalan. Tekan angka 5 untuk alat Pipa, klik node awal lalu klik node tujuan (atau klik di peta kosong sambil menggambar berantai).',
+          'Tekan angka 3 untuk Reservoir lalu klik di posisi sumber air. Tekan angka 2 lalu klik beberapa titik Junction di jalan. Tekan angka 5 untuk alat Pipa, klik node awal lalu klik node tujuan (atau klik di peta kosong sambil menggambar berantai). Toolbar atas memakai simbol SVG hidrolika kustom untuk Junction, Reservoir, Tank, Pipe, Pump, dan Valve agar mudah dikenali standar EPANET.',
         systemResponse:
           'Node langsung terbuat lengkap dengan elevasi DEM tanah secara otomatis. Saat menarik pipa, panjang pipa dihitung otomatis sesuai kelokan garis geografis di peta.',
       },

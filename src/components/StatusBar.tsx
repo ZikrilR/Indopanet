@@ -164,7 +164,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         <button
           type="button"
           onClick={onOpenSimSettings}
-          className="hidden sm:flex items-center px-3 h-full border-r border-slate-200/90 dark:border-slate-800/90 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors duration-150 whitespace-nowrap font-mono"
+          className="hidden lg:flex items-center px-3 h-full border-r border-slate-200/90 dark:border-slate-800/90 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors duration-150 whitespace-nowrap font-mono"
         >
           {lang === 'id' ? 'Kehilangan Tekan' : 'Headloss'}: {options.headlossFormula}
         </button>
@@ -221,10 +221,11 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             ) : (
               <>
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span className="text-emerald-700 dark:text-emerald-400 font-medium sm:hidden">
+                <span className="text-emerald-700 dark:text-emerald-400 font-medium lg:hidden font-mono tabular-nums">
                   {lang === 'id' ? 'Selesai' : 'OK'}
+                  <span className="hidden sm:inline"> ({simResult.computeTimeMs} ms)</span>
                 </span>
-                <span className="hidden sm:inline text-emerald-700 dark:text-emerald-400 font-medium font-mono tabular-nums">
+                <span className="hidden lg:inline text-emerald-700 dark:text-emerald-400 font-medium font-mono tabular-nums">
                   {lang === 'id'
                     ? `Simulasi berhasil · ${engineLabel} (${simResult.computeTimeMs} ms)`
                     : `Simulation succeeded · ${engineLabel} (${simResult.computeTimeMs} ms)`}

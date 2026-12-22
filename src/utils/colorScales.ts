@@ -390,6 +390,29 @@ export function formatLegendBreak(val: number, lang: 'id' | 'en'): string {
   return raw.replace('.', sep);
 }
 
+/**
+ * Formats an ordered array of legend break values with adaptive precision so
+ * distinct adjacent values do not collapse into duplicate rounded labels.
+ */
+export function formatLegendBreaks(values: number[], lang: 'id' | 'en'): string[] {
+  const sep = lang === 'id' ? ',' : '.';
+  const labels = values.map((v) => formatLegendBreak(v, lang));
+  for (let i = 1; i < values.length; i += 1) {
+    if (labels[i] === labels[i - 1] && Math.abs(values[i] - values[i - 1]) > 1e-6) {
+      for (let digits = 2; digits <= 4; digits += 1) {
+        const a = Number(values[i - 1].toFixed(digits)).toString().replace('.', sep);
+        const b = Number(values[i].toFixed(digits)).toString().replace('.', sep);
+        if (a !== b) {
+          labels[i - 1] = a;
+          labels[i] = b;
+          break;
+        }
+      }
+    }
+  }
+  return labels;
+}
+
 export const NODE_COLOR_LABELS: Record<NodeColorBy, string> = {
   none: 'Seragam',
   pressure: 'Tekanan',

@@ -10,8 +10,13 @@ import {
   ValveCriticalityResult,
 } from './types';
 import { Language } from '../i18n/translations';
-import { runEpanetWasmSimulationAsync } from './wasmSolver';
-import { runFireFlowViaEpanetWasm } from './epanetRunnerCore';
+import {
+  getSolverPoolDiagnostics,
+  runEpanetWasmSimulationAsync,
+  runSandboxBatchAsync,
+  runSandboxSimulationAsync,
+} from './wasmSolver';
+import { cloneNetworkForSandbox, runFireFlowViaEpanetWasm } from './epanetRunnerCore';
 
 /**
  * Official OWA EPANET 2.2+ WebAssembly simulation entry point.
@@ -27,6 +32,13 @@ export async function runHydraulicSimulationAsync(
 ): Promise<SimulationResult> {
   return runEpanetWasmSimulationAsync(network, opts);
 }
+
+export {
+  cloneNetworkForSandbox,
+  getSolverPoolDiagnostics,
+  runSandboxBatchAsync,
+  runSandboxSimulationAsync,
+};
 
 /**
  * Automated Fire-Flow Hydrant Analysis using official EPANET 2.2 WASM.
@@ -241,7 +253,18 @@ export function computeCalibrationProposals(
 
   for (const obs of observations) {
     if (obs.assetKind === 'node' && ts.nodes[obs.assetId]) {
-      const simVal = ts.nodes[obs.assetId].pressure;
+      const node = network.nodes[obs.assetId];
+      const nr = ts.nodes[obs.assetId];
+      const metric: CalibrationComparisonRow['metric'] =
+        obs.metric === 'head' || obs.metric === 'level' ? obs.metric : 'pressure';
+      const simVal =
+        metric === 'head'
+          ? nr.head
+          : metric === 'level'
+            ? node
+              ? Math.max(0, nr.head - node.elevation)
+              : nr.pressure
+            : nr.pressure;
       const residual = simVal - obs.value;
       absErrSum += Math.abs(residual);
       sqErrSum += residual * residual;
@@ -249,7 +272,7 @@ export function computeCalibrationProposals(
         observationId: obs.id,
         assetKind: 'node',
         assetId: obs.assetId,
-        metric: 'pressure',
+        metric,
         observed: obs.value,
         simulated: Math.round(simVal * 100) / 100,
         residual: Math.round(residual * 100) / 100,

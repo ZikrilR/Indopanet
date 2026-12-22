@@ -291,6 +291,21 @@ export interface CustomerDemandItem {
   patternId?: string;
 }
 
+export type CustomerAllocationMethod =
+  | 'nearest-pipe-split'
+  | 'nearest-pipe-endpoint'
+  | 'nearest-junction';
+
+export type CustomerAllocationApplyMode =
+  | 'link-customers'
+  | 'junction-category'
+  | 'junction-base-demand';
+
+export interface CustomerAllocationSplit {
+  nodeId: string;
+  weight: number; // normalized fraction 0..1 summing to 1.0 across active splits
+}
+
 export interface CustomerPoint {
   id: string;
   label: string;
@@ -302,6 +317,11 @@ export interface CustomerPoint {
   demandCategories?: CustomerDemandItem[];
   allocatedPipeId?: string;
   allocatedNodeId?: string;
+  allocationSplits?: CustomerAllocationSplit[];
+  allocationMethod?: CustomerAllocationMethod;
+  allocationDistanceM?: number;
+  buildingAreaM2?: number;
+  buildingFloors?: number;
   zone?: string;
   customerNumber?: string;
   tariffClass?: string;

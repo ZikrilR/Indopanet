@@ -24,6 +24,7 @@ import {
   upsertChemicalBooster,
 } from '../engine/waterQualityAudit';
 import { downloadTextFile } from '../services/localFileService';
+import { AutoFlushingPlannerSection } from './AutoFlushingPlannerSection';
 
 export interface WaterQualityReportContentProps {
   network: HydraulicNetwork;
@@ -1087,6 +1088,15 @@ export const WaterQualityReportContent: React.FC<WaterQualityReportContentProps>
           </div>
         </div>
       )}
+
+      {/* Auto-Flushing Planner & Blow-Off Schedule */}
+      <AutoFlushingPlannerSection
+        network={network}
+        simResult={simResult}
+        lang={lang}
+        onUpdateNetwork={onUpdateNetwork}
+        onJumpToNode={onJumpToNode}
+      />
     </div>
   );
 };

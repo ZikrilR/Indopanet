@@ -8,6 +8,13 @@ const path = require('path');
 
 let mainWindow = null;
 let pendingOpenFilePath = null;
+const authorizedPaths = new Set();
+
+function authorizePath(filePath) {
+  if (typeof filePath === 'string' && filePath.trim()) {
+    authorizedPaths.add(path.resolve(filePath));
+  }
+}
 
 function isSupportedModelArg(arg) {
   if (!arg || arg.startsWith('-')) return false;
@@ -17,10 +24,12 @@ function isSupportedModelArg(arg) {
 
 function readModelFilePayload(filePath) {
   try {
-    const content = fs.readFileSync(filePath, 'utf8');
+    const resolved = path.resolve(filePath);
+    const content = fs.readFileSync(resolved, 'utf8');
+    authorizePath(resolved);
     return {
-      filePath,
-      name: path.basename(filePath),
+      filePath: resolved,
+      name: path.basename(resolved),
       content,
     };
   } catch {
@@ -30,18 +39,22 @@ function readModelFilePayload(filePath) {
 
 for (const arg of process.argv.slice(1)) {
   if (isSupportedModelArg(arg) && fs.existsSync(arg)) {
-    pendingOpenFilePath = arg;
+    pendingOpenFilePath = path.resolve(arg);
+    authorizePath(pendingOpenFilePath);
     break;
   }
 }
 
 app.on('open-file', (event, filePath) => {
   event.preventDefault();
+  if (!isSupportedModelArg(filePath)) return;
+  const resolved = path.resolve(filePath);
+  authorizePath(resolved);
   if (mainWindow && !mainWindow.isDestroyed()) {
-    const payload = readModelFilePayload(filePath);
+    const payload = readModelFilePayload(resolved);
     if (payload) mainWindow.webContents.send('indopanet:open-external-file', payload);
   } else {
-    pendingOpenFilePath = filePath;
+    pendingOpenFilePath = resolved;
   }
 });
 
@@ -64,6 +77,12 @@ function createMainWindow() {
 
   mainWindow = win;
   win.setMenuBarVisibility(false);
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event, navigationUrl) => {
+    if (!navigationUrl.startsWith('file://')) {
+      event.preventDefault();
+    }
+  });
 
   const menu = Menu.buildFromTemplate([
     {
@@ -98,7 +117,9 @@ ipcMain.handle('indopanet:open-file', async () => {
 
 ipcMain.handle('indopanet:save-file', async (_event, opts) => {
   const { suggestedName, content, base64, existingPath } = opts || {};
-  let targetPath = existingPath;
+  const resolvedExisting =
+    typeof existingPath === 'string' && existingPath.trim() ? path.resolve(existingPath) : null;
+  let targetPath = resolvedExisting && authorizedPaths.has(resolvedExisting) ? resolvedExisting : null;
 
   if (!targetPath) {
     const res = await dialog.showSaveDialog(mainWindow, {
@@ -113,7 +134,8 @@ ipcMain.handle('indopanet:save-file', async (_event, opts) => {
       ],
     });
     if (res.canceled || !res.filePath) return { canceled: true };
-    targetPath = res.filePath;
+    targetPath = path.resolve(res.filePath);
+    authorizePath(targetPath);
   }
 
   if (base64) {

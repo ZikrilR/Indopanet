@@ -38,8 +38,12 @@ function autoPickField(fields: string[], candidates: string[]): string {
     if (lowerMap.has(c)) return lowerMap.get(c)!;
   }
   for (const f of fields) {
+    const tokens = f.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    if (candidates.some((c) => tokens.includes(c))) return f;
+  }
+  for (const f of fields) {
     const fl = f.toLowerCase();
-    if (candidates.some((c) => fl.includes(c))) return f;
+    if (candidates.some((c) => c.length >= 3 && fl.includes(c))) return f;
   }
   return '';
 }
@@ -202,6 +206,12 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          {parseError && step > 1 && (
+            <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{parseError}</span>
+            </div>
+          )}
           {step === 1 && (
             <div className="space-y-4">
               <input
@@ -395,12 +405,13 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
                     type="number"
                     step="any"
                     value={demandConfig.fallbackDemand}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
                       setDemandConfig((prev) => ({
                         ...prev,
-                        fallbackDemand: Number(e.target.value) || 0,
-                      }))
-                    }
+                        fallbackDemand: Number.isFinite(val) ? Math.max(0, val) : 0,
+                      }));
+                    }}
                     className="w-full px-2.5 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
                   />
                 </div>
@@ -538,15 +549,20 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
               disabled={!dataset}
               onClick={() => {
                 if (!dataset) return;
-                const built = buildCustomerPointsFromDataset(
-                  dataset,
-                  mapping,
-                  demandConfig,
-                  network.options.flowUnits,
-                  network.customerPoints ?? {}
-                );
-                onImportComplete(built, autoAllocateAfter);
-                resetAndClose();
+                try {
+                  setParseError(null);
+                  const built = buildCustomerPointsFromDataset(
+                    dataset,
+                    mapping,
+                    demandConfig,
+                    network.options.flowUnits,
+                    network.customerPoints ?? {}
+                  );
+                  onImportComplete(built, autoAllocateAfter);
+                  resetAndClose();
+                } catch (err) {
+                  setParseError(err instanceof Error ? err.message : String(err));
+                }
               }}
               className="flex items-center gap-1.5 px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded"
             >

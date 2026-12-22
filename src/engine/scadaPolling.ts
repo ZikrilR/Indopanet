@@ -4,8 +4,12 @@ export interface ScadaPollingConfig {
   endpointUrl: string;
   intervalSec: number;
   autoRecompute: boolean;
+  transport?: 'rest' | 'websocket' | 'mqtt-ws' | 'simulator';
+  mqttTopic?: string;
+  simulateAnomaly?: boolean;
 }
 
+export const MAX_SENSOR_SERIES_POINTS = 60;
 export const SCADA_CONFIG_STORAGE_KEY = 'indopanet_scada_polling_v1';
 
 export function createDefaultScadaConfig(): ScadaPollingConfig {
@@ -13,6 +17,9 @@ export function createDefaultScadaConfig(): ScadaPollingConfig {
     endpointUrl: '',
     intervalSec: 30,
     autoRecompute: true,
+    transport: 'rest',
+    mqttTopic: 'indopanet/scada/#',
+    simulateAnomaly: false,
   };
 }
 
@@ -31,6 +38,17 @@ export function loadScadaConfig(): ScadaPollingConfig {
           ? Math.max(5, Math.min(3600, Math.round(parsed.intervalSec)))
           : 30,
       autoRecompute: typeof parsed.autoRecompute === 'boolean' ? parsed.autoRecompute : true,
+      transport:
+        parsed.transport === 'websocket' ||
+        parsed.transport === 'mqtt-ws' ||
+        parsed.transport === 'simulator'
+          ? parsed.transport
+          : 'rest',
+      mqttTopic:
+        typeof parsed.mqttTopic === 'string' && parsed.mqttTopic.trim()
+          ? parsed.mqttTopic.trim()
+          : 'indopanet/scada/#',
+      simulateAnomaly: typeof parsed.simulateAnomaly === 'boolean' ? parsed.simulateAnomaly : false,
     };
   } catch {
     return createDefaultScadaConfig();
@@ -171,7 +189,8 @@ export function parseScadaPayloadToObservations(payload: unknown): SensorObserva
  */
 export function mergeScadaObservations(
   existing: SensorObservation[],
-  incoming: SensorObservation[]
+  incoming: SensorObservation[],
+  maxSeriesPoints = MAX_SENSOR_SERIES_POINTS
 ): SensorObservation[] {
   const byKey = new Map<string, SensorObservation>();
   for (const obs of existing) {
@@ -180,7 +199,22 @@ export function mergeScadaObservations(
   for (const next of incoming) {
     const key = `${next.assetKind}:${next.assetId}:${next.metric}`;
     const prev = byKey.get(key);
-    byKey.set(key, prev ? { ...prev, value: next.value, timestamp: next.timestamp } : next);
+    const prevSeries =
+      prev?.series && prev.series.length > 0
+        ? prev.series
+        : prev
+          ? [{ timestamp: prev.timestamp, value: prev.value }]
+          : [];
+    const nextSeries = [
+      ...prevSeries,
+      { timestamp: next.timestamp, value: next.value },
+    ].slice(-Math.max(1, maxSeriesPoints));
+    byKey.set(
+      key,
+      prev
+        ? { ...prev, value: next.value, timestamp: next.timestamp, series: nextSeries }
+        : { ...next, series: next.series && next.series.length > 0 ? next.series.slice(-maxSeriesPoints) : [{ timestamp: next.timestamp, value: next.value }] }
+    );
   }
   return Array.from(byKey.values());
 }

@@ -94,10 +94,11 @@ import {
   classifyValueColor,
   computeClassifiedScale,
   computeNodeRadiusPx,
-  formatLegendBreak,
+  formatLegendBreaks,
 } from '../utils/colorScales';
 import { getTranslations } from '../i18n/translations';
 import { useInputMode } from '../hooks/useInputMode';
+import { hitTestSpatialCommentPin } from '../engine/cloudCollabSync';
 import { escapeLabelHtml, resolveMapLabelCoords } from '../engine/mapLabels';
 
 export type LinkEditMode =
@@ -242,6 +243,24 @@ export interface GisNetworkCanvasProps {
   elevationProfilePeakPoint?: ProfileSamplePoint | null;
   showMapLabels?: boolean;
   onMoveMapLabel?: (id: string, lat: number, lng: number) => void;
+  remoteCursors?: Array<{
+    userId: string;
+    displayName: string;
+    color: string;
+    lat: number;
+    lng: number;
+  }>;
+  spatialComments?: Array<{
+    id: string;
+    authorName: string;
+    text: string;
+    lat: number;
+    lng: number;
+    status: 'open' | 'resolved';
+    assetId?: string;
+  }>;
+  onMapCursorMoveLatLng?: (lat: number, lng: number) => void;
+  onSelectSpatialComment?: (commentId: string) => void;
   darkMode: boolean;
 }
 
@@ -608,6 +627,10 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
   elevationProfilePeakPoint = null,
   showMapLabels = true,
   onMoveMapLabel,
+  remoteCursors = [],
+  spatialComments = [],
+  onMapCursorMoveLatLng,
+  onSelectSpatialComment,
   darkMode,
 }) => {
   const { isTouchMode } = useInputMode();
@@ -893,6 +916,10 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     activeElevationProfileLinkIds,
     elevationProfileScrubPoint,
     elevationProfilePeakPoint,
+    remoteCursors,
+    spatialComments,
+    onMapCursorMoveLatLng,
+    onSelectSpatialComment,
     linkEditMode,
     vertexToolMode,
     selectedVertexIdx,
@@ -981,6 +1008,10 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     activeElevationProfileLinkIds,
     elevationProfileScrubPoint,
     elevationProfilePeakPoint,
+    remoteCursors,
+    spatialComments,
+    onMapCursorMoveLatLng,
+    onSelectSpatialComment,
     linkEditMode,
     vertexToolMode,
     selectedVertexIdx,
@@ -1216,6 +1247,8 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       activeElevationProfileLinkIds: curProfileLinks,
       elevationProfileScrubPoint: curProfileScrub,
       elevationProfilePeakPoint: curProfilePeak,
+      remoteCursors: curRemoteCursors,
+      spatialComments: curSpatialComments,
       linkEditMode: editMode,
       vertexToolMode: curVertexMode,
       selectedVertexIdx: curSelVertexIdx,
@@ -1897,9 +1930,20 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     }
 
     // Nodes (viewport-culled)
-    const sensorNodeSet = new Set(
-      sensors.filter((s) => s.assetKind === 'node').map((s) => s.assetId)
-    );
+    const sensorNodeMap = new Map<string, SensorObservation>();
+    for (const s of sensors) {
+      if (s.assetKind !== 'node') continue;
+      if (!sensorNodeMap.has(s.assetId) || s.metric === 'pressure') {
+        sensorNodeMap.set(s.assetId, s);
+      }
+    }
+    const pendingTelemetryBadges: Array<{
+      x: number;
+      y: number;
+      rOuter: number;
+      color: string;
+      text: string;
+    }> = [];
     const skipDenseJunctionLabels = visibleLinkCount > 900;
     const nodeFontPx = Math.max(10, Math.min(12.5, 10.5 * Math.sqrt(zoomFactor)));
     const nodeLabelFont = `600 ${nodeFontPx.toFixed(1)}px "Plus Jakarta Sans", "JetBrains Mono", sans-serif`;
@@ -1944,18 +1988,46 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       );
       const accessoryHalf = 9 * zoomFactor;
 
-      if (sensorNodeSet.has(node.id)) {
-        ctx.strokeStyle = '#0ea5e9';
-        ctx.lineWidth = 1.6;
+      const liveObs = sensorNodeMap.get(node.id);
+      if (liveObs) {
+        const simMetricVal = nr
+          ? liveObs.metric === 'head'
+            ? nr.head
+            : liveObs.metric === 'level'
+              ? Math.max(0, nr.head - node.elevation)
+              : nr.pressure
+          : null;
+        const absErr = simMetricVal !== null ? Math.abs(simMetricVal - liveObs.value) : null;
+        const isCritical =
+          (liveObs.metric === 'pressure' && liveObs.value < 0) ||
+          (absErr !== null && absErr >= 4.0);
+        const isDrift = !isCritical && absErr !== null && absErr >= 2.0;
+        const ringColor = isCritical
+          ? '#e11d48'
+          : isDrift
+            ? '#d97706'
+            : absErr !== null
+              ? '#059669'
+              : '#0ea5e9';
+        const rOuter = (node.type === 'junction' ? junctionRadius : accessoryHalf) + 4.5 * zoomFactor;
+        ctx.save();
+        ctx.strokeStyle = ringColor;
+        ctx.lineWidth = isCritical ? 2.4 : 1.8;
         ctx.beginPath();
-        ctx.arc(
-          p.x,
-          p.y,
-          (node.type === 'junction' ? junctionRadius : accessoryHalf) + 4 * zoomFactor,
-          0,
-          Math.PI * 2
-        );
+        ctx.arc(p.x, p.y, rOuter, 0, Math.PI * 2);
         ctx.stroke();
+
+        // Queue compact live telemetry badge pill (drawn after node labels via canPlaceBox)
+        if (zoom >= 12 || sensorNodeMap.size <= 16) {
+          pendingTelemetryBadges.push({
+            x: p.x,
+            y: p.y,
+            rOuter,
+            color: ringColor,
+            text: `${liveObs.value.toFixed(1)}m`,
+          });
+        }
+        ctx.restore();
       }
 
       if (critNodes.has(node.id)) {
@@ -2106,6 +2178,107 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
           }
         }
       }
+    }
+
+    if (pendingTelemetryBadges.length > 0) {
+      ctx.save();
+      ctx.font = '600 9.5px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const b of pendingTelemetryBadges) {
+        const tw = ctx.measureText(b.text).width;
+        const bw = tw + 8;
+        const bh = 13.5;
+        const gap = 3.5;
+        const candidates = [
+          { bx: b.x - bw / 2, by: b.y - b.rOuter - bh - gap },
+          { bx: b.x - bw / 2, by: b.y + b.rOuter + gap },
+          { bx: b.x - b.rOuter - bw - gap, by: b.y - bh / 2 },
+          { bx: b.x + b.rOuter + gap, by: b.y - bh / 2 },
+        ];
+        let chosen = candidates[0];
+        for (const cand of candidates) {
+          if (canPlaceBox(cand.bx - 2, cand.by - 2, cand.bx + bw + 2, cand.by + bh + 2)) {
+            chosen = cand;
+            break;
+          }
+        }
+        ctx.fillStyle = b.color;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.lineWidth = 1.35;
+        ctx.beginPath();
+        ctx.roundRect(chosen.bx, chosen.by, bw, bh, 3.5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(b.text, chosen.bx + bw / 2, chosen.by + bh / 2 + 0.5);
+      }
+      ctx.restore();
+    }
+
+    // Spatial Comments (anchored to geographic lat/lng or asset coordinates)
+    if (curSpatialComments && curSpatialComments.length > 0) {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 9px "Plus Jakarta Sans", sans-serif';
+      for (const cm of curSpatialComments) {
+        if (!Number.isFinite(cm.lat) || !Number.isFinite(cm.lng)) continue;
+        const p = project(cm.lat, cm.lng);
+        if (p.x < -30 || p.y < -30 || p.x > rect.width + 30 || p.y > rect.height + 30) continue;
+        const resolved = cm.status === 'resolved';
+        ctx.fillStyle = resolved ? 'rgba(100,116,139,0.78)' : '#0284c7';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y - 12, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(p.x - 3.5, p.y - 5);
+        ctx.lineTo(p.x, p.y);
+        ctx.lineTo(p.x + 3.5, p.y - 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(resolved ? '✓' : '!', p.x, p.y - 11.5);
+      }
+      ctx.restore();
+    }
+
+    // Remote Collaborator Live Cursors (geographic lat/lng projected live at current zoom)
+    if (curRemoteCursors && curRemoteCursors.length > 0) {
+      ctx.save();
+      ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      for (const rc of curRemoteCursors) {
+        if (!Number.isFinite(rc.lat) || !Number.isFinite(rc.lng)) continue;
+        const p = project(rc.lat, rc.lng);
+        if (p.x < -40 || p.y < -40 || p.x > rect.width + 40 || p.y > rect.height + 40) continue;
+        // Pointer arrow
+        ctx.fillStyle = rc.color;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x + 11, p.y + 5);
+        ctx.lineTo(p.x + 5.5, p.y + 6.5);
+        ctx.lineTo(p.x + 4, p.y + 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Name tag
+        const label = rc.displayName.slice(0, 18);
+        const tw = ctx.measureText(label).width;
+        ctx.fillStyle = rc.color;
+        ctx.beginPath();
+        ctx.roundRect(p.x + 10, p.y + 10, tw + 8, 15, 4);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(label, p.x + 14, p.y + 17.5);
+      }
+      ctx.restore();
     }
 
     // Link / Pipe rotated labels (reuses projected segments from Links pass, respects MAX_LABELS)
@@ -3448,6 +3621,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       hoverPosRef.current = ll;
       lastPointerMoveAtRef.current = performance.now();
       emitCursorThrottled(ll);
+      propsRef.current.onMapCursorMoveLatLng?.(ll.lat, ll.lng);
 
       if (handleDragMove(e.containerPoint, ll)) {
         return;
@@ -3787,7 +3961,24 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
         onSelectAssets: selectList,
         onTraceFromAsset: traceFn,
         onStatusToast: toast,
+        spatialComments: curComments,
+        onSelectSpatialComment: selectCommentFn,
       } = propsRef.current;
+
+      // Priority -1: Spatial Comment Pin Click (when in select tool mode)
+      if (tool === 'select' && !connCpId && selectCommentFn && curComments && curComments.length > 0) {
+        const pins = curComments
+          .filter((cm) => Number.isFinite(cm.lat) && Number.isFinite(cm.lng))
+          .map((cm) => {
+            const pt = map.latLngToContainerPoint([cm.lat, cm.lng]);
+            return { id: cm.id, x: pt.x, y: pt.y };
+          });
+        const hitCommentId = hitTestSpatialCommentPin(e.containerPoint.x, e.containerPoint.y, pins, 14);
+        if (hitCommentId) {
+          selectCommentFn(hitCommentId);
+          return;
+        }
+      }
 
       // Priority 0: Interactive Customer Point Connect Mode
       if (connCpId) {
@@ -4515,6 +4706,8 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     activeElevationProfileLinkIds,
     elevationProfileScrubPoint,
     elevationProfilePeakPoint,
+    remoteCursors,
+    spatialComments,
     linkEditMode,
     vertexToolMode,
     selectedVertexIdx,
@@ -5581,13 +5774,13 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                       )}
                     </div>
                     <div className="relative flex-1 h-20">
-                      {nodeScale.breaks.map((brk, idx) => (
+                      {formatLegendBreaks(nodeScale.breaks, lang).map((label, idx) => (
                         <span
                           key={idx}
                           style={{ top: `${((idx + 1) * 100) / Math.max(2, nodeScale.colors.length)}%` }}
                           className="absolute left-0 -translate-y-1/2 text-[10px] font-medium tabular-nums text-slate-800 dark:text-slate-200 leading-none"
                         >
-                          {formatLegendBreak(brk, lang)}
+                          {label}
                         </span>
                       ))}
                     </div>
@@ -5613,13 +5806,13 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                       )}
                     </div>
                     <div className="relative flex-1 h-20">
-                      {linkScale.breaks.map((brk, idx) => (
+                      {formatLegendBreaks(linkScale.breaks, lang).map((label, idx) => (
                         <span
                           key={idx}
                           style={{ top: `${((idx + 1) * 100) / Math.max(2, linkScale.colors.length)}%` }}
                           className="absolute left-0 -translate-y-1/2 text-[10px] font-medium tabular-nums text-slate-800 dark:text-slate-200 leading-none"
                         >
-                          {formatLegendBreak(brk, lang)}
+                          {label}
                         </span>
                       ))}
                     </div>
@@ -5668,13 +5861,13 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                     </div>
                   )}
                   <div className="relative flex-1 h-[120px]">
-                    {nodeScale.breaks.map((brk, idx) => (
+                    {formatLegendBreaks(nodeScale.breaks, lang).map((label, idx) => (
                       <span
                         key={idx}
                         style={{ top: `${((idx + 1) * 100) / Math.max(2, nodeScale.colors.length)}%` }}
                         className="absolute left-0 -translate-y-1/2 text-[11px] font-medium tabular-nums text-slate-800 dark:text-slate-200 leading-none"
                       >
-                        {formatLegendBreak(brk, lang)}
+                        {label}
                       </span>
                     ))}
                   </div>
@@ -5714,13 +5907,13 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                     </div>
                   )}
                   <div className="relative flex-1 h-[120px]">
-                    {linkScale.breaks.map((brk, idx) => (
+                    {formatLegendBreaks(linkScale.breaks, lang).map((label, idx) => (
                       <span
                         key={idx}
                         style={{ top: `${((idx + 1) * 100) / Math.max(2, linkScale.colors.length)}%` }}
                         className="absolute left-0 -translate-y-1/2 text-[11px] font-medium tabular-nums text-slate-800 dark:text-slate-200 leading-none"
                       >
-                        {formatLegendBreak(brk, lang)}
+                        {label}
                       </span>
                     ))}
                   </div>

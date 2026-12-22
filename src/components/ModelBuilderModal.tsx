@@ -39,7 +39,12 @@ import {
   parseGisSourceFiles,
   reprojectGisSource,
 } from '../engine/gisModelBuilder';
-import { INDONESIAN_UTM_ZONES } from '../engine/utmProjection';
+import {
+  GisCrsSpec,
+  INDONESIAN_TM3_ZONES,
+  INDONESIAN_UTM_ZONES,
+  makeCrsSpec,
+} from '../engine/utmProjection';
 import { IndopanetLogo } from './IndopanetLogo';
 
 export interface ModelBuilderModalProps {
@@ -277,6 +282,12 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
   const [newCustomName, setNewCustomName] = useState<string>('');
   const [newCustomType, setNewCustomType] = useState<'text' | 'number'>('text');
 
+  // Tahap 2: Topology cleaning controls
+  const [snapToleranceM, setSnapToleranceM] = useState<number>(1.5);
+  const [splitIntersections, setSplitIntersections] = useState<boolean>(true);
+  const [snapToSegments, setSnapToSegments] = useState<boolean>(true);
+  const [deduplicateSegments, setDeduplicateSegments] = useState<boolean>(true);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -374,9 +385,19 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
     setSources((prev) => prev.filter((s) => s.id !== sourceId));
   };
 
-  const handleChangeSourceUtm = (sourceId: string, utmZoneId: string) => {
+  const handleChangeSourceCrs = (sourceId: string, encodedCrs: string) => {
+    let nextSpec: GisCrsSpec;
+    if (encodedCrs === 'wgs84' || encodedCrs === '4326') {
+      nextSpec = makeCrsSpec('wgs84', '4326');
+    } else if (encodedCrs === '3857' || encodedCrs === 'web_mercator') {
+      nextSpec = makeCrsSpec('web_mercator', '3857');
+    } else if (encodedCrs.startsWith('tm3:')) {
+      nextSpec = makeCrsSpec('tm3', encodedCrs.slice(4));
+    } else {
+      nextSpec = makeCrsSpec('utm', encodedCrs.replace(/^utm:/, ''));
+    }
     setSources((prev) =>
-      prev.map((src) => (src.id === sourceId ? reprojectGisSource(src, utmZoneId) : src))
+      prev.map((src) => (src.id === sourceId ? reprojectGisSource(src, nextSpec) : src))
     );
   };
 
@@ -599,16 +620,33 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
   }, [step4ActiveLayer, layerMappings, customMappingsByTarget, settings, lang, demOpts]);
 
   const handleBuildModel = () => {
-    const output = buildNetworkFromGisBuilder({
-      settings,
-      sources,
-      layerMappings,
-      customMappingsByTarget,
-      snapToleranceMeters: 1.5,
-      demOpts,
-    });
-    onBuildComplete(output);
-    onClose();
+    setParseError(null);
+    try {
+      const output = buildNetworkFromGisBuilder({
+        settings,
+        sources,
+        layerMappings,
+        customMappingsByTarget,
+        snapToleranceMeters: snapToleranceM,
+        topologyClean: {
+          snapToleranceMeters: snapToleranceM,
+          splitIntersections,
+          snapToSegments,
+          deduplicateSegments,
+        },
+        demOpts,
+      });
+      onBuildComplete(output);
+      onClose();
+    } catch (err) {
+      setParseError(
+        err instanceof Error
+          ? err.message
+          : lang === 'id'
+            ? 'Gagal membangun model hidrolika.'
+            : 'Failed to build hydraulic model.'
+      );
+    }
   };
 
   if (!isOpen) return null;
@@ -627,7 +665,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".geojson,.json,.dxf,.csv,.tsv,.shp,.dbf,.prj,.zip"
+        accept=".geojson,.json,.kml,.kmz,.dxf,.csv,.tsv,.shp,.dbf,.prj,.cpg,.zip"
         className="hidden"
         data-testid="model-builder-file-input"
         onChange={(e) => {
@@ -910,8 +948,8 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                 <FileUp className="w-5 h-5 text-sky-600 dark:text-cyan-400 mx-auto mb-1.5" />
                 <p className="text-[11px] text-slate-600 dark:text-slate-300 mb-2">
                   {lang === 'id'
-                    ? 'Seret berkas GeoJSON, DXF, CSV, Shapefile (.shp+.dbf), atau ZIP ke sini'
-                    : 'Drop GeoJSON, DXF, CSV, Shapefile (.shp+.dbf), or ZIP files here'}
+                    ? 'Seret berkas GeoJSON, KML/KMZ, DXF, CSV, Shapefile (.shp+.dbf), atau ZIP ke sini'
+                    : 'Drop GeoJSON, KML/KMZ, DXF, CSV, Shapefile (.shp+.dbf), or ZIP files here'}
                 </p>
                 <button
                   type="button"
@@ -965,22 +1003,61 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                       </div>
 
                       {src.isProjected && (
-                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1">
-                          <label className="block text-[10px] font-semibold text-sky-700 dark:text-cyan-400">
-                            {lang === 'id'
-                              ? 'Koordinat meter terdeteksi · Zona UTM sumber:'
-                              : 'Projected meters detected · Source UTM Zone:'}
-                          </label>
+                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="text-[10px] font-semibold text-sky-700 dark:text-cyan-400">
+                              {lang === 'id'
+                                ? 'CRS Sumber (Meter):'
+                                : 'Source CRS (Meters):'}
+                            </label>
+                            <span
+                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
+                                src.prjDetected
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                                  : 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                              }`}
+                            >
+                              {src.prjDetected
+                                ? lang === 'id'
+                                  ? 'Auto .prj'
+                                  : 'Auto .prj'
+                                : lang === 'id'
+                                  ? 'Asumsi'
+                                  : 'Inferred'}
+                            </span>
+                          </div>
                           <select
-                            value={src.utmZoneId}
-                            onChange={(e) => handleChangeSourceUtm(src.id, e.target.value)}
+                            data-testid="source-crs-select"
+                            aria-label={lang === 'id' ? `Sistem koordinat ${src.name}` : `CRS for ${src.name}`}
+                            value={
+                              src.crsSpec
+                                ? src.crsSpec.kind === 'web_mercator'
+                                  ? '3857'
+                                  : src.crsSpec.kind === 'wgs84'
+                                    ? '4326'
+                                    : `${src.crsSpec.kind}:${src.crsSpec.code}`
+                                : `utm:${src.utmZoneId}`
+                            }
+                            onChange={(e) => handleChangeSourceCrs(src.id, e.target.value)}
                             className="w-full px-2 py-1 text-[11px] rounded border border-sky-200 dark:border-slate-700 bg-sky-50/50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                           >
-                            {INDONESIAN_UTM_ZONES.map((z) => (
-                              <option key={z.id} value={z.id}>
-                                {lang === 'id' ? z.labelId : z.labelEn}
-                              </option>
-                            ))}
+                            <optgroup label={lang === 'id' ? 'UTM Indonesia (WGS84)' : 'Indonesian UTM (WGS84)'}>
+                              {INDONESIAN_UTM_ZONES.map((z) => (
+                                <option key={`utm:${z.id}`} value={`utm:${z.id}`}>
+                                  {lang === 'id' ? z.labelId : z.labelEn}
+                                </option>
+                              ))}
+                            </optgroup>
+                            <optgroup label={lang === 'id' ? 'TM-3° DGN95 (BPN / PUPR)' : 'TM-3° DGN95 (Indonesia)'}>
+                              {INDONESIAN_TM3_ZONES.map((z) => (
+                                <option key={`tm3:${z.id}`} value={`tm3:${z.id}`}>
+                                  {lang === 'id' ? z.labelId : z.labelEn}
+                                </option>
+                              ))}
+                            </optgroup>
+                            <optgroup label={lang === 'id' ? 'Lainnya' : 'Other'}>
+                              <option value="3857">Web Mercator (EPSG:3857)</option>
+                            </optgroup>
                           </select>
                         </div>
                       )}
@@ -1451,6 +1528,62 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                         </button>
                       </div>
                     )}
+                  </div>
+
+                  {/* Tahap 2: Topology Cleaning Options */}
+                  <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        {lang === 'id' ? 'Pembersihan topologi GIS' : 'GIS topology cleaning'}
+                      </span>
+                      <span className="text-[11px] font-mono text-sky-700 dark:text-cyan-400">
+                        {snapToleranceM.toFixed(1)} m
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <label htmlFor="mb-snap-tol" className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+                        {lang === 'id' ? 'Toleransi snap' : 'Snap tolerance'}
+                      </label>
+                      <input
+                        id="mb-snap-tol"
+                        type="range"
+                        min={0.5}
+                        max={5}
+                        step={0.5}
+                        value={snapToleranceM}
+                        onChange={(e) => setSnapToleranceM(Number(e.target.value))}
+                        className="flex-1 accent-sky-600"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={splitIntersections}
+                          onChange={(e) => setSplitIntersections(e.target.checked)}
+                          className="accent-sky-600"
+                        />
+                        <span>{lang === 'id' ? 'Pecah pipa di persimpangan (X/T)' : 'Split pipes at intersections (X/T)'}</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={snapToSegments}
+                          onChange={(e) => setSnapToSegments(e.target.checked)}
+                          className="accent-sky-600"
+                        />
+                        <span>{lang === 'id' ? 'Sambungkan ujung menggantung (T-junction)' : 'Snap dangling ends to pipe (T-junction)'}</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={deduplicateSegments}
+                          onChange={(e) => setDeduplicateSegments(e.target.checked)}
+                          className="accent-sky-600"
+                        />
+                        <span>{lang === 'id' ? 'Hapus segmen pipa duplikat' : 'Remove duplicate pipe segments'}</span>
+                      </label>
+                    </div>
                   </div>
                 </div>
               )}

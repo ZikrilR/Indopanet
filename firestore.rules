@@ -23,12 +23,50 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidLatLng(lat, lng) {
+      return (lat is int || lat is float) && lat >= -90.0 && lat <= 90.0
+        && (lng is int || lng is float) && lng >= -180.0 && lng <= 180.0;
+    }
+
     function incoming() {
       return request.resource.data;
     }
 
     function existing() {
       return resource.data;
+    }
+
+    // --- Relational RBAC Helpers (Master Gate) ---
+    function projectExists(projectId) {
+      return exists(/databases/$(database)/documents/projects/$(projectId));
+    }
+
+    function isProjectOwner(projectId) {
+      return isSignedIn()
+        && projectExists(projectId)
+        && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+    }
+
+    function isProjectMember(projectId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/projects/$(projectId)/members/$(request.auth.uid));
+    }
+
+    function isProjectEditor(projectId) {
+      return isProjectOwner(projectId)
+        || (
+          isProjectMember(projectId)
+          && get(/databases/$(database)/documents/projects/$(projectId)/members/$(request.auth.uid)).data.role == 'editor'
+        );
+    }
+
+    function canReadProjectSubcollection(projectId) {
+      return isProjectOwner(projectId)
+        || isProjectMember(projectId)
+        || (
+          projectExists(projectId)
+          && get(/databases/$(database)/documents/projects/$(projectId)).data.isPublic == true
+        );
     }
 
     // --- Entity Validation Blueprints ---
@@ -44,12 +82,22 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidJoinedProjectRef(data, projectId) {
+      return data.keys().hasAll(['projectId', 'name', 'role', 'ownerId', 'joinedAt'])
+        && data.keys().hasOnly(['projectId', 'name', 'role', 'ownerId', 'joinedAt'])
+        && data.projectId is string && isValidId(data.projectId) && data.projectId == projectId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.role is string && data.role in ['editor', 'viewer']
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.joinedAt is timestamp;
+    }
+
     function isValidBasemap(val) {
-      return val in ['carto-light', 'carto-dark', 'osm', 'satellite', 'topo', 'cad-grid'];
+      return val in ['carto-light', 'carto-dark', 'osm', 'satellite', 'satellite-hybrid', 'topo', 'cad-grid'];
     }
 
     function isValidFlowUnits(val) {
-      return val in ['LPS', 'LPM', 'MLD', 'CMH', 'GPM', 'CFS', 'MGD'];
+      return val in ['LPS', 'LPM', 'MLD', 'CMH', 'CMD', 'GPM', 'CFS', 'MGD', 'IMGD', 'AFD'];
     }
 
     function isValidHeadloss(val) {
@@ -103,6 +151,96 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidMember(data, projectId, memberUid) {
+      return data.keys().hasAll(['uid', 'projectId', 'displayName', 'role', 'addedBy', 'joinedAt'])
+        && data.keys().hasOnly(['uid', 'projectId', 'displayName', 'role', 'addedBy', 'joinedAt'])
+        && data.uid is string && isValidId(data.uid) && data.uid == memberUid
+        && data.projectId is string && isValidId(data.projectId) && data.projectId == projectId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role is string && data.role in ['editor', 'viewer']
+        && data.addedBy is string && isValidId(data.addedBy)
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidPatch(data, projectId, patchId) {
+      return data.keys().hasAll([
+          'id', 'projectId', 'authorId', 'authorName',
+          'summary', 'baseVersion', 'payloadJson', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'projectId', 'authorId', 'authorName',
+          'summary', 'baseVersion', 'payloadJson', 'createdAt'
+        ])
+        && data.id is string && isValidId(data.id) && data.id == patchId
+        && data.projectId is string && isValidId(data.projectId) && data.projectId == projectId
+        && data.authorId is string && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.summary is string && data.summary.size() <= 200
+        && data.baseVersion is int && data.baseVersion >= 0 && data.baseVersion <= 10000000
+        && data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 120000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPresence(data, projectId, presenceUserId) {
+      return data.keys().hasAll([
+          'userId', 'projectId', 'displayName', 'color', 'lat', 'lng', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'projectId', 'displayName', 'color', 'lat', 'lng',
+          'selectedAssetId', 'lockedAssetId', 'updatedAt'
+        ])
+        && data.userId is string && isValidId(data.userId) && data.userId == presenceUserId
+        && data.projectId is string && isValidId(data.projectId) && data.projectId == projectId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.color is string && data.color.size() >= 4 && data.color.size() <= 16
+        && isValidLatLng(data.lat, data.lng)
+        && (!('selectedAssetId' in data) || (data.selectedAssetId is string && data.selectedAssetId.size() <= 128))
+        && (!('lockedAssetId' in data) || (data.lockedAssetId is string && data.lockedAssetId.size() <= 128))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidComment(data, projectId, commentId) {
+      return data.keys().hasAll([
+          'id', 'projectId', 'authorId', 'authorName', 'text',
+          'lat', 'lng', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'projectId', 'authorId', 'authorName', 'text',
+          'lat', 'lng', 'assetId', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && isValidId(data.id) && data.id == commentId
+        && data.projectId is string && isValidId(data.projectId) && data.projectId == projectId
+        && data.authorId is string && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+        && isValidLatLng(data.lat, data.lng)
+        && (!('assetId' in data) || (data.assetId is string && data.assetId.size() <= 128))
+        && data.status is string && data.status in ['open', 'resolved']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRevision(data, projectId, revisionId) {
+      return data.keys().hasAll([
+          'id', 'projectId', 'label', 'notes', 'authorId',
+          'authorName', 'nodeCount', 'linkCount', 'inpContent', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'projectId', 'label', 'notes', 'authorId',
+          'authorName', 'nodeCount', 'linkCount', 'inpContent', 'createdAt'
+        ])
+        && data.id is string && isValidId(data.id) && data.id == revisionId
+        && data.projectId is string && isValidId(data.projectId) && data.projectId == projectId
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 100
+        && data.notes is string && data.notes.size() <= 400
+        && data.authorId is string && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.nodeCount is int && data.nodeCount >= 0 && data.nodeCount <= 100000
+        && data.linkCount is int && data.linkCount >= 0 && data.linkCount <= 100000
+        && data.inpContent is string && data.inpContent.size() >= 1 && data.inpContent.size() <= 800000
+        && data.createdAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // Private User Profile (PII isolated)
@@ -123,12 +261,36 @@ service cloud.firestore {
       allow delete: if isValidId(userId) && isOwner(userId);
     }
 
-    // Hydraulic Projects (Cloud Storage)
+    // User-scoped Joined Project References
+    match /users/{userId}/joinedProjects/{projectId} {
+      allow get: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+      allow list: if isValidId(userId) && isOwner(userId);
+      allow create: if isValidId(userId) && isValidId(projectId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidJoinedProjectRef(incoming(), projectId)
+        && incoming().joinedAt == request.time
+        && isProjectMember(projectId)
+        && incoming().ownerId == get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId
+        && incoming().role == get(/databases/$(database)/documents/projects/$(projectId)/members/$(userId)).data.role;
+      allow update: if isValidId(userId) && isValidId(projectId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidJoinedProjectRef(incoming(), projectId)
+        && incoming().projectId == existing().projectId
+        && incoming().ownerId == existing().ownerId
+        && incoming().joinedAt == existing().joinedAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role']);
+      allow delete: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+    }
+
+    // Hydraulic Projects (Cloud Storage + Opt-In Collaboration)
     match /projects/{projectId} {
       allow get: if isValidId(projectId)
         && (
-          (isSignedIn() && existing().ownerId == request.auth.uid)
-          || existing().isPublic == true
+          existing().isPublic == true
+          || (isSignedIn() && existing().ownerId == request.auth.uid)
+          || isProjectMember(projectId)
         );
       allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
 
@@ -141,24 +303,32 @@ service cloud.firestore {
 
       allow update: if isValidId(projectId)
         && isVerifiedUser()
-        && existing().ownerId == request.auth.uid
         && isValidProject(incoming(), projectId)
         && incoming().id == existing().id
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Save full network model & GIS state
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'description', 'basemap', 'flowUnits', 'headlossFormula',
-            'nodeCount', 'linkCount', 'inpContent', 'gisOverlayGeoJson', 'updatedAt'
-          ])
+          // Tier 1: Project Owner
+          (
+            existing().ownerId == request.auth.uid
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'description', 'basemap', 'flowUnits', 'headlossFormula',
+                'nodeCount', 'linkCount', 'inpContent', 'gisOverlayGeoJson', 'updatedAt'
+              ])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['isPublic', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'updatedAt'])
+            )
+          )
           ||
-          // Action 2: Toggle sharing visibility
-          incoming().diff(existing()).affectedKeys().hasOnly(['isPublic', 'updatedAt'])
-          ||
-          // Action 3: Rename / update metadata
-          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'updatedAt'])
+          // Tier 2: Editor Collaborator (cannot change ownerId, isPublic, or name/description)
+          (
+            isProjectEditor(projectId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'nodeCount', 'linkCount', 'inpContent', 'updatedAt'
+            ])
+          )
         );
 
       allow delete: if isValidId(projectId)
@@ -168,21 +338,16 @@ service cloud.firestore {
       // Project Scenarios Subcollection (Master Gate)
       match /scenarios/{scenarioId} {
         allow get: if isValidId(projectId) && isValidId(scenarioId)
-          && isSignedIn()
-          && exists(/databases/$(database)/documents/projects/$(projectId))
-          && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
-
-        allow list: if isValidId(projectId)
-          && isSignedIn()
-          && existing().ownerId == request.auth.uid;
+          && canReadProjectSubcollection(projectId);
+        allow list: if isSignedIn()
+          && (existing().ownerId == request.auth.uid || isProjectMember(projectId));
 
         allow create: if isValidId(projectId) && isValidId(scenarioId)
           && isVerifiedUser()
           && isValidScenario(incoming(), projectId, scenarioId)
           && incoming().ownerId == request.auth.uid
           && incoming().createdAt == request.time
-          && exists(/databases/$(database)/documents/projects/$(projectId))
-          && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+          && isProjectOwner(projectId);
 
         allow update: if isValidId(projectId) && isValidId(scenarioId)
           && isVerifiedUser()
@@ -192,15 +357,161 @@ service cloud.firestore {
           && incoming().projectId == existing().projectId
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
-          && exists(/databases/$(database)/documents/projects/$(projectId))
-          && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid
+          && isProjectOwner(projectId)
           && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'notes', 'demandMultiplier', 'inpContent']);
 
         allow delete: if isValidId(projectId) && isValidId(scenarioId)
           && isVerifiedUser()
           && existing().ownerId == request.auth.uid
-          && exists(/databases/$(database)/documents/projects/$(projectId))
-          && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+          && isProjectOwner(projectId);
+      }
+
+      // Collaboration Members Subcollection (Master Gate)
+      match /members/{memberUid} {
+        allow get: if isValidId(projectId) && isValidId(memberUid)
+          && isSignedIn()
+          && (request.auth.uid == memberUid || isProjectOwner(projectId) || isProjectMember(projectId));
+        allow list: if isSignedIn()
+          && (isProjectOwner(projectId) || isProjectMember(projectId));
+
+        allow create: if isValidId(projectId) && isValidId(memberUid)
+          && isVerifiedUser()
+          && isValidMember(incoming(), projectId, memberUid)
+          && incoming().addedBy == request.auth.uid
+          && incoming().joinedAt == request.time
+          && isProjectOwner(projectId);
+
+        allow update: if isValidId(projectId) && isValidId(memberUid)
+          && isVerifiedUser()
+          && isValidMember(incoming(), projectId, memberUid)
+          && incoming().uid == existing().uid
+          && incoming().projectId == existing().projectId
+          && incoming().addedBy == existing().addedBy
+          && incoming().joinedAt == existing().joinedAt
+          && isProjectOwner(projectId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName']);
+
+        allow delete: if isValidId(projectId) && isValidId(memberUid)
+          && isVerifiedUser()
+          && (isProjectOwner(projectId) || request.auth.uid == memberUid);
+      }
+
+      // Granular Network Patches Subcollection (append-only log)
+      match /patches/{patchId} {
+        allow get: if isValidId(projectId) && isValidId(patchId)
+          && canReadProjectSubcollection(projectId);
+        allow list: if isSignedIn()
+          && canReadProjectSubcollection(projectId);
+
+        allow create: if isValidId(projectId) && isValidId(patchId)
+          && isVerifiedUser()
+          && isValidPatch(incoming(), projectId, patchId)
+          && incoming().authorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isProjectEditor(projectId);
+
+        allow update: if false;
+        allow delete: if isValidId(projectId) && isValidId(patchId)
+          && isVerifiedUser()
+          && isProjectOwner(projectId);
+      }
+
+      // Live Geographic Presence & Asset Locks Subcollection
+      match /presence/{presenceUserId} {
+        allow get: if isValidId(projectId) && isValidId(presenceUserId)
+          && canReadProjectSubcollection(projectId);
+        allow list: if isSignedIn()
+          && canReadProjectSubcollection(projectId);
+
+        allow create: if isValidId(projectId) && isValidId(presenceUserId)
+          && isVerifiedUser()
+          && isOwner(presenceUserId)
+          && isValidPresence(incoming(), projectId, presenceUserId)
+          && incoming().updatedAt == request.time
+          && (isProjectOwner(projectId) || isProjectMember(projectId));
+
+        allow update: if isValidId(projectId) && isValidId(presenceUserId)
+          && isVerifiedUser()
+          && isOwner(presenceUserId)
+          && isValidPresence(incoming(), projectId, presenceUserId)
+          && incoming().userId == existing().userId
+          && incoming().projectId == existing().projectId
+          && incoming().updatedAt == request.time
+          && (isProjectOwner(projectId) || isProjectMember(projectId))
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'color', 'lat', 'lng', 'selectedAssetId', 'lockedAssetId', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(projectId) && isValidId(presenceUserId)
+          && isSignedIn()
+          && (isOwner(presenceUserId) || isProjectOwner(projectId));
+      }
+
+      // Spatial Comments Subcollection
+      match /comments/{commentId} {
+        allow get: if isValidId(projectId) && isValidId(commentId)
+          && canReadProjectSubcollection(projectId);
+        allow list: if isSignedIn()
+          && canReadProjectSubcollection(projectId);
+
+        allow create: if isValidId(projectId) && isValidId(commentId)
+          && isVerifiedUser()
+          && isValidComment(incoming(), projectId, commentId)
+          && incoming().authorId == request.auth.uid
+          && incoming().status == 'open'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isProjectOwner(projectId) || isProjectMember(projectId));
+
+        allow update: if isValidId(projectId) && isValidId(commentId)
+          && isVerifiedUser()
+          && isValidComment(incoming(), projectId, commentId)
+          && incoming().id == existing().id
+          && incoming().projectId == existing().projectId
+          && incoming().authorId == existing().authorId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Author (still active owner/member) can edit text or status
+            (
+              existing().authorId == request.auth.uid
+              && (isProjectOwner(projectId) || isProjectMember(projectId))
+              && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'status', 'updatedAt'])
+            )
+            ||
+            // Project owner or editor can resolve/reopen comments
+            (
+              isProjectEditor(projectId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isValidId(projectId) && isValidId(commentId)
+          && isVerifiedUser()
+          && (
+            isProjectOwner(projectId)
+            || (existing().authorId == request.auth.uid && isProjectMember(projectId))
+          );
+      }
+
+      // Named Revision Snapshots Subcollection (immutable once created)
+      match /revisions/{revisionId} {
+        allow get: if isValidId(projectId) && isValidId(revisionId)
+          && canReadProjectSubcollection(projectId);
+        allow list: if isSignedIn()
+          && canReadProjectSubcollection(projectId);
+
+        allow create: if isValidId(projectId) && isValidId(revisionId)
+          && isVerifiedUser()
+          && isValidRevision(incoming(), projectId, revisionId)
+          && incoming().authorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isProjectEditor(projectId);
+
+        allow update: if false;
+        allow delete: if isValidId(projectId) && isValidId(revisionId)
+          && isVerifiedUser()
+          && isProjectOwner(projectId);
       }
     }
   }

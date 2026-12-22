@@ -652,6 +652,33 @@ export const INDOPANET_ROUTER_TOOLS = [
       },
     },
   },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'run_crisis_simulation',
+      description:
+        'Run an isolated EPANET 2.2 WASM crisis scenario (main_break, pump_outage, or fire_flow) in the sandbox without mutating the active network, returning quantitative impact metrics and topology-grounded mitigation steps.',
+      parameters: {
+        type: 'object',
+        properties: {
+          prompt: {
+            type: 'string',
+            description: 'Natural-language emergency scenario description.',
+          },
+          kind: {
+            type: 'string',
+            description: 'Optional override: "main_break", "pump_outage", or "fire_flow".',
+          },
+          targetLinkId: { type: 'string' },
+          targetNodeId: { type: 'string' },
+          fireFlowLps: { type: 'number' },
+          peakMultiplier: { type: 'number' },
+          openBottomTab: { type: 'boolean' },
+        },
+        required: ['prompt'],
+      },
+    },
+  },
 ];
 
 function cleanKey(value: unknown): string {
@@ -663,21 +690,6 @@ function cleanKey(value: unknown): string {
 
 export function readFreeAiSlotFromStorage(): FreeAiSlotConfig {
   const out: FreeAiSlotConfig = {};
-
-  // Read optional Vite client env variables if present at build time
-  try {
-    const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> })?.env;
-    if (metaEnv) {
-      if (cleanKey(metaEnv.VITE_GEMINI_API_KEY)) out.geminiApiKey = cleanKey(metaEnv.VITE_GEMINI_API_KEY);
-      if (cleanKey(metaEnv.VITE_GROQ_API_KEY)) out.groqApiKey = cleanKey(metaEnv.VITE_GROQ_API_KEY);
-      if (cleanKey(metaEnv.VITE_OPENROUTER_API_KEY)) out.openRouterApiKey = cleanKey(metaEnv.VITE_OPENROUTER_API_KEY);
-      if (cleanKey(metaEnv.VITE_CUSTOM_AI_ENDPOINT)) out.customEndpoint = cleanKey(metaEnv.VITE_CUSTOM_AI_ENDPOINT);
-      if (cleanKey(metaEnv.VITE_CUSTOM_AI_API_KEY)) out.customApiKey = cleanKey(metaEnv.VITE_CUSTOM_AI_API_KEY);
-      if (cleanKey(metaEnv.VITE_CUSTOM_AI_MODEL)) out.customModel = cleanKey(metaEnv.VITE_CUSTOM_AI_MODEL);
-    }
-  } catch {
-    // ignore outside Vite runtime (e.g. Node unit tests)
-  }
 
   if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
     return out;
@@ -1309,6 +1321,28 @@ function formatLocalToolResultsSummary(
             ? `- **Engineering Analysis:** Finished evaluating ${Number(res.count ?? 0)} item(s) in the bottom panel.`
             : `- **Analisis Teknik:** Selesai mengevaluasi ${Number(res.count ?? 0)} item (hasil terbuka di panel bawah).`
         );
+        break;
+      }
+      case 'run_crisis_simulation': {
+        const sev = String(res.severity ?? 'waspada').toUpperCase();
+        const title = String(res.title ?? (isEn ? 'Crisis Sandbox' : 'Sandbox Darurat'));
+        const pMin = res.crisisMinPressure !== null && res.crisisMinPressure !== undefined ? `${res.crisisMinPressure} m` : 'N/A';
+        const negCount = Array.isArray(res.negativePressureNodes) ? res.negativePressureNodes.length : 0;
+        const isoCount = Array.isArray(res.isolatedNodeIds) ? res.isolatedNodeIds.length : 0;
+        const srCount = Number(res.affectedCustomersCount ?? 0);
+        const topSteps = Array.isArray(res.topSteps) ? res.topSteps.slice(0, 3).map(String) : [];
+        details.push(
+          isEn
+            ? `- **AI Crisis Sandbox [${sev}] — ${title}:** Min pressure \`${pMin}\`, Negative nodes \`${negCount}\`, Isolated nodes \`${isoCount}\`, Affected SR \`${srCount}\`.`
+            : `- **Sandbox Darurat AI [${sev}] — ${title}:** Tekanan min \`${pMin}\`, Node negatif \`${negCount}\`, Node terisolasi \`${isoCount}\`, SR terdampak \`${srCount}\`.`
+        );
+        if (topSteps.length > 0) {
+          details.push(
+            isEn
+              ? `- **Mitigation Steps:**\n${topSteps.map((s) => `  - ${s}`).join('\n')}`
+              : `- **Langkah Mitigasi:**\n${topSteps.map((s) => `  - ${s}`).join('\n')}`
+          );
+        }
         break;
       }
       case 'configure_map_view': {
@@ -2327,7 +2361,18 @@ async function buildLocalFirstResponse(
     plannedCalls.push({ id: 'local_alloc_1', name: 'allocate_customers', args: {} });
   }
 
-  if (/\bfire\s*flow\b/i.test(q) && !isQuestionAboutHowOrFeatures) {
+  const isCrisisIntent =
+    !isQuestionAboutHowOrFeatures &&
+    /\b(pecah|putus|burst|rupture|main\s*break|pipa.*bocor|pemadaman\s*pompa|pump\s*outage|pompa.*mati|skenario\s*darurat|crisis\s*simulation|simulasi\s*darurat|uji\s*kebakaran|fire\s*flow\s+\d+)\b/i.test(
+      q
+    );
+  if (isCrisisIntent) {
+    plannedCalls.push({
+      id: 'local_crisis_1',
+      name: 'run_crisis_simulation',
+      args: { prompt: lastUserText, openBottomTab: true },
+    });
+  } else if (/\bfire\s*flow\b/i.test(q) && !isQuestionAboutHowOrFeatures) {
     plannedCalls.push({
       id: 'local_fire_1',
       name: 'run_engineering_analysis',
@@ -2366,7 +2411,7 @@ async function buildLocalFirstResponse(
     plannedCalls.push({ id: 'local_boq_1', name: 'configure_map_view', args: { bottomTab: 'boq' } });
   }
 
-  if (/\b(run simulation|jalankan simulasi|simulasikan)\b/i.test(q) && !isQuestionAboutHowOrFeatures) {
+  if (!isCrisisIntent && /\b(run simulation|jalankan simulasi|simulasikan)\b/i.test(q) && !isQuestionAboutHowOrFeatures) {
     const counts = (snap?.counts ?? {}) as { nodes?: number; links?: number };
     if ((counts.nodes ?? 0) === 0 || (counts.links ?? 0) === 0) {
       const emptyMsg = isEn

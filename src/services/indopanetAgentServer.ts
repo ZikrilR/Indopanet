@@ -827,10 +827,18 @@ export async function runIndopanetAgentServerChat(params: {
         }),
       });
 
-      const payload = (await resp.json()) as OpenAiCompatResponsePayload;
-      if (!resp.ok) {
+      const rawBody = await resp.text();
+      let payload: OpenAiCompatResponsePayload | null = null;
+      if (rawBody && !rawBody.trim().startsWith('<')) {
+        try {
+          payload = JSON.parse(rawBody) as OpenAiCompatResponsePayload;
+        } catch {
+          payload = null;
+        }
+      }
+      if (!resp.ok || !payload) {
         throw new Error(
-          `${resp.status} ${payload?.error?.message || resp.statusText || 'Upstream API error'}`
+          `${resp.status} ${payload?.error?.message || resp.statusText || 'Upstream AI error (non-JSON response)'}`
         );
       }
 

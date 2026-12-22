@@ -355,7 +355,7 @@ export const HELP_MODULES_5_TO_8: HelpModuleDoc[] = [
         exactClickAction:
           'Klik badge status di Status Bar atau ikon Laporan untuk membuka Laporan Simulasi & Diagnostik EPANET 2.2. Gulir laporan .rpt utuh ke bawah/samping, klik ID aset (misal J-3, P-1) atau tag seksi seperti [CONTROLS], lalu gunakan Salin .rpt atau Unduh .rpt bila diperlukan.',
         systemResponse:
-          'Peta otomatis men-zoom dan memilih node/pipa yang Anda klik. Jendela laporan menyediakan 4 tab utama (Laporan .rpt utuh, Neraca Air IWA & NRW, Energi Pompa, dan Kualitas Air beserta Reaction Report), dapat diubah ukurannya lewat pegangan sudut/tepi di desktop, serta menyediakan tombol Salin .rpt, Unduh .rpt, Ekspor PDF Eksekutif, dan Tabel Data.',
+          'Peta otomatis men-zoom dan memilih node/pipa yang Anda klik. Jendela laporan menyediakan 5 tab utama (Laporan .rpt utuh, Neraca Air IWA & NRW, DMA & Sensor, Energi Pompa beserta Penjadwal Pompa, serta Kualitas Air & Reaction Report beserta Perencana Auto-Flushing), dapat diubah ukurannya lewat pegangan sudut/tepi di desktop, serta menyediakan tombol Salin .rpt, Unduh .rpt, Ekspor PDF Eksekutif, dan Tabel Data.',
       },
     ],
     carousel: {
@@ -507,7 +507,7 @@ export const HELP_MODULES_5_TO_8: HelpModuleDoc[] = [
               yPct: 27.1,
               wPct: 47.0,
               hPct: 3.7,
-              label: '4 Tab: .rpt, Neraca Air IWA & NRW, Energi Pompa, Kualitas Air',
+              label: '5 Tab: .rpt, Neraca Air IWA & NRW, DMA & Sensor, Energi Pompa, Kualitas Air',
               arrowFrom: 'top',
             },
             {
@@ -530,7 +530,7 @@ export const HELP_MODULES_5_TO_8: HelpModuleDoc[] = [
             },
           ],
           caption:
-            'Laporan Simulasi kini memuat 4 tab lengkap (.rpt & Diagnostik, Neraca Air IWA & NRW, Energi Pompa, serta Kualitas Air & Reaction Report). Tombol aksi bawah mendukung Salin/Unduh .rpt, CAD .dxf, Ekspor Laporan PDF, dan Cetak Layout Peta.',
+            'Laporan Simulasi kini memuat 5 tab lengkap (.rpt & Diagnostik, Neraca Air IWA & NRW, DMA & Sensor, Energi Pompa + Penjadwal Pompa, serta Kualitas Air & Reaction Report + Perencana Auto-Flushing). Tombol aksi bawah mendukung Salin/Unduh .rpt, CAD .dxf, Ekspor Laporan PDF, dan Cetak Layout Peta.',
         },
       ],
     },
@@ -927,7 +927,7 @@ export const HELP_MODULES_5_TO_8: HelpModuleDoc[] = [
           id: 'm7-s3',
           stepBadge: 'Langkah 3',
           src: './assets/help/help-dark-canvas.png',
-          alt: 'Mode Gelap otomatis beralih ke peta dasar Dark Canvas tanpa API key',
+          alt: 'Mode Gelap otomatis beralih ke peta dasar Dark Canvas secara gratis',
           screenArea: 'Kanvas peta dalam Mode Gelap menggunakan basemap Esri Dark Canvas otomatis',
           annotations: [
             {
@@ -959,7 +959,7 @@ export const HELP_MODULES_5_TO_8: HelpModuleDoc[] = [
             },
           ],
           caption:
-            'Saat Anda menekan tombol Mode Gelap, peta dasar otomatis beralih ke Dark Canvas (Esri tanpa perlu kunci API). Saat kembali ke Mode Terang, peta otomatis kembali ke Monochrome sehingga kontras warna jaringan tetap tajam.',
+            'Saat Anda menekan tombol Mode Gelap, peta dasar otomatis beralih ke Dark Canvas secara otomatis. Saat kembali ke Mode Terang, peta otomatis kembali ke Monochrome sehingga kontras warna jaringan tetap tajam.',
         },
         {
           id: 'm7-s4',
@@ -1107,7 +1107,7 @@ export const HELP_MODULES_5_TO_8: HelpModuleDoc[] = [
             status: 'Opsional',
             realisticExample: 'Masukkan URL XYZ server drone/orto lokal atau pilih "CAD Blank Grid" untuk presentasi bersih tanpa peta.',
             effectIfChangedOrEmpty:
-              'Mendukung 7 gaya peta: Monochrome (Light), OpenStreetMap, Dark Canvas, Satellite Imagery, Satellite Hybrid, Topography, dan CAD Blank Grid. Saat mode terang aktif peta otomatis memakai Monochrome, dan saat mode gelap aktif otomatis berpindah ke Dark Canvas. Jika Anda memilih peta lain secara manual (misalnya Satellite atau Satellite Hybrid), pilihan tersebut akan tetap dipertahankan.',
+              'Mendukung 7 gaya peta dengan dukungan over-zoom hingga level 24 (maxZoom: 24): Monochrome (Light), OpenStreetMap, Dark Canvas, Satellite Imagery, Satellite Hybrid, Topography, dan CAD Blank Grid. Saat mode terang aktif peta otomatis memakai Monochrome, dan saat mode gelap aktif otomatis berpindah ke Dark Canvas. Jika Anda memilih peta lain secara manual (misalnya Satellite atau Satellite Hybrid), pilihan tersebut akan tetap dipertahankan.',
           },
         ],
       },
@@ -1120,7 +1120,7 @@ export const HELP_MODULES_5_TO_8: HelpModuleDoc[] = [
             status: 'Opsional',
             realisticExample: 'Klik Sinkron pada Sistem Tampilan Koordinat atau Zona UTM Wilayah NKRI setelah mengganti lokasi proyek ke Makassar (50S) atau Jayapura (54S).',
             effectIfChangedOrEmpty:
-              'Setiap baris memiliki tombol Sinkron tersendiri (ikon berputar saat ditekan + notifikasi toast konfirmasi). Format pembacaan koordinat di HUD dan Inspector langsung berubah antara Lat/Lng desimal (EPSG:4326) dan Easting/Northing meter sesuai 18 zona UTM Indonesia (46N–54S) lengkap dengan validasi batas wilayah NKRI.',
+              'Setiap baris memiliki tombol Sinkron tersendiri (ikon berputar saat ditekan + notifikasi toast konfirmasi). Format pembacaan koordinat di HUD dan Inspector langsung berubah antara Lat/Lng desimal (EPSG:4326) dan Easting/Northing meter sesuai 17 zona UTM Indonesia (46N–54S) lengkap dengan validasi batas wilayah NKRI.',
           },
         ],
       },
@@ -1157,8 +1157,8 @@ export const HELP_MODULES_5_TO_8: HelpModuleDoc[] = [
     id: 'modul-8-bottom-analysis-scenarios',
     moduleNumber: 8,
     icon: 'table',
-    title: 'Panel Bawah 9 Tab: Tabel, HGL, Grafik, Fire Flow, Katup, Kalibrasi, Skenario & RAB / BoQ',
-    menuPath: 'Panel Bawah → Tabel Data / Profil HGL / Grafik Waktu / Aliran Pemadam / Kekritisan Katup / Kalibrasi / Output Skrip / Skenario / RAB / BoQ',
+    title: 'Panel Bawah 10 Tab: Tabel, HGL, Grafik, Fire Flow, Katup, Kalibrasi, Darurat AI, Skenario & RAB / BoQ',
+    menuPath: 'Panel Bawah → Tabel Data / Profil HGL / Grafik Waktu / Aliran Pemadam / Kekritisan Katup / Kalibrasi / Darurat AI / Output Skrip / Skenario / RAB / BoQ',
     shortHook:
       'Semua evaluasi teknik lanjutan—mulai dari menyaring tabel ratusan pipa, memantau profil Head vs Elevasi (HGL), mengecek hidran kebakaran (Fire Flow), simulasi pipa putus/penutupan katup (Valve Criticality), uji kalibrasi manometer lapangan, hingga membandingkan Skenario A vs B—dilakukan di laci bawah layar ini.',
     realFunction: {
@@ -1205,14 +1205,14 @@ export const HELP_MODULES_5_TO_8: HelpModuleDoc[] = [
     ],
     carousel: {
       markerLabel: '[CAROUSEL SCREENSHOT: Langkah 1 - 4]',
-      title: 'Panel Bawah 9 Tab: Tabel Data, Filter SR, HGL, Fire Flow, Criticality, Skenario & RAB / BoQ',
+      title: 'Panel Bawah 10 Tab: Tabel Data, HGL, Grafik, Fire Flow, Criticality, Kalibrasi, Darurat AI, Skenario & RAB / BoQ',
       slides: [
         {
           id: 'm8-s1',
           stepBadge: 'Langkah 1',
           src: './assets/help/help-bottom-panel.png',
-          alt: 'Panel Bawah terbuka menampilkan 9 tab analisis dan Tabel Data',
-          screenArea: 'Laci Panel Bawah lengkap dengan 9 tab utama, sub-tab aset, dan filter kanan atas',
+          alt: 'Panel Bawah terbuka menampilkan 10 tab analisis dan Tabel Data',
+          screenArea: 'Laci Panel Bawah lengkap dengan 10 tab utama, sub-tab aset, dan filter kanan atas',
           annotations: [
             {
               stepNum: 1,
@@ -1220,7 +1220,7 @@ export const HELP_MODULES_5_TO_8: HelpModuleDoc[] = [
               yPct: 57.3,
               wPct: 67.1,
               hPct: 3.1,
-              label: '9 Tab: Tabel, HGL, Grafik, Pemadam, Katup, Kalibrasi, Output, Skenario, RAB/BoQ',
+              label: '10 Tab: Tabel, HGL, Grafik, Pemadam, Katup, Kalibrasi, Darurat AI, Skrip, Skenario, RAB/BoQ',
               arrowFrom: 'top',
             },
             {
@@ -1393,12 +1393,20 @@ export const HELP_MODULES_5_TO_8: HelpModuleDoc[] = [
               'Menghitung otomatis jumlah node/SR terdampak dan persentase total debit yang terputus akibat isolasi masing-masing ruas pipa.',
           },
           {
-            name: 'Kalibrasi: Daftar Titik Pengukuran Lapangan (ID Aset, Parameter Tekanan/Aliran, Nilai Ukur, Jam)',
-            inputType: 'Tabel Input Data Lapangan + Statistik Error',
+            name: 'Kalibrasi (termasuk SCADA Replay): Daftar Titik Pengukuran Lapangan (ID Aset, Parameter, Nilai Ukur, Jam)',
+            inputType: 'Tabel Input Data Lapangan + Statistik Error + Replay',
             status: 'Opsional',
-            realisticExample: 'Masukkan hasil bacaan manometer di J-5 jam 07:00 sebesar "18.5 m" sementara hasil simulasi "21.2 m".',
+            realisticExample: 'Masukkan hasil bacaan manometer di J-5 jam 07:00 sebesar "18.5 m" sementara hasil simulasi "21.2 m", atau putar ulang log sensor dengan SCADA Replay.',
             effectIfChangedOrEmpty:
-              'Langsung menghitung selisih (Residual), Mean Error, dan RMSE beserta grafik pencar (Calibration Scatter Plot) observasi vs simulasi agar mudah mengevaluasi penyesuaian kekasaran pipa C.',
+              'Langsung menghitung selisih (Residual), Mean Error, dan RMSE beserta grafik pencar (Calibration Scatter Plot) observasi vs simulasi serta panel putar ulang SCADA (ScadaReplayPanel) agar mudah mengevaluasi penyesuaian kekasaran pipa C.',
+          },
+          {
+            name: 'Tab Darurat AI (Asisten Krisis & Skenario Gangguan)',
+            inputType: 'Panel Simulasi Krisis Interaktif',
+            status: 'Tombol Aksi',
+            realisticExample: 'Pilih skenario kebocoran pipa utama, pompa padam, atau lonjakan kebutuhan mendadak untuk melihat node terdampak.',
+            effectIfChangedOrEmpty:
+              'Menghitung area tekanan kritis, daftar pelanggan terdampak, serta rekomendasi tindakan mitigasi cepat (penutupan katup isolasi dan penyeimbangan pompa).',
           },
         ],
       },
@@ -1430,12 +1438,12 @@ export const HELP_MODULES_5_TO_8: HelpModuleDoc[] = [
               'Memungkinkan perpindahan cepat antara Kebutuhan dasar, Semua kebutuhan, dan Skenario Kustom (dengan pengaturan kategori tambahan, titik pelanggan SR, serta pengali per kategori) beserta pratinjau total kebutuhan efektif sebelum disimulasikan.',
           },
           {
-            name: 'Tab RAB / BoQ (Estimasi Biaya Investasi Pipa & Aset)',
-            inputType: 'Tabel Rekap Volume + Form Harga Satuan',
+            name: 'Tab RAB / BoQ & Optimasi Pipa (PipeOptimizerPanel)',
+            inputType: 'Tabel Rekap Volume + Form Harga Satuan + Optimasi Diameter',
             status: 'Otomatis / Baca Saja',
-            realisticExample: 'Buka tab RAB / BoQ setelah menggambar atau mengimpor jaringan untuk melihat rekap panjang pipa per diameter/material, jumlah node/pompa/katup, serta estimasi biaya.',
+            realisticExample: 'Buka tab RAB / BoQ setelah menggambar atau mengimpor jaringan untuk melihat rekap panjang pipa per diameter/material, jumlah node/pompa/katup, serta jalankan optimasi diameter ekonomis.',
             effectIfChangedOrEmpty:
-              'Menghitung volume langsung dari model jaringan aktif dan mendukung penyesuaian harga satuan lokal untuk kebutuhan dokumen perencanaan.',
+              'Menghitung volume langsung dari model jaringan aktif, mendukung penyesuaian harga satuan lokal, ekspor Excel multi-sheet, serta rekomendasi ukuran pipa optimal (PipeOptimizerPanel) berdasarkan target tekanan dan biaya.',
           },
         ],
       },
@@ -1457,11 +1465,11 @@ export const HELP_MODULES_5_TO_8: HelpModuleDoc[] = [
       },
     ],
     tocSubItems: [
-      'Tab Tabel Data: 9 Sub-Tab, Edit Sel Langsung (Inline), Auto-Size (Saran Ø), Kolom SR & Mini-Peta Detail',
+      'Tab Tabel Data: Sub-Tab Aset, Edit Sel Langsung (Inline), Auto-Size (Saran Ø), Kolom SR & Mini-Peta Detail',
       'Tab Profil HGL (Hydraulic Grade Line) & Grafik Waktu (Time-Series EPS)',
       'Tab Fire Flow (Uji Kapasitas Hidran) & Valve Criticality (Dampak Isolasi Segmen)',
-      'Tab Kalibrasi (Manometer/Flowmeter vs Simulasi + Scatter Plot & RMSE)',
-      'Tab Output Skrip, Cabang Skenario Desain, Skenario Kebutuhan Air & RAB / BoQ',
+      'Tab Kalibrasi (Scatter Plot, RMSE & SCADA Replay) & Tab Darurat AI (Asisten Krisis)',
+      'Tab Output Skrip, Cabang Skenario Desain, Skenario Kebutuhan Air, RAB / BoQ & Optimasi Pipa',
     ],
   },
 ];
