@@ -19,3 +19,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Additional Terms & Cloud Collaboration Guidelines for Indopanet:
+1. Indopanet is provided with optional, opt-in Cloud Collaboration & Real-Time Team Synchronization services backed by Google Cloud Firestore and Firebase Authentication.
+2. Local-First Mode remains 100% operational offline without an internet connection or Google account sign-in. All core hydraulic simulations (EPANET 2.2 WASM), GIS overlays, BPS regional datasets, and customer allocations execute locally on the client device.
+3. Users utilizing cloud projects and shared team features agree to abide by fair usage quotas, secure access credentials, and maintain data within the established project size limits (≤ 800 KB per model/revision snapshot, ≤ 200 KB per project extras bundle, and up to 10 registered team members per project).

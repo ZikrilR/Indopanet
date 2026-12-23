@@ -16,12 +16,10 @@ import {
   GitBranch,
   Globe,
   GraduationCap,
-  Heart,
   History,
   Home,
   LineChart,
   MapPin,
-  MessageSquareWarning,
   PanelBottom,
   PanelLeft,
   PanelRight,
@@ -43,6 +41,7 @@ import {
   Compass,
 } from 'lucide-react';
 import { LocalProjectRecord, TimestepResult } from '../engine/types';
+import { CloudSyncState } from '../engine/cloudCollabSync';
 
 export type OperationalTab =
   | 'patterns'
@@ -114,11 +113,11 @@ export interface ActionToolbarProps {
   showAiAgent?: boolean;
   aiAgentOpen?: boolean;
   onToggleAiAgent?: () => void;
-  onOpenDonateModal?: () => void;
-  onOpenFeedbackModal?: () => void;
   onOpenCloudCollab?: () => void;
   cloudConnected?: boolean;
   cloudPeerCount?: number;
+  cloudSyncState?: CloudSyncState;
+  cloudPendingCount?: number;
 }
 
 type FileSubmenu = 'new' | 'import' | 'export' | 'recents' | null;
@@ -184,11 +183,11 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
   showAiAgent = false,
   aiAgentOpen = false,
   onToggleAiAgent,
-  onOpenDonateModal,
-  onOpenFeedbackModal,
   onOpenCloudCollab,
   cloudConnected = false,
   cloudPeerCount = 0,
+  cloudSyncState = 'idle',
+  cloudPendingCount = 0,
 }) => {
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [fileSubmenu, setFileSubmenu] = useState<FileSubmenu>(null);
@@ -1213,53 +1212,68 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
             data-testid="toolbar-cloud-collab-btn"
             onClick={onOpenCloudCollab}
             title={
-              lang === 'id'
-                ? 'Kolaborasi Cloud & Sinkronisasi Tim (Opsional — Local-First tetap default)'
-                : 'Cloud Collaboration & Team Sync (Optional — Local-First remains default)'
+              cloudConnected && cloudSyncState === 'error'
+                ? lang === 'id'
+                  ? `Gagal sinkronisasi${cloudPendingCount > 0 ? ` (${cloudPendingCount} tertunda)` : ''} — klik untuk coba lagi`
+                  : `Sync failed${cloudPendingCount > 0 ? ` (${cloudPendingCount} pending)` : ''} — click to retry`
+                : cloudConnected && cloudSyncState === 'offline'
+                  ? lang === 'id'
+                    ? `Offline — ${cloudPendingCount} perubahan menunggu koneksi`
+                    : `Offline — ${cloudPendingCount} change(s) waiting for connection`
+                  : cloudConnected && cloudSyncState === 'syncing'
+                    ? lang === 'id'
+                      ? 'Menyinkronkan ke cloud...'
+                      : 'Syncing to cloud...'
+                    : lang === 'id'
+                      ? 'Kolaborasi Cloud & Sinkronisasi Tim (Opsional — Local-First tetap default)'
+                      : 'Cloud Collaboration & Team Sync (Optional — Local-First remains default)'
             }
             aria-label={lang === 'id' ? 'Kolaborasi Cloud' : 'Cloud Collaboration'}
             className={`flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium rounded-md border transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
-              cloudConnected
-                ? 'bg-sky-50 dark:bg-cyan-500/15 text-[#0E7490] dark:text-cyan-300 border-[#0E7490]/50 dark:border-cyan-400/50'
-                : 'text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border-slate-200/95 dark:border-slate-700/80'
+              cloudConnected && cloudSyncState === 'error'
+                ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800/70'
+                : cloudConnected && cloudSyncState === 'offline'
+                  ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800/70'
+                  : cloudConnected
+                    ? 'bg-sky-50 dark:bg-cyan-500/15 text-[#0E7490] dark:text-cyan-300 border-[#0E7490]/50 dark:border-cyan-400/50'
+                    : 'text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border-slate-200/95 dark:border-slate-700/80'
             }`}
           >
-            <Cloud className={`w-3.5 h-3.5 shrink-0 ${cloudConnected ? 'text-[#0E7490] dark:text-cyan-400' : 'text-slate-500 dark:text-slate-400'}`} />
+            <Cloud
+              className={`w-3.5 h-3.5 shrink-0 ${
+                cloudConnected && cloudSyncState === 'error'
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : cloudConnected && cloudSyncState === 'offline'
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : cloudConnected
+                      ? 'text-[#0E7490] dark:text-cyan-400'
+                      : 'text-slate-500 dark:text-slate-400'
+              }`}
+            />
             <span className="hidden sm:inline">Cloud</span>
             {cloudConnected && (
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+              <span
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                  cloudSyncState === 'error'
+                    ? 'bg-rose-500'
+                    : cloudSyncState === 'offline'
+                      ? 'bg-amber-500'
+                      : cloudSyncState === 'syncing'
+                        ? 'bg-cyan-500'
+                        : 'bg-emerald-500'
+                }`}
+              />
             )}
-            {cloudConnected && cloudPeerCount > 0 && (
-              <span className="text-[10px] font-mono tabular-nums">{cloudPeerCount}</span>
+            {cloudConnected && cloudPendingCount > 0 ? (
+              <span className="text-[10px] font-mono tabular-nums">{cloudPendingCount}</span>
+            ) : (
+              cloudConnected &&
+              cloudPeerCount > 0 && (
+                <span className="text-[10px] font-mono tabular-nums">{cloudPeerCount}</span>
+              )
             )}
           </button>
         )}
-
-        <button
-          type="button"
-          onClick={onOpenDonateModal}
-          title={lang === 'id' ? 'Dukung Pengembangan Indopanet' : 'Support Indopanet Development'}
-          aria-label={lang === 'id' ? 'Donasi' : 'Donate'}
-          className="flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border border-slate-200/95 dark:border-slate-700/80 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
-        >
-          <Heart className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
-          <span className="hidden xl:inline">{lang === 'id' ? 'Donasi' : 'Donate'}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenFeedbackModal}
-          title={
-            lang === 'id'
-              ? 'Pelaporan Bug, Error & Saran'
-              : 'Report Bugs, Errors & Feedback'
-          }
-          aria-label={lang === 'id' ? 'Lapor & Saran' : 'Report & Feedback'}
-          className="flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border border-slate-200/95 dark:border-slate-700/80 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
-        >
-          <MessageSquareWarning className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
-          <span className="hidden xl:inline">{lang === 'id' ? 'Lapor & Saran' : 'Feedback'}</span>
-        </button>
       </div>
 
       {/* Right Toolbar Group: Search + Panel Toggles */}

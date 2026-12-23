@@ -24,21 +24,33 @@ import {
   orderBy,
   limit,
   onSnapshot,
+  runTransaction,
   serverTimestamp,
   Timestamp,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import {
+  canAddMemberToTeam,
+  COLLAB_EXTRAS_MAX_CHARS,
+  COLLAB_TEAM_LIMIT_ERROR_CODE,
+  CollabConnectedUser,
   CollabMemberRecord,
   CollabPatchOp,
   CollabRole,
+  computeConnectedUserProfileUpdate,
   deserializePatchOps,
+  extractCloudProjectIdInput,
+  getConnectedUserProfileSignature,
+  getRegisteredTeamCount,
+  isTeamLimitError,
   isValidGeoLatLng,
   makePatchId,
+  MAX_COLLAB_TEAM_SIZE,
   pickCollaboratorColor,
   ProjectRevisionMeta,
   RemotePresence,
   sanitizeCollabId,
+  sanitizePhotoUrl,
   serializePatchOps,
   SpatialComment,
   summarizeDiffOps,
@@ -83,9 +95,12 @@ export interface CloudProjectSummary {
   linkCount: number;
   inpContent: string;
   gisOverlayGeoJson?: string;
+  projectExtrasJson?: string;
   isPublic: boolean;
+  teamCount?: number;
   updatedAtMs: number;
   role: CollabRole;
+  isMember: boolean;
 }
 
 export interface IncomingPatchBatch {
@@ -103,6 +118,8 @@ let cachedApp: FirebaseApp | null = null;
 let cachedAuth: Auth | null = null;
 let cachedDb: Firestore | null = null;
 let connectionTested = false;
+const connectedUserInFlight = new Map<string, Promise<void>>();
+const connectedUserSyncedSig = new Map<string, string>();
 
 export function isFirebaseConfigured(): boolean {
   return Boolean(
@@ -209,6 +226,8 @@ export async function signInWithGoogleCollab(): Promise<User> {
 }
 
 export async function signOutCollab(): Promise<void> {
+  connectedUserInFlight.clear();
+  connectedUserSyncedSig.clear();
   const auth = getFirebaseAuthSafe();
   if (!auth) return;
   await signOut(auth);
@@ -257,10 +276,91 @@ export async function upsertUserProfile(user: User): Promise<void> {
       email: (user.email || '').slice(0, 200),
       updatedAt: serverTimestamp(),
     };
-    if (user.photoURL) payload.photoURL = user.photoURL.slice(0, 500);
+    const safePhoto = sanitizePhotoUrl(user.photoURL);
+    if (safePhoto) payload.photoURL = safePhoto;
     await setDoc(doc(db, 'users', user.uid, 'private', 'profile'), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function upsertConnectedUser(projectId: string, user: User): Promise<void> {
+  if (!user.emailVerified) return;
+  const { db } = ensureFirebase();
+  const safeProject = sanitizeCollabId(projectId);
+  const key = `${safeProject}:${user.uid}`;
+  const displayName = (user.displayName?.trim() || user.email?.split('@')[0] || 'Engineer').slice(0, 120);
+  const safePhoto = sanitizePhotoUrl(user.photoURL);
+  const signature = getConnectedUserProfileSignature(displayName, safePhoto);
+
+  if (connectedUserSyncedSig.get(key) === signature) return;
+  const existingFlight = connectedUserInFlight.get(key);
+  if (existingFlight) return existingFlight;
+
+  const path = `projects/${safeProject}/connectedUsers/${user.uid}`;
+  const ref = doc(db, 'projects', safeProject, 'connectedUsers', user.uid);
+
+  const task = (async () => {
+    let opType: OperationType = OperationType.GET;
+    try {
+      await runTransaction(db, async (tx) => {
+        opType = OperationType.GET;
+        const existingSnap = await tx.get(ref);
+        if (existingSnap.exists()) {
+          const patch = computeConnectedUserProfileUpdate(existingSnap.data(), {
+            displayName,
+            photoURL: safePhoto,
+          });
+          if (!patch) return;
+          opType = OperationType.UPDATE;
+          tx.update(ref, {
+            ...patch,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          opType = OperationType.CREATE;
+          const createPayload: Record<string, unknown> = {
+            uid: user.uid,
+            projectId: safeProject,
+            displayName,
+            connectedAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          };
+          if (safePhoto) createPayload.photoURL = safePhoto;
+          tx.set(ref, createPayload);
+        }
+      });
+      connectedUserSyncedSig.set(key, signature);
+    } catch (error) {
+      handleFirestoreError(error, opType, path);
+    } finally {
+      connectedUserInFlight.delete(key);
+    }
+  })();
+
+  connectedUserInFlight.set(key, task);
+  return task;
+}
+
+export async function syncOwnMemberProfile(projectId: string, user: User): Promise<void> {
+  if (!user.emailVerified) return;
+  const { db } = ensureFirebase();
+  const safeProject = sanitizeCollabId(projectId);
+  const ref = doc(db, 'projects', safeProject, 'members', user.uid);
+  const displayName = (user.displayName?.trim() || user.email?.split('@')[0] || 'Engineer').slice(0, 120);
+  const safePhoto = sanitizePhotoUrl(user.photoURL);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    const data = snap.data();
+    const needsNameUpdate = String(data.displayName ?? '') !== displayName;
+    const needsPhotoUpdate = Boolean(safePhoto && String(data.photoURL ?? '') !== safePhoto);
+    if (!needsNameUpdate && !needsPhotoUpdate) return;
+    const payload: Record<string, unknown> = { displayName };
+    if (safePhoto) payload.photoURL = safePhoto;
+    await updateDoc(ref, payload);
+  } catch {
+    // Non-blocking profile sync for member rows
   }
 }
 
@@ -275,6 +375,7 @@ export async function createOrSaveCloudProject(input: {
   linkCount: number;
   inpContent: string;
   gisOverlayGeoJson?: string;
+  projectExtrasJson?: string;
   isPublic?: boolean;
   isExistingOwnerUpdate?: boolean;
   isEditorUpdate?: boolean;
@@ -288,21 +389,27 @@ export async function createOrSaveCloudProject(input: {
   const safeId = sanitizeCollabId(input.id, 'ipn');
   const path = `projects/${safeId}`;
   const docRef = doc(db, 'projects', safeId);
+  const validExtras =
+    input.projectExtrasJson && input.projectExtrasJson.length <= COLLAB_EXTRAS_MAX_CHARS
+      ? input.projectExtrasJson
+      : undefined;
 
   try {
     if (input.isEditorUpdate) {
-      await updateDoc(docRef, {
+      const editorPayload: Record<string, unknown> = {
         nodeCount: Math.max(0, Math.round(input.nodeCount)),
         linkCount: Math.max(0, Math.round(input.linkCount)),
         inpContent: input.inpContent,
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (validExtras) editorPayload.projectExtrasJson = validExtras;
+      await updateDoc(docRef, editorPayload);
       return safeId;
     }
 
     if (input.isExistingOwnerUpdate) {
       const updatePayload: Record<string, unknown> = {
-        name: (input.name || 'Indopanet Project').trim().slice(0, 120),
+        name: (input.name?.trim() || 'Indopanet Project').slice(0, 120),
         description: (input.description || '').trim().slice(0, 500),
         basemap: normalizeBasemap(input.basemap),
         flowUnits: normalizeFlowUnits(input.flowUnits),
@@ -315,6 +422,7 @@ export async function createOrSaveCloudProject(input: {
       if (input.gisOverlayGeoJson && input.gisOverlayGeoJson.length <= 150_000) {
         updatePayload.gisOverlayGeoJson = input.gisOverlayGeoJson;
       }
+      if (validExtras) updatePayload.projectExtrasJson = validExtras;
       await updateDoc(docRef, updatePayload);
       return safeId;
     }
@@ -322,7 +430,7 @@ export async function createOrSaveCloudProject(input: {
     const createPayload: Record<string, unknown> = {
       id: safeId,
       ownerId: user.uid,
-      name: (input.name || 'Indopanet Project').trim().slice(0, 120),
+      name: (input.name?.trim() || 'Indopanet Project').slice(0, 120),
       description: (input.description || '').trim().slice(0, 500),
       basemap: normalizeBasemap(input.basemap),
       flowUnits: normalizeFlowUnits(input.flowUnits),
@@ -331,16 +439,75 @@ export async function createOrSaveCloudProject(input: {
       linkCount: Math.max(0, Math.round(input.linkCount)),
       inpContent: input.inpContent,
       isPublic: Boolean(input.isPublic),
+      teamCount: 1,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
     if (input.gisOverlayGeoJson && input.gisOverlayGeoJson.length <= 150_000) {
       createPayload.gisOverlayGeoJson = input.gisOverlayGeoJson;
     }
+    if (validExtras) createPayload.projectExtrasJson = validExtras;
     await setDoc(docRef, createPayload);
     return safeId;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function renameCloudProject(
+  projectId: string,
+  name: string,
+  description: string
+): Promise<{ name: string; description: string }> {
+  const { db } = ensureFirebase();
+  const safeId = sanitizeCollabId(projectId);
+  const safeName = (name.trim() || 'Indopanet Project').slice(0, 120);
+  const safeDesc = description.trim().slice(0, 500);
+  const path = `projects/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'projects', safeId), {
+      name: safeName,
+      description: safeDesc,
+      updatedAt: serverTimestamp(),
+    });
+    return { name: safeName, description: safeDesc };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function syncOwnerProjectTeamCount(
+  projectId: string,
+  ownerUid: string,
+  memberUids: string[]
+): Promise<number> {
+  const { db } = ensureFirebase();
+  const safeId = sanitizeCollabId(projectId);
+  const nextCount = Math.min(
+    MAX_COLLAB_TEAM_SIZE,
+    Math.max(1, getRegisteredTeamCount(ownerUid, memberUids))
+  );
+  await updateDoc(doc(db, 'projects', safeId), {
+    teamCount: nextCount,
+    updatedAt: serverTimestamp(),
+  });
+  return nextCount;
+}
+
+export async function leaveCloudProject(projectId: string): Promise<void> {
+  const { auth, db } = ensureFirebase();
+  const user = auth.currentUser;
+  if (!user) throw new Error('Login diperlukan.');
+  const safeId = sanitizeCollabId(projectId);
+  const memberPath = `projects/${safeId}/members/${user.uid}`;
+  try {
+    await deleteDoc(doc(db, 'projects', safeId, 'members', user.uid));
+    await deleteDoc(doc(db, 'projects', safeId, 'connectedUsers', user.uid)).catch(() => {});
+    await deleteDoc(doc(db, 'projects', safeId, 'presence', user.uid)).catch(() => {});
+    await deleteDoc(doc(db, 'users', user.uid, 'joinedProjects', safeId)).catch(() => {});
+    connectedUserSyncedSig.delete(`${safeId}:${user.uid}`);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, memberPath);
   }
 }
 
@@ -364,6 +531,9 @@ export async function deleteCloudProject(projectId: string): Promise<void> {
   const path = `projects/${safeId}`;
   try {
     await deleteDoc(doc(db, 'projects', safeId));
+    for (const k of Array.from(connectedUserSyncedSig.keys())) {
+      if (k.startsWith(`${safeId}:`)) connectedUserSyncedSig.delete(k);
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -392,9 +562,13 @@ export async function listOwnedCloudProjects(): Promise<CloudProjectSummary[]> {
         inpContent: String(data.inpContent ?? ''),
         gisOverlayGeoJson:
           typeof data.gisOverlayGeoJson === 'string' ? data.gisOverlayGeoJson : undefined,
+        projectExtrasJson:
+          typeof data.projectExtrasJson === 'string' ? data.projectExtrasJson : undefined,
         isPublic: Boolean(data.isPublic),
+        teamCount: typeof data.teamCount === 'number' ? data.teamCount : undefined,
         updatedAtMs: toMillis(data.updatedAt),
         role: 'owner' as CollabRole,
+        isMember: true,
       };
     });
   } catch (error) {
@@ -430,7 +604,8 @@ export async function listJoinedCloudProjects(): Promise<
 export async function loadCloudProjectById(projectId: string): Promise<CloudProjectSummary | null> {
   const { auth, db } = ensureFirebase();
   const uid = auth.currentUser?.uid;
-  const safeId = sanitizeCollabId(projectId);
+  const safeId = extractCloudProjectIdInput(projectId);
+  if (!safeId) return null;
   const path = `projects/${safeId}`;
   try {
     const snap = await getDoc(doc(db, 'projects', safeId));
@@ -438,26 +613,46 @@ export async function loadCloudProjectById(projectId: string): Promise<CloudProj
     const data = snap.data();
     const ownerId = String(data.ownerId ?? '');
     let role: CollabRole = 'viewer';
+    let isMember = false;
     if (uid && ownerId === uid) {
       role = 'owner';
+      isMember = true;
     } else if (uid) {
       try {
         const memSnap = await getDoc(doc(db, 'projects', safeId, 'members', uid));
         if (memSnap.exists()) {
+          isMember = true;
           const mRole = memSnap.data().role;
           role = mRole === 'editor' ? 'editor' : 'viewer';
-          // Best-effort save pointer for fast access later
-          void setDoc(doc(db, 'users', uid, 'joinedProjects', safeId), {
-            projectId: safeId,
-            name: String(data.name ?? safeId).slice(0, 120),
-            role,
-            ownerId,
-            joinedAt: serverTimestamp(),
-          }).catch(() => {});
+          const joinedRef = doc(db, 'users', uid, 'joinedProjects', safeId);
+          const safeName = (String(data.name ?? safeId).trim() || safeId).slice(0, 120);
+          void getDoc(joinedRef)
+            .then((jSnap) => {
+              if (!jSnap.exists()) {
+                return setDoc(joinedRef, {
+                  projectId: safeId,
+                  name: safeName,
+                  role,
+                  ownerId,
+                  joinedAt: serverTimestamp(),
+                });
+              }
+              return updateDoc(joinedRef, {
+                name: safeName,
+                role,
+              });
+            })
+            .catch(() => {});
         }
       } catch {
         // Viewer public read-only fallback
       }
+    }
+    if (!isMember && Number(data.teamCount ?? 0) >= MAX_COLLAB_TEAM_SIZE) {
+      throw new Error(COLLAB_TEAM_LIMIT_ERROR_CODE);
+    }
+    if (auth.currentUser?.emailVerified && isMember && role !== 'owner') {
+      void syncOwnMemberProfile(safeId, auth.currentUser);
     }
     return {
       id: String(data.id ?? snap.id),
@@ -472,11 +667,16 @@ export async function loadCloudProjectById(projectId: string): Promise<CloudProj
       inpContent: String(data.inpContent ?? ''),
       gisOverlayGeoJson:
         typeof data.gisOverlayGeoJson === 'string' ? data.gisOverlayGeoJson : undefined,
+      projectExtrasJson:
+        typeof data.projectExtrasJson === 'string' ? data.projectExtrasJson : undefined,
       isPublic: Boolean(data.isPublic),
+      teamCount: typeof data.teamCount === 'number' ? data.teamCount : undefined,
       updatedAtMs: toMillis(data.updatedAt),
       role,
+      isMember,
     };
   } catch (error) {
+    if (isTeamLimitError(error)) throw error;
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
@@ -485,35 +685,89 @@ export async function addProjectMember(
   projectId: string,
   memberUid: string,
   displayName: string,
-  role: 'editor' | 'viewer'
+  role: 'editor' | 'viewer',
+  photoURL?: string
 ): Promise<void> {
   const { auth, db } = ensureFirebase();
   const user = auth.currentUser;
   if (!user) throw new Error('Login diperlukan.');
   const safeProject = sanitizeCollabId(projectId);
   const safeUid = sanitizeCollabId(memberUid);
+  const safeName = (displayName.trim() || safeUid.slice(0, 10)).slice(0, 120);
+  const safePhoto = sanitizePhotoUrl(photoURL);
   const path = `projects/${safeProject}/members/${safeUid}`;
+  const projectRef = doc(db, 'projects', safeProject);
+  const memberRef = doc(db, 'projects', safeProject, 'members', safeUid);
   try {
-    await setDoc(doc(db, 'projects', safeProject, 'members', safeUid), {
-      uid: safeUid,
-      projectId: safeProject,
-      displayName: (displayName || safeUid.slice(0, 10)).trim().slice(0, 120),
-      role,
-      addedBy: user.uid,
-      joinedAt: serverTimestamp(),
-    });
+    const existingMember = await getDoc(memberRef);
+    if (existingMember.exists()) {
+      const updatePayload: Record<string, unknown> = {
+        displayName: safeName,
+        role,
+      };
+      if (safePhoto) updatePayload.photoURL = safePhoto;
+      await updateDoc(memberRef, updatePayload);
+    } else {
+      const [projSnap, membersSnap] = await Promise.all([
+        getDoc(projectRef),
+        getDocs(collection(db, 'projects', safeProject, 'members')),
+      ]);
+      const ownerId = projSnap.exists() ? String(projSnap.data().ownerId ?? user.uid) : user.uid;
+      const existingMemberIds = membersSnap.docs.map((d) => d.id);
+      if (!canAddMemberToTeam(ownerId, existingMemberIds, safeUid, MAX_COLLAB_TEAM_SIZE)) {
+        throw new Error(COLLAB_TEAM_LIMIT_ERROR_CODE);
+      }
+      const createPayload: Record<string, unknown> = {
+        uid: safeUid,
+        projectId: safeProject,
+        displayName: safeName,
+        role,
+        addedBy: user.uid,
+        joinedAt: serverTimestamp(),
+      };
+      if (safePhoto) createPayload.photoURL = safePhoto;
+      await setDoc(memberRef, createPayload);
+      const nextCount = Math.min(
+        MAX_COLLAB_TEAM_SIZE,
+        Math.max(1, getRegisteredTeamCount(ownerId, [...existingMemberIds, safeUid]))
+      );
+      await updateDoc(projectRef, {
+        teamCount: nextCount,
+        updatedAt: serverTimestamp(),
+      }).catch(() => {});
+    }
   } catch (error) {
+    if (isTeamLimitError(error)) throw error;
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
 export async function removeProjectMember(projectId: string, memberUid: string): Promise<void> {
-  const { db } = ensureFirebase();
+  const { auth, db } = ensureFirebase();
   const safeProject = sanitizeCollabId(projectId);
   const safeUid = sanitizeCollabId(memberUid);
   const path = `projects/${safeProject}/members/${safeUid}`;
+  const projectRef = doc(db, 'projects', safeProject);
   try {
     await deleteDoc(doc(db, 'projects', safeProject, 'members', safeUid));
+    await deleteDoc(doc(db, 'projects', safeProject, 'connectedUsers', safeUid)).catch(() => {});
+    connectedUserSyncedSig.delete(`${safeProject}:${safeUid}`);
+    const [projSnap, membersSnap] = await Promise.all([
+      getDoc(projectRef).catch(() => null),
+      getDocs(collection(db, 'projects', safeProject, 'members')).catch(() => null),
+    ]);
+    if (projSnap?.exists() && membersSnap && auth.currentUser?.uid === String(projSnap.data().ownerId ?? '')) {
+      const ownerId = String(projSnap.data().ownerId ?? auth.currentUser.uid);
+      const remainingIds = membersSnap.docs.map((d) => d.id);
+      const nextCount = Math.min(
+        MAX_COLLAB_TEAM_SIZE,
+        Math.max(1, getRegisteredTeamCount(ownerId, remainingIds))
+      );
+      await updateDoc(projectRef, {
+        teamCount: nextCount,
+        updatedAt: serverTimestamp(),
+      }).catch(() => {});
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -528,7 +782,7 @@ export function subscribeProjectMembers(
   if (!auth.currentUser) return () => {};
   const safeProject = sanitizeCollabId(projectId);
   const path = `projects/${safeProject}/members`;
-  const q = query(collection(db, 'projects', safeProject, 'members'), limit(30));
+  const q = query(collection(db, 'projects', safeProject, 'members'), limit(50));
   return onSnapshot(
     q,
     (snap) => {
@@ -538,9 +792,43 @@ export function subscribeProjectMembers(
           return {
             uid: String(data.uid ?? d.id),
             displayName: String(data.displayName ?? d.id),
+            photoURL: sanitizePhotoUrl(data.photoURL),
             role: data.role === 'editor' ? 'editor' : 'viewer',
             addedBy: String(data.addedBy ?? ''),
             joinedAtMs: toMillis(data.joinedAt),
+          };
+        })
+      );
+    },
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeConnectedUsers(
+  projectId: string,
+  onData: (users: CollabConnectedUser[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const { auth, db } = ensureFirebase();
+  if (!auth.currentUser) return () => {};
+  const safeProject = sanitizeCollabId(projectId);
+  const path = `projects/${safeProject}/connectedUsers`;
+  const q = query(collection(db, 'projects', safeProject, 'connectedUsers'), limit(50));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(
+        snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            uid: String(data.uid ?? d.id),
+            displayName: String(data.displayName ?? d.id),
+            photoURL: sanitizePhotoUrl(data.photoURL),
+            connectedAtMs: toMillis(data.connectedAt),
+            updatedAtMs: toMillis(data.updatedAt),
           };
         })
       );
@@ -825,20 +1113,36 @@ export async function saveProjectRevision(rev: ProjectRevisionMeta): Promise<voi
   const safeRev = sanitizeCollabId(rev.id, 'rev');
   const path = `projects/${safeProject}/revisions/${safeRev}`;
   try {
-    await setDoc(doc(db, 'projects', safeProject, 'revisions', safeRev), {
+    const revPayload: Record<string, unknown> = {
       id: safeRev,
       projectId: safeProject,
-      label: rev.label.slice(0, 100),
-      notes: rev.notes.slice(0, 400),
+      label: (rev.label?.trim() || 'Snapshot').slice(0, 100),
+      notes: rev.notes.trim().slice(0, 400),
       authorId: user.uid,
       authorName: (user.displayName || user.email?.split('@')[0] || 'Engineer').slice(0, 120),
       nodeCount: Math.max(0, Math.round(rev.nodeCount)),
       linkCount: Math.max(0, Math.round(rev.linkCount)),
       inpContent: rev.inpContent,
       createdAt: serverTimestamp(),
-    });
+    };
+    if (rev.projectExtrasJson && rev.projectExtrasJson.length <= COLLAB_EXTRAS_MAX_CHARS) {
+      revPayload.projectExtrasJson = rev.projectExtrasJson;
+    }
+    await setDoc(doc(db, 'projects', safeProject, 'revisions', safeRev), revPayload);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteProjectRevision(projectId: string, revisionId: string): Promise<void> {
+  const { db } = ensureFirebase();
+  const safeProject = sanitizeCollabId(projectId);
+  const safeRev = sanitizeCollabId(revisionId);
+  const path = `projects/${safeProject}/revisions/${safeRev}`;
+  try {
+    await deleteDoc(doc(db, 'projects', safeProject, 'revisions', safeRev));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
@@ -866,6 +1170,8 @@ export async function listProjectRevisions(projectId: string): Promise<ProjectRe
         nodeCount: Number(data.nodeCount ?? 0),
         linkCount: Number(data.linkCount ?? 0),
         inpContent: String(data.inpContent ?? ''),
+        projectExtrasJson:
+          typeof data.projectExtrasJson === 'string' ? data.projectExtrasJson : undefined,
         createdAtMs: toMillis(data.createdAt),
       };
     });

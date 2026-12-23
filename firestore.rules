@@ -28,6 +28,10 @@ service cloud.firestore {
         && (lng is int || lng is float) && lng >= -180.0 && lng <= 180.0;
     }
 
+    function isValidPhotoUrl(url) {
+      return url is string && url.size() >= 8 && url.size() <= 500 && url.matches('^https://.+');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -113,7 +117,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'ownerId', 'name', 'description', 'basemap',
           'flowUnits', 'headlossFormula', 'nodeCount', 'linkCount',
-          'inpContent', 'gisOverlayGeoJson', 'isPublic', 'createdAt', 'updatedAt'
+          'inpContent', 'gisOverlayGeoJson', 'projectExtrasJson', 'isPublic', 'teamCount', 'createdAt', 'updatedAt'
         ])
         && data.id is string && isValidId(data.id) && data.id == projectId
         && data.ownerId is string && isValidId(data.ownerId)
@@ -126,7 +130,9 @@ service cloud.firestore {
         && data.linkCount is int && data.linkCount >= 0 && data.linkCount <= 100000
         && data.inpContent is string && data.inpContent.size() >= 1 && data.inpContent.size() <= 800000
         && (!('gisOverlayGeoJson' in data) || (data.gisOverlayGeoJson is string && data.gisOverlayGeoJson.size() <= 150000))
+        && (!('projectExtrasJson' in data) || (data.projectExtrasJson is string && data.projectExtrasJson.size() <= 200000))
         && data.isPublic is bool
+        && (!('teamCount' in data) || (data.teamCount is int && data.teamCount >= 1 && data.teamCount <= 10))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -153,13 +159,25 @@ service cloud.firestore {
 
     function isValidMember(data, projectId, memberUid) {
       return data.keys().hasAll(['uid', 'projectId', 'displayName', 'role', 'addedBy', 'joinedAt'])
-        && data.keys().hasOnly(['uid', 'projectId', 'displayName', 'role', 'addedBy', 'joinedAt'])
+        && data.keys().hasOnly(['uid', 'projectId', 'displayName', 'photoURL', 'role', 'addedBy', 'joinedAt'])
         && data.uid is string && isValidId(data.uid) && data.uid == memberUid
         && data.projectId is string && isValidId(data.projectId) && data.projectId == projectId
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('photoURL' in data) || isValidPhotoUrl(data.photoURL))
         && data.role is string && data.role in ['editor', 'viewer']
         && data.addedBy is string && isValidId(data.addedBy)
         && data.joinedAt is timestamp;
+    }
+
+    function isValidConnectedUser(data, projectId, memberUid) {
+      return data.keys().hasAll(['uid', 'projectId', 'displayName', 'connectedAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'projectId', 'displayName', 'photoURL', 'connectedAt', 'updatedAt'])
+        && data.uid is string && isValidId(data.uid) && data.uid == memberUid
+        && data.projectId is string && isValidId(data.projectId) && data.projectId == projectId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('photoURL' in data) || isValidPhotoUrl(data.photoURL))
+        && data.connectedAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidPatch(data, projectId, patchId) {
@@ -227,7 +245,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'projectId', 'label', 'notes', 'authorId',
-          'authorName', 'nodeCount', 'linkCount', 'inpContent', 'createdAt'
+          'authorName', 'nodeCount', 'linkCount', 'inpContent', 'projectExtrasJson', 'createdAt'
         ])
         && data.id is string && isValidId(data.id) && data.id == revisionId
         && data.projectId is string && isValidId(data.projectId) && data.projectId == projectId
@@ -238,6 +256,7 @@ service cloud.firestore {
         && data.nodeCount is int && data.nodeCount >= 0 && data.nodeCount <= 100000
         && data.linkCount is int && data.linkCount >= 0 && data.linkCount <= 100000
         && data.inpContent is string && data.inpContent.size() >= 1 && data.inpContent.size() <= 800000
+        && (!('projectExtrasJson' in data) || (data.projectExtrasJson is string && data.projectExtrasJson.size() <= 200000))
         && data.createdAt is timestamp;
     }
 
@@ -286,11 +305,18 @@ service cloud.firestore {
 
     // Hydraulic Projects (Cloud Storage + Opt-In Collaboration)
     match /projects/{projectId} {
+      // Guard against resource == null so non-existent IDs return exists=false cleanly instead of NullPointer PERMISSION_DENIED
       allow get: if isValidId(projectId)
         && (
-          existing().isPublic == true
-          || (isSignedIn() && existing().ownerId == request.auth.uid)
-          || isProjectMember(projectId)
+          (isSignedIn() && resource == null)
+          || (
+            resource != null
+            && (
+              existing().isPublic == true
+              || (isSignedIn() && existing().ownerId == request.auth.uid)
+              || isProjectMember(projectId)
+            )
+          )
         );
       allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
 
@@ -315,9 +341,10 @@ service cloud.firestore {
             && (
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'name', 'description', 'basemap', 'flowUnits', 'headlossFormula',
-                'nodeCount', 'linkCount', 'inpContent', 'gisOverlayGeoJson', 'updatedAt'
+                'nodeCount', 'linkCount', 'inpContent', 'gisOverlayGeoJson', 'projectExtrasJson', 'updatedAt'
               ])
               || incoming().diff(existing()).affectedKeys().hasOnly(['isPublic', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['teamCount', 'updatedAt'])
               || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'updatedAt'])
             )
           )
@@ -326,7 +353,7 @@ service cloud.firestore {
           (
             isProjectEditor(projectId)
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'nodeCount', 'linkCount', 'inpContent', 'updatedAt'
+              'nodeCount', 'linkCount', 'inpContent', 'projectExtrasJson', 'updatedAt'
             ])
           )
         );
@@ -388,8 +415,49 @@ service cloud.firestore {
           && incoming().projectId == existing().projectId
           && incoming().addedBy == existing().addedBy
           && incoming().joinedAt == existing().joinedAt
-          && isProjectOwner(projectId)
-          && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName']);
+          && (
+            (
+              isProjectOwner(projectId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'photoURL'])
+            )
+            || (
+              request.auth.uid == memberUid
+              && incoming().role == existing().role
+              && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL'])
+            )
+          );
+
+        allow delete: if isValidId(projectId) && isValidId(memberUid)
+          && isVerifiedUser()
+          && (isProjectOwner(projectId) || request.auth.uid == memberUid);
+      }
+
+      // Connected Users Subcollection (auto-registered Google profiles, no PII email)
+      match /connectedUsers/{memberUid} {
+        allow get: if isValidId(projectId) && isValidId(memberUid)
+          && isSignedIn()
+          && (request.auth.uid == memberUid || isProjectOwner(projectId) || isProjectMember(projectId));
+        allow list: if isSignedIn()
+          && (isProjectOwner(projectId) || isProjectMember(projectId));
+
+        allow create: if isValidId(projectId) && isValidId(memberUid)
+          && isVerifiedUser()
+          && isOwner(memberUid)
+          && isValidConnectedUser(incoming(), projectId, memberUid)
+          && incoming().connectedAt == request.time
+          && incoming().updatedAt == request.time
+          && canReadProjectSubcollection(projectId);
+
+        allow update: if isValidId(projectId) && isValidId(memberUid)
+          && isVerifiedUser()
+          && isOwner(memberUid)
+          && isValidConnectedUser(incoming(), projectId, memberUid)
+          && incoming().uid == existing().uid
+          && incoming().projectId == existing().projectId
+          && incoming().connectedAt == existing().connectedAt
+          && incoming().updatedAt == request.time
+          && canReadProjectSubcollection(projectId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
 
         allow delete: if isValidId(projectId) && isValidId(memberUid)
           && isVerifiedUser()

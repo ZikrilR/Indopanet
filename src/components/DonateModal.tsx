@@ -60,7 +60,7 @@ export const DonateModal: React.FC<DonateModalProps> = ({ isOpen, lang = 'id', o
         <div className="p-4 sm:p-5 space-y-4 text-slate-700 dark:text-slate-300 overflow-y-auto flex-1">
           <p className="leading-relaxed">
             {isId
-              ? 'Indopanet dikembangkan secara mandiri dan terbuka untuk mendukung para insinyur hidrolika, perencana SPAM, dan akademisi di seluruh Indonesia. Dukungan donasi Anda sangat membantu pemeliharaan data wilayah BPS, pemutakhiran mesin EPANET 2.2 WASM, dan penambahan fitur-fitur baru secara berkelanjutan.'
+              ? 'Indopanet dikembangkan secara mandiri dan terbuka untuk mendukung para insinyur hidrolika, perencana SPAM, dan akademisi di seluruh Indonesia. Aplikasi ini dibangun sepenuhnya (pure) melalui rangkaian prompt yang terus diperbarui dan dioptimalkan setiap saat. Dukungan donasi Anda sangat berarti untuk mengapresiasi pengembang yang merancang serta mengolah prompt menjadi sistem dan fitur-fitur baru, sekaligus membantu biaya perpanjangan hosting dan domain agar Indopanet tetap aktif dan gratis digunakan.'
               : 'Indopanet is independently and openly developed to empower hydraulic engineers, water supply planners, and academics across Indonesia. Your donation directly helps maintain BPS regional datasets, updates the EPANET 2.2 WASM solver, and funds continuous feature development.'}
           </p>
 

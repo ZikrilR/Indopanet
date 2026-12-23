@@ -5086,11 +5086,11 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       />
 
       {/* Top-Center Floating 10-Tool Toolbar + Separate Indonesian City/Region Search Box on Right */}
-      <div className="absolute top-2.5 sm:top-3 left-1/2 -translate-x-1/2 z-[510] flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 w-[calc(100%-1rem)] sm:w-auto max-w-[96vw]">
+      <div className="absolute top-2.5 sm:top-3 left-1/2 -translate-x-1/2 z-[510] flex flex-col sm:flex-row items-stretch sm:items-stretch gap-1.5 sm:gap-2 w-fit max-w-[calc(100%-1rem)] sm:max-w-[calc(100%-1.5rem)]">
         <div
           role="radiogroup"
           aria-label={lang === 'id' ? 'Alat Gambar dan Seleksi Peta' : 'Map Drawing and Selection Tools'}
-          className="indopanet-hud flex flex-wrap sm:flex-nowrap items-center justify-center gap-0.5 rounded-lg px-1.5 py-1 max-w-[196px] sm:max-w-full"
+          className="indopanet-hud flex flex-wrap sm:flex-nowrap items-center justify-center gap-0.5 rounded-lg px-1.5 py-1 max-w-[196px] sm:max-w-none shrink-0"
         >
           {mapTools.map((tool) => {
             const Icon = tool.icon;
@@ -5121,8 +5121,8 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
         </div>
 
         {/* Dedicated Indonesian BPS Village/Region Search Box (Right of Floating Toolbar) */}
-        <div ref={citySearchBoxRef} className="relative block w-full sm:w-auto max-w-[340px] sm:max-w-none">
-          <div className="indopanet-hud flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 w-full sm:w-52 md:w-64 focus-within:border-[#0E7490] dark:focus-within:border-cyan-500/80 transition-colors">
+        <div ref={citySearchBoxRef} className="relative flex w-full sm:w-[352px] sm:shrink sm:min-w-[160px] min-w-0">
+          <div className="indopanet-hud flex items-center gap-1.5 rounded-lg px-2 py-1.5 sm:px-3 sm:py-0 w-full h-9 sm:h-full focus-within:border-[#0E7490] dark:focus-within:border-cyan-500/80 transition-colors">
             <Search className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
             <input
               type="text"
@@ -5218,7 +5218,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
           {cityDropdownOpen && (
             <div
               data-testid="bps-location-search-dropdown"
-              className="indopanet-hud absolute left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-0 top-10 w-[min(20rem,calc(100vw-1rem))] max-h-72 overflow-y-auto rounded-lg py-1 z-[540]"
+              className="indopanet-hud absolute left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-0 top-full mt-1.5 w-[min(20rem,calc(100vw-1rem))] max-h-72 overflow-y-auto rounded-lg py-1 z-[540]"
             >
               {citySuggestions.length === 0 ? (
                 <div className="px-3 py-2.5 text-xs text-slate-500 dark:text-slate-400">
@@ -5754,68 +5754,64 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
             <span>{lang === 'id' ? 'Legenda' : 'Legend'}</span>
           </button>
           {mobileLegendOpen && (
-            <div className="mt-1.5 flex flex-col gap-1.5 w-36 max-h-[45dvh] overflow-y-auto">
+            <div className="mt-1.5 flex flex-col gap-1.5 w-[min(210px,calc(100vw-1rem))] max-h-[45dvh] overflow-y-auto">
               {nodeColorBy !== 'none' && (
                 <div className="indopanet-hud rounded-lg p-2 text-[11px]">
-                  <div className="font-bold text-slate-900 dark:text-slate-100 truncate mb-1">
+                  <div className="font-bold text-slate-900 dark:text-slate-100 truncate mb-1.5">
                     {nodeLegendTitle}
                   </div>
-                  <div className="flex items-stretch gap-2">
-                    <div className="w-2.5 h-20 rounded-[2px] overflow-hidden flex flex-col shrink-0">
-                      {nodeRangeMode === 'continuous' ? (
-                        <div
-                          className="w-full h-full"
-                          style={{ background: `linear-gradient(180deg, ${nodeScale.colors.join(', ')})` }}
-                        />
-                      ) : (
-                        nodeScale.colors.map((hex, idx) => (
-                          <div key={`${hex}-${idx}`} className="flex-1" style={{ backgroundColor: hex }} />
-                        ))
-                      )}
-                    </div>
-                    <div className="relative flex-1 h-20">
-                      {formatLegendBreaks(nodeScale.breaks, lang).map((label, idx) => (
-                        <span
-                          key={idx}
-                          style={{ top: `${((idx + 1) * 100) / Math.max(2, nodeScale.colors.length)}%` }}
-                          className="absolute left-0 -translate-y-1/2 text-[10px] font-medium tabular-nums text-slate-800 dark:text-slate-200 leading-none"
-                        >
-                          {label}
-                        </span>
-                      ))}
-                    </div>
+                  <div className="w-full h-2.5 rounded-[2px] overflow-hidden flex flex-row">
+                    {nodeRangeMode === 'continuous' ? (
+                      <div
+                        className="w-full h-full"
+                        style={{ background: `linear-gradient(90deg, ${nodeScale.colors.join(', ')})` }}
+                      />
+                    ) : (
+                      nodeScale.colors.map((hex, idx) => (
+                        <div key={`${hex}-${idx}`} className="flex-1 h-full" style={{ backgroundColor: hex }} />
+                      ))
+                    )}
+                  </div>
+                  <div className="relative w-full h-3 mt-1">
+                    {formatLegendBreaks(nodeScale.breaks, lang).map((label, idx) => (
+                      <span
+                        key={idx}
+                        style={{ left: `${((idx + 1) * 100) / Math.max(2, nodeScale.colors.length)}%` }}
+                        className="absolute top-0 -translate-x-1/2 text-[9.5px] font-medium tabular-nums text-slate-800 dark:text-slate-200 leading-none whitespace-nowrap"
+                      >
+                        {label}
+                      </span>
+                    ))}
                   </div>
                 </div>
               )}
               {linkColorBy !== 'none' && linkColorBy !== 'status' && (
                 <div className="indopanet-hud rounded-lg p-2 text-[11px]">
-                  <div className="font-bold text-slate-900 dark:text-slate-100 truncate mb-1">
+                  <div className="font-bold text-slate-900 dark:text-slate-100 truncate mb-1.5">
                     {linkLegendTitle}
                   </div>
-                  <div className="flex items-stretch gap-2">
-                    <div className="w-2.5 h-20 rounded-[2px] overflow-hidden flex flex-col shrink-0">
-                      {linkRangeMode === 'continuous' ? (
-                        <div
-                          className="w-full h-full"
-                          style={{ background: `linear-gradient(180deg, ${linkScale.colors.join(', ')})` }}
-                        />
-                      ) : (
-                        linkScale.colors.map((hex, idx) => (
-                          <div key={`${hex}-${idx}`} className="flex-1" style={{ backgroundColor: hex }} />
-                        ))
-                      )}
-                    </div>
-                    <div className="relative flex-1 h-20">
-                      {formatLegendBreaks(linkScale.breaks, lang).map((label, idx) => (
-                        <span
-                          key={idx}
-                          style={{ top: `${((idx + 1) * 100) / Math.max(2, linkScale.colors.length)}%` }}
-                          className="absolute left-0 -translate-y-1/2 text-[10px] font-medium tabular-nums text-slate-800 dark:text-slate-200 leading-none"
-                        >
-                          {label}
-                        </span>
-                      ))}
-                    </div>
+                  <div className="w-full h-2.5 rounded-[2px] overflow-hidden flex flex-row">
+                    {linkRangeMode === 'continuous' ? (
+                      <div
+                        className="w-full h-full"
+                        style={{ background: `linear-gradient(90deg, ${linkScale.colors.join(', ')})` }}
+                      />
+                    ) : (
+                      linkScale.colors.map((hex, idx) => (
+                        <div key={`${hex}-${idx}`} className="flex-1 h-full" style={{ backgroundColor: hex }} />
+                      ))
+                    )}
+                  </div>
+                  <div className="relative w-full h-3 mt-1">
+                    {formatLegendBreaks(linkScale.breaks, lang).map((label, idx) => (
+                      <span
+                        key={idx}
+                        style={{ left: `${((idx + 1) * 100) / Math.max(2, linkScale.colors.length)}%` }}
+                        className="absolute top-0 -translate-x-1/2 text-[9.5px] font-medium tabular-nums text-slate-800 dark:text-slate-200 leading-none whitespace-nowrap"
+                      >
+                        {label}
+                      </span>
+                    ))}
                   </div>
                 </div>
               )}
@@ -5824,11 +5820,11 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
         </div>
       )}
 
-      {/* Top-Left Vertical Stacked Collapsible Legend Cards (Supports 3..7 classes cleanly) */}
+      {/* Top-Left Horizontal Stacked Collapsible Legend Cards (Supports 3..7 classes cleanly) */}
       {(nodeColorBy !== 'none' || (linkColorBy !== 'none' && linkColorBy !== 'status')) && (
         <div
           data-testid="map-floating-legends"
-          className="hidden sm:flex flex-col gap-2 absolute top-16 left-3 z-[500] w-36 pointer-events-auto"
+          className="hidden sm:flex flex-col gap-2 absolute top-16 left-3 z-[500] w-[200px] md:w-[220px] max-w-[calc(100%-1.5rem)] pointer-events-auto"
         >
           {nodeColorBy !== 'none' && (
             <div className="indopanet-hud rounded-lg p-2.5">
@@ -5845,27 +5841,27 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                 )}
               </button>
               {!nodeLegendCollapsed && (
-                <div className="mt-2.5 flex items-stretch gap-2.5">
+                <div className="mt-2">
                   {nodeRangeMode === 'continuous' ? (
                     <div
-                      className="w-3.5 h-[120px] rounded-[3px] shrink-0"
+                      className="w-full h-3 rounded-[3px]"
                       style={{
-                        background: `linear-gradient(180deg, ${nodeScale.colors.join(', ')})`,
+                        background: `linear-gradient(90deg, ${nodeScale.colors.join(', ')})`,
                       }}
                     />
                   ) : (
-                    <div className="w-3.5 h-[120px] rounded-[3px] overflow-hidden flex flex-col shrink-0">
+                    <div className="w-full h-3 rounded-[3px] overflow-hidden flex flex-row">
                       {nodeScale.colors.map((hex, idx) => (
-                        <div key={`${hex}-${idx}`} className="flex-1" style={{ backgroundColor: hex }} />
+                        <div key={`${hex}-${idx}`} className="flex-1 h-full" style={{ backgroundColor: hex }} />
                       ))}
                     </div>
                   )}
-                  <div className="relative flex-1 h-[120px]">
+                  <div className="relative w-full h-3.5 mt-1">
                     {formatLegendBreaks(nodeScale.breaks, lang).map((label, idx) => (
                       <span
                         key={idx}
-                        style={{ top: `${((idx + 1) * 100) / Math.max(2, nodeScale.colors.length)}%` }}
-                        className="absolute left-0 -translate-y-1/2 text-[11px] font-medium tabular-nums text-slate-800 dark:text-slate-200 leading-none"
+                        style={{ left: `${((idx + 1) * 100) / Math.max(2, nodeScale.colors.length)}%` }}
+                        className="absolute top-0 -translate-x-1/2 text-[10.5px] font-medium tabular-nums text-slate-800 dark:text-slate-200 leading-none whitespace-nowrap"
                       >
                         {label}
                       </span>
@@ -5891,27 +5887,27 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                 )}
               </button>
               {!linkLegendCollapsed && (
-                <div className="mt-2.5 flex items-stretch gap-2.5">
+                <div className="mt-2">
                   {linkRangeMode === 'continuous' ? (
                     <div
-                      className="w-3.5 h-[120px] rounded-[3px] shrink-0"
+                      className="w-full h-3 rounded-[3px]"
                       style={{
-                        background: `linear-gradient(180deg, ${linkScale.colors.join(', ')})`,
+                        background: `linear-gradient(90deg, ${linkScale.colors.join(', ')})`,
                       }}
                     />
                   ) : (
-                    <div className="w-3.5 h-[120px] rounded-[3px] overflow-hidden flex flex-col shrink-0">
+                    <div className="w-full h-3 rounded-[3px] overflow-hidden flex flex-row">
                       {linkScale.colors.map((hex, idx) => (
-                        <div key={`${hex}-${idx}`} className="flex-1" style={{ backgroundColor: hex }} />
+                        <div key={`${hex}-${idx}`} className="flex-1 h-full" style={{ backgroundColor: hex }} />
                       ))}
                     </div>
                   )}
-                  <div className="relative flex-1 h-[120px]">
+                  <div className="relative w-full h-3.5 mt-1">
                     {formatLegendBreaks(linkScale.breaks, lang).map((label, idx) => (
                       <span
                         key={idx}
-                        style={{ top: `${((idx + 1) * 100) / Math.max(2, linkScale.colors.length)}%` }}
-                        className="absolute left-0 -translate-y-1/2 text-[11px] font-medium tabular-nums text-slate-800 dark:text-slate-200 leading-none"
+                        style={{ left: `${((idx + 1) * 100) / Math.max(2, linkScale.colors.length)}%` }}
+                        className="absolute top-0 -translate-x-1/2 text-[10.5px] font-medium tabular-nums text-slate-800 dark:text-slate-200 leading-none whitespace-nowrap"
                       >
                         {label}
                       </span>

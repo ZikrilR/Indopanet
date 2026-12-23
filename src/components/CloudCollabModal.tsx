@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Activity,
   Check,
   Cloud,
   CloudOff,
@@ -11,26 +12,74 @@ import {
   LogOut,
   MapPin,
   MessageSquare,
+  Pencil,
   RefreshCw,
+  Save,
   ShieldCheck,
   Trash2,
   Upload,
-  UserPlus,
   Users,
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
   buildCloudShareUrl,
+  canAddMemberToTeam,
+  CloudSyncState,
+  CollabActivityEntry,
   CollabAssetLock,
   CollabConflict,
+  CollabConnectedUser,
   CollabMemberRecord,
   CollabRole,
+  filterSpatialComments,
+  formatRelativeActivityTime,
+  getAvatarInitials,
+  getCollaboratorOnlineStatus,
+  getRegisteredTeamCount,
+  getTeamLimitReachedMessage,
+  MAX_COLLAB_TEAM_SIZE,
+  mergeCollaboratorAccessRows,
   ProjectRevisionMeta,
   RemotePresence,
+  sanitizePhotoUrl,
   SpatialComment,
 } from '../engine/cloudCollabSync';
 import { CloudProjectSummary } from '../services/firebaseCollabService';
+
+const GoogleAvatar: React.FC<{
+  name: string;
+  photoURL?: string | null;
+  size?: 'sm' | 'md';
+}> = ({ name, photoURL, size = 'sm' }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+  const safeSrc = sanitizePhotoUrl(photoURL);
+  const dimClass = size === 'md' ? 'w-9 h-9 text-xs' : 'w-8 h-8 text-[11px]';
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [safeSrc]);
+
+  if (safeSrc && !imgFailed) {
+    return (
+      <img
+        src={safeSrc}
+        alt={name}
+        referrerPolicy="no-referrer"
+        onError={() => setImgFailed(true)}
+        className={`${dimClass} rounded-full object-cover shrink-0 border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800`}
+      />
+    );
+  }
+  return (
+    <div
+      aria-hidden="true"
+      className={`${dimClass} rounded-full shrink-0 border border-slate-200 dark:border-slate-700 bg-[#0E7490]/15 dark:bg-cyan-500/20 text-[#0E7490] dark:text-cyan-300 font-semibold flex items-center justify-center`}
+    >
+      {getAvatarInitials(name)}
+    </div>
+  );
+};
 
 export interface CloudCollabModalProps {
   open: boolean;
@@ -42,11 +91,17 @@ export interface CloudCollabModalProps {
   syncBusy: boolean;
   activeProjectId: string | null;
   activeProjectName: string;
+  activeProjectDescription?: string;
   activeRole: CollabRole;
+  isMember: boolean;
+  isLocalDirty?: boolean;
   activeIsPublic: boolean;
   autoSyncEnabled: boolean;
   liveCursorEnabled: boolean;
   lastSyncedLabel: string | null;
+  syncState?: CloudSyncState;
+  pendingPatchCount?: number;
+  extrasNotice?: string | null;
   ownedProjects: CloudProjectSummary[];
   joinedProjects: Array<{
     projectId: string;
@@ -55,9 +110,11 @@ export interface CloudCollabModalProps {
     ownerId: string;
   }>;
   members: CollabMemberRecord[];
+  connectedUsers?: CollabConnectedUser[];
   presences: RemotePresence[];
   activeLocks: CollabAssetLock[];
   comments: SpatialComment[];
+  activityEntries?: CollabActivityEntry[];
   revisions: ProjectRevisionMeta[];
   conflicts: CollabConflict[];
   selectedAssetId: string | null;
@@ -68,18 +125,23 @@ export interface CloudCollabModalProps {
   onToggleLiveCursor: (enabled: boolean) => void;
   onPublishCurrentProject: () => void;
   onManualSyncNow: () => void;
+  onRetryPendingSync?: () => void;
   onDisconnectProject: () => void;
   onOpenCloudProject: (projectId: string) => void;
+  onRenameCloudProject?: (name: string, description: string) => void;
+  onLeaveCloudProject?: () => void;
   onTogglePublic: (isPublic: boolean) => void;
   onRefreshProjects: () => void;
-  onAddMember: (uid: string, displayName: string, role: 'editor' | 'viewer') => void;
+  onAddMember: (uid: string, displayName: string, role: 'editor' | 'viewer', photoURL?: string) => void;
   onRemoveMember: (uid: string) => void;
+  onTeamLimitReached?: () => void;
   onAddComment: (text: string, anchorSelectedAsset: boolean) => void;
   onToggleCommentStatus: (commentId: string, nextStatus: 'open' | 'resolved') => void;
   onDeleteComment: (commentId: string) => void;
   onFocusComment: (comment: SpatialComment) => void;
   onCreateRevision: (label: string, notes: string) => void;
   onRestoreRevision: (rev: ProjectRevisionMeta) => void;
+  onDeleteRevision?: (revisionId: string) => void;
   onClearConflicts: () => void;
   onDeleteCloudProject?: (projectId: string) => void;
   initialTab?: CollabTab;
@@ -87,7 +149,7 @@ export interface CloudCollabModalProps {
   pendingJoinProjectId?: string | null;
 }
 
-export type CollabTab = 'status' | 'projects' | 'comments' | 'revisions' | 'conflicts';
+export type CollabTab = 'status' | 'projects' | 'comments' | 'activity' | 'revisions' | 'conflicts';
 
 export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
   open,
@@ -99,17 +161,25 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
   syncBusy,
   activeProjectId,
   activeProjectName,
+  activeProjectDescription = '',
   activeRole,
+  isMember,
+  isLocalDirty = false,
   activeIsPublic,
   autoSyncEnabled,
   liveCursorEnabled,
   lastSyncedLabel,
+  syncState = 'idle',
+  pendingPatchCount = 0,
+  extrasNotice = null,
   ownedProjects,
   joinedProjects,
   members,
+  connectedUsers = [],
   presences,
   activeLocks,
   comments,
+  activityEntries = [],
   revisions,
   conflicts,
   selectedAssetId,
@@ -120,18 +190,23 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
   onToggleLiveCursor,
   onPublishCurrentProject,
   onManualSyncNow,
+  onRetryPendingSync,
   onDisconnectProject,
   onOpenCloudProject,
+  onRenameCloudProject,
+  onLeaveCloudProject,
   onTogglePublic,
   onRefreshProjects,
   onAddMember,
   onRemoveMember,
+  onTeamLimitReached,
   onAddComment,
   onToggleCommentStatus,
   onDeleteComment,
   onFocusComment,
   onCreateRevision,
   onRestoreRevision,
+  onDeleteRevision,
   onClearConflicts,
   onDeleteCloudProject,
   initialTab,
@@ -143,12 +218,24 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
   const [memberUidInput, setMemberUidInput] = useState('');
   const [memberNameInput, setMemberNameInput] = useState('');
   const [memberRoleInput, setMemberRoleInput] = useState<'editor' | 'viewer'>('editor');
+  const [showManualUidForm, setShowManualUidForm] = useState(false);
+  const [roleDrafts, setRoleDrafts] = useState<Record<string, 'editor' | 'viewer'>>({});
+  const [savedMemberUid, setSavedMemberUid] = useState<string | null>(null);
   const [commentText, setCommentText] = useState('');
+  const [commentFilter, setCommentFilter] = useState<'all' | 'open' | 'resolved'>('all');
   const [anchorToSelected, setAnchorToSelected] = useState(true);
   const [revLabel, setRevLabel] = useState('');
   const [revNotes, setRevNotes] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmRemoveMemberUid, setConfirmRemoveMemberUid] = useState<string | null>(null);
+  const [confirmOpenProjectId, setConfirmOpenProjectId] = useState<string | null>(null);
+  const [confirmRollbackRevId, setConfirmRollbackRevId] = useState<string | null>(null);
+  const [confirmDeleteRevId, setConfirmDeleteRevId] = useState<string | null>(null);
+  const [confirmLeaveProject, setConfirmLeaveProject] = useState(false);
+  const [editingMeta, setEditingMeta] = useState(false);
+  const [editNameInput, setEditNameInput] = useState(activeProjectName);
+  const [editDescInput, setEditDescInput] = useState(activeProjectDescription);
 
   useEffect(() => {
     if (open && initialTab) {
@@ -161,6 +248,16 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
       setJoinIdInput(pendingJoinProjectId);
     }
   }, [pendingJoinProjectId]);
+
+  useEffect(() => {
+    setEditNameInput(activeProjectName);
+    setEditDescInput(activeProjectDescription);
+    setEditingMeta(false);
+    setConfirmLeaveProject(false);
+    setConfirmRemoveMemberUid(null);
+    setConfirmRollbackRevId(null);
+    setConfirmDeleteRevId(null);
+  }, [activeProjectId, activeProjectName, activeProjectDescription]);
 
   useEffect(() => {
     if (!open) return;
@@ -177,6 +274,16 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
   if (!open) return null;
 
   const isId = lang === 'id';
+  const requestOpenProject = (projectId: string) => {
+    const trimmed = projectId.trim();
+    if (!trimmed) return;
+    if (isLocalDirty && trimmed !== activeProjectId) {
+      setConfirmOpenProjectId(trimmed);
+      return;
+    }
+    setConfirmOpenProjectId(null);
+    onOpenCloudProject(trimmed);
+  };
   const copyText = (key: string, val: string) => {
     void navigator.clipboard?.writeText(val).then(() => {
       setCopiedKey(key);
@@ -186,6 +293,26 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
 
   const peersCount = presences.filter((p) => p.userId !== user?.uid).length;
   const openCommentsCount = comments.filter((c) => c.status === 'open').length;
+  const resolvedCommentsCount = comments.length - openCommentsCount;
+  const filteredComments = filterSpatialComments(comments, commentFilter);
+  const existingMemberUids = members.map((m) => m.uid);
+  const registeredTeamCount = getRegisteredTeamCount(
+    activeRole === 'owner' ? user?.uid : null,
+    existingMemberUids
+  );
+  const isTeamFull = registeredTeamCount >= MAX_COLLAB_TEAM_SIZE;
+  const collaboratorRows = mergeCollaboratorAccessRows({
+    owner:
+      user && activeRole === 'owner'
+        ? {
+            uid: user.uid,
+            displayName: user.displayName || user.email?.split('@')[0] || 'Owner',
+            photoURL: user.photoURL ?? undefined,
+          }
+        : null,
+    members,
+    connectedUsers,
+  });
 
   return (
     <div
@@ -237,6 +364,11 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                 label: `${isId ? 'Komentar' : 'Comments'}${openCommentsCount > 0 ? ` (${openCommentsCount})` : ''}`,
                 icon: MessageSquare,
               },
+              {
+                id: 'activity',
+                label: isId ? 'Aktivitas' : 'Activity',
+                icon: Activity,
+              },
               { id: 'revisions', label: isId ? 'Revisi' : 'Revisions', icon: History },
               {
                 id: 'conflicts',
@@ -270,6 +402,42 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
           {errorMessage && (
             <div className="px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300 text-[11px]">
               {errorMessage}
+            </div>
+          )}
+
+          {extrasNotice && (
+            <div className="px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-[11px]">
+              {extrasNotice}
+            </div>
+          )}
+
+          {confirmOpenProjectId && (
+            <div className="px-3 py-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/70 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="text-amber-900 dark:text-amber-200">
+                {isId
+                  ? 'Ada perubahan lokal belum disimpan. Membuka proyek cloud akan mengganti model aktif.'
+                  : 'You have unsaved local changes. Opening a cloud project will replace the active model.'}
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setConfirmOpenProjectId(null)}
+                  className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1422] font-medium"
+                >
+                  {isId ? 'Batal' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = confirmOpenProjectId;
+                    setConfirmOpenProjectId(null);
+                    onOpenCloudProject(target);
+                  }}
+                  className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold"
+                >
+                  {isId ? 'Lanjutkan Buka' : 'Replace & Open'}
+                </button>
+              </div>
             </div>
           )}
 
@@ -317,19 +485,26 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-[#111A2B] flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-semibold truncate">{user.displayName || user.email}</p>
-                      <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono">
-                        <span className="truncate max-w-[200px]">UID: {user.uid}</span>
-                        <button
-                          type="button"
-                          onClick={() => copyText('uid', user.uid)}
-                          className="p-0.5 hover:text-[#0E7490] dark:hover:text-cyan-400"
-                          title={isId ? 'Salin UID untuk undangan tim' : 'Copy UID for team invite'}
-                        >
-                          {copiedKey === 'uid' ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
-                        </button>
+                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-[#111A2B] flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <GoogleAvatar
+                        name={user.displayName || user.email || 'User'}
+                        photoURL={user.photoURL}
+                        size="md"
+                      />
+                      <div className="min-w-0">
+                        <p className="font-semibold truncate">{user.displayName || user.email}</p>
+                        <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                          <span className="truncate max-w-[200px]">UID: {user.uid}</span>
+                          <button
+                            type="button"
+                            onClick={() => copyText('uid', user.uid)}
+                            className="p-0.5 hover:text-[#0E7490] dark:hover:text-cyan-400"
+                            title={isId ? 'Salin UID untuk undangan tim' : 'Copy UID for team invite'}
+                          >
+                            {copiedKey === 'uid' ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                          </button>
+                        </div>
                       </div>
                     </div>
                     <button
@@ -420,40 +595,97 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                     </div>
 
                     {activeProjectId && (
-                      <div className="pt-2 border-t border-slate-200 dark:border-slate-800 grid sm:grid-cols-2 gap-2.5">
-                        <label className="flex items-center justify-between gap-2 p-2 rounded-md bg-slate-50 dark:bg-[#111A2B] cursor-pointer">
-                          <div>
-                            <div className="font-medium text-[11px]">
-                              {isId ? 'Auto-Sync Patch Granular' : 'Granular Auto-Sync'}
-                            </div>
-                            <div className="text-[10px] text-slate-500">
-                              {isId ? 'Kirim perubahan per aset (debounce 1.5s)' : 'Send per-asset diffs (1.5s debounce)'}
-                            </div>
+                      <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+                        {(syncState === 'offline' || syncState === 'error' || pendingPatchCount > 0) && (
+                          <div
+                            className={`flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-md border text-[11px] ${
+                              syncState === 'error'
+                                ? 'border-rose-200 dark:border-rose-800/70 bg-rose-50/70 dark:bg-rose-950/35 text-rose-800 dark:text-rose-200'
+                                : 'border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/35 text-amber-900 dark:text-amber-200'
+                            }`}
+                          >
+                            <span className="font-medium">
+                              {syncState === 'offline'
+                                ? isId
+                                  ? `Offline · ${pendingPatchCount} perubahan menunggu koneksi internet`
+                                  : `Offline · ${pendingPatchCount} change(s) queued for reconnect`
+                                : isId
+                                  ? `Sinkronisasi gagal · ${pendingPatchCount} perubahan tertunda`
+                                  : `Sync failed · ${pendingPatchCount} change(s) queued`}
+                            </span>
+                            {onRetryPendingSync && (
+                              <button
+                                type="button"
+                                disabled={syncBusy}
+                                onClick={onRetryPendingSync}
+                                className="flex items-center gap-1 px-2.5 py-1 rounded bg-white dark:bg-[#0D1422] border border-current/25 font-semibold hover:opacity-85 disabled:opacity-50"
+                              >
+                                <RefreshCw className={`w-3 h-3 ${syncBusy ? 'animate-spin' : ''}`} />
+                                <span>{isId ? 'Coba Lagi' : 'Retry'}</span>
+                              </button>
+                            )}
                           </div>
-                          <input
-                            type="checkbox"
-                            checked={autoSyncEnabled}
-                            disabled={activeRole === 'viewer'}
-                            onChange={(e) => onToggleAutoSync(e.target.checked)}
-                            className="accent-[#0E7490]"
-                          />
-                        </label>
-                        <label className="flex items-center justify-between gap-2 p-2 rounded-md bg-slate-50 dark:bg-[#111A2B] cursor-pointer">
-                          <div>
-                            <div className="font-medium text-[11px]">
-                              {isId ? 'Live Cursor (Lat/Lng)' : 'Live Cursor (Lat/Lng)'}
+                        )}
+                        {activeRole === 'owner' && (
+                          <label className="flex items-center justify-between gap-2 p-2 rounded-md bg-slate-50 dark:bg-[#111A2B] cursor-pointer">
+                            <div>
+                              <div className="font-medium text-[11px]">
+                                {isId ? 'Tautan Baca Publik (Read-Only)' : 'Public Read-Only Link'}
+                              </div>
+                              <div className="text-[10px] text-slate-500">
+                                {activeIsPublic
+                                  ? isId
+                                    ? 'Aktif — siapa saja dengan tautan/ID dapat membuka model sebagai Viewer.'
+                                    : 'Enabled — anyone with the link/ID can open as Viewer.'
+                                  : isId
+                                    ? 'Privat — hanya pemilik dan anggota UID terdaftar yang dapat membuka.'
+                                    : 'Private — only owner and listed member UIDs can open.'}
+                              </div>
                             </div>
-                            <div className="text-[10px] text-slate-500">
-                              {isId ? 'Bagikan posisi kursor geografis (hemat kuota)' : 'Share geographic cursor (throttled)'}
+                            <input
+                              type="checkbox"
+                              checked={activeIsPublic}
+                              onChange={(e) => onTogglePublic(e.target.checked)}
+                              className="accent-[#0E7490]"
+                            />
+                          </label>
+                        )}
+                        <div className="grid sm:grid-cols-2 gap-2.5">
+                          <label className="flex items-center justify-between gap-2 p-2 rounded-md bg-slate-50 dark:bg-[#111A2B] cursor-pointer">
+                            <div>
+                              <div className="font-medium text-[11px]">
+                                {isId ? 'Auto-Sync Patch Granular' : 'Granular Auto-Sync'}
+                              </div>
+                              <div className="text-[10px] text-slate-500">
+                                {isId ? 'Kirim perubahan per aset (debounce 1.5s)' : 'Send per-asset diffs (1.5s debounce)'}
+                              </div>
                             </div>
-                          </div>
-                          <input
-                            type="checkbox"
-                            checked={liveCursorEnabled}
-                            onChange={(e) => onToggleLiveCursor(e.target.checked)}
-                            className="accent-[#0E7490]"
-                          />
-                        </label>
+                            <input
+                              type="checkbox"
+                              checked={autoSyncEnabled}
+                              disabled={activeRole === 'viewer'}
+                              onChange={(e) => onToggleAutoSync(e.target.checked)}
+                              className="accent-[#0E7490]"
+                            />
+                          </label>
+                          <label className="flex items-center justify-between gap-2 p-2 rounded-md bg-slate-50 dark:bg-[#111A2B] cursor-pointer">
+                            <div>
+                              <div className="font-medium text-[11px]">
+                                {isId ? 'Live Cursor (Lat/Lng)' : 'Live Cursor (Lat/Lng)'}
+                              </div>
+                              <div className="text-[10px] text-slate-500">
+                                {isId ? 'Bagikan posisi kursor geografis (hemat kuota)' : 'Share geographic cursor (throttled)'}
+                              </div>
+                            </div>
+                            <input
+                              type="checkbox"
+                              checked={liveCursorEnabled}
+                              disabled={!isMember}
+                              onChange={(e) => onToggleLiveCursor(e.target.checked)}
+                              className="accent-[#0E7490]"
+                            />
+                          </label>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -492,20 +724,20 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                 </div>
               ) : (
                 <>
-                  {/* Join by ID */}
+                  {/* Join by ID or Share Link */}
                   <div className="flex flex-wrap gap-2">
                     <input
                       type="text"
                       value={joinIdInput}
                       onChange={(e) => setJoinIdInput(e.target.value)}
-                      placeholder={isId ? 'Masukkan ID proyek cloud rekan...' : 'Enter teammate cloud project ID...'}
+                      placeholder={isId ? 'Masukkan ID atau tautan proyek cloud rekan...' : 'Enter teammate cloud project ID or share URL...'}
                       className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2B] text-xs font-mono"
                     />
                     <button
                       type="button"
                       disabled={!joinIdInput.trim() || syncBusy}
                       onClick={() => {
-                        onOpenCloudProject(joinIdInput.trim());
+                        requestOpenProject(joinIdInput);
                         setJoinIdInput('');
                       }}
                       className="px-3 py-1.5 rounded-md font-medium bg-[#0E7490] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-40"
@@ -524,9 +756,22 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
 
                   {/* Owned & Joined Projects */}
                   <div className="space-y-2">
-                    <h3 className="font-semibold text-[11px] uppercase tracking-wide text-slate-500">
-                      {isId ? `Proyek Cloud Saya (${ownedProjects.length})` : `My Cloud Projects (${ownedProjects.length})`}
-                    </h3>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-semibold text-[11px] uppercase tracking-wide text-slate-500">
+                        {isId ? `Proyek Cloud Saya (${ownedProjects.length})` : `My Cloud Projects (${ownedProjects.length})`}
+                      </h3>
+                      {!activeProjectId && (
+                        <button
+                          type="button"
+                          disabled={syncBusy}
+                          onClick={onPublishCurrentProject}
+                          className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-[#0E7490] hover:bg-[#0B5E75] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-50"
+                        >
+                          <Upload className="w-3 h-3" />
+                          <span>{syncBusy ? (isId ? 'Mengunggah...' : 'Uploading...') : isId ? 'Unggah Proyek Aktif' : 'Publish Active Model'}</span>
+                        </button>
+                      )}
+                    </div>
                     {ownedProjects.length === 0 ? (
                       <p className="text-[11px] text-slate-400">
                         {isId ? 'Belum ada proyek yang diunggah ke cloud.' : 'No projects published to cloud yet.'}
@@ -551,7 +796,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                             <div className="flex items-center gap-1.5 shrink-0">
                               <button
                                 type="button"
-                                onClick={() => onOpenCloudProject(p.id)}
+                                onClick={() => requestOpenProject(p.id)}
                                 className="px-2.5 py-1 rounded text-[11px] font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:border-[#0E7490]"
                               >
                                 {p.id === activeProjectId ? (isId ? 'Aktif' : 'Active') : isId ? 'Buka' : 'Open'}
@@ -605,7 +850,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                             </div>
                             <button
                               type="button"
-                              onClick={() => onOpenCloudProject(jp.projectId)}
+                              onClick={() => requestOpenProject(jp.projectId)}
                               className="px-2.5 py-1 rounded text-[11px] font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:border-[#0E7490]"
                             >
                               {isId ? 'Buka' : 'Open'}
@@ -616,89 +861,408 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                     </div>
                   )}
 
+                  {/* Active Project Metadata (Owner rename / Member leave) */}
+                  {activeProjectId && (activeRole === 'owner' || isMember) && (
+                    <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-semibold text-[11px] uppercase tracking-wide text-slate-500">
+                          {isId ? 'Info Proyek Aktif' : 'Active Project Info'}
+                        </h3>
+                        {activeRole === 'owner' && onRenameCloudProject && !editingMeta && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditNameInput(activeProjectName);
+                              setEditDescInput(activeProjectDescription);
+                              setEditingMeta(true);
+                            }}
+                            className="flex items-center gap-1 px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            <span>{isId ? 'Ubah Nama' : 'Rename'}</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {activeRole === 'owner' && editingMeta && onRenameCloudProject ? (
+                        <div className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111A2B] space-y-2">
+                          <input
+                            type="text"
+                            value={editNameInput}
+                            onChange={(e) => setEditNameInput(e.target.value)}
+                            maxLength={120}
+                            placeholder={isId ? 'Nama proyek cloud' : 'Cloud project name'}
+                            className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D131F] text-xs"
+                          />
+                          <textarea
+                            value={editDescInput}
+                            onChange={(e) => setEditDescInput(e.target.value)}
+                            maxLength={500}
+                            rows={2}
+                            placeholder={isId ? 'Deskripsi proyek (opsional)' : 'Project description (optional)'}
+                            className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D131F] text-xs resize-none"
+                          />
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setEditingMeta(false)}
+                              className="px-2.5 py-1 rounded text-[11px] border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            >
+                              {isId ? 'Batal' : 'Cancel'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!editNameInput.trim() || syncBusy}
+                              onClick={() => {
+                                onRenameCloudProject(editNameInput.trim(), editDescInput.trim());
+                                setEditingMeta(false);
+                              }}
+                              className="flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold bg-[#0E7490] hover:bg-[#0B5E75] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-40"
+                            >
+                              <Save className="w-3 h-3" />
+                              <span>{isId ? 'Simpan' : 'Save'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-[#111A2B]">
+                          <div className="min-w-0 flex-1">
+                            <div className="font-medium text-xs truncate">{activeProjectName || activeProjectId}</div>
+                            <div className="text-[10px] text-slate-500 truncate">
+                              {activeProjectDescription || (isId ? 'Belum ada deskripsi proyek.' : 'No project description yet.')}
+                            </div>
+                          </div>
+                          {activeRole !== 'owner' && isMember && onLeaveCloudProject && (
+                            confirmLeaveProject ? (
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmLeaveProject(false)}
+                                  className="px-2 py-1 rounded text-[10px] border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                >
+                                  {isId ? 'Batal' : 'Cancel'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={syncBusy}
+                                  onClick={() => {
+                                    onLeaveCloudProject();
+                                    setConfirmLeaveProject(false);
+                                  }}
+                                  className="px-2 py-1 rounded text-[10px] font-semibold bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-40"
+                                >
+                                  {isId ? 'Yakin Keluar' : 'Confirm Leave'}
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmLeaveProject(true)}
+                                className="flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 shrink-0"
+                              >
+                                <LogOut className="w-3 h-3" />
+                                <span>{isId ? 'Keluar dari Proyek' : 'Leave Project'}</span>
+                              </button>
+                            )
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Member Management (Owner only) */}
                   {activeProjectId && activeRole === 'owner' && (
                     <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <h3 className="font-semibold text-[11px] uppercase tracking-wide text-slate-500">
-                          {isId ? 'Kelola Anggota & Akses' : 'Manage Members & Access'}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="font-semibold text-[11px] uppercase tracking-wide text-slate-500 tabular-nums">
+                          {isId
+                            ? `Kelola Anggota & Akses (${registeredTeamCount}/${MAX_COLLAB_TEAM_SIZE})`
+                            : `Manage Members & Access (${registeredTeamCount}/${MAX_COLLAB_TEAM_SIZE})`}
                         </h3>
-                        <label className="flex items-center gap-1.5 text-[11px] cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={activeIsPublic}
-                            onChange={(e) => onTogglePublic(e.target.checked)}
-                            className="accent-[#0E7490]"
-                          />
-                          <span>{isId ? 'Tautan baca publik (read-only)' : 'Public read-only link'}</span>
-                        </label>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const shareUrl = buildCloudShareUrl(
+                                window.location.origin,
+                                window.location.pathname,
+                                activeProjectId
+                              );
+                              copyText('team-share-url', shareUrl);
+                            }}
+                            className="flex items-center gap-1 px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium"
+                          >
+                            {copiedKey === 'team-share-url' ? (
+                              <Check className="w-3 h-3 text-emerald-500" />
+                            ) : (
+                              <Link2 className="w-3 h-3" />
+                            )}
+                            <span>{copiedKey === 'team-share-url' ? (isId ? 'Disalin' : 'Copied') : isId ? 'Salin Tautan' : 'Copy Link'}</span>
+                          </button>
+                          <label className="flex items-center gap-1.5 text-[11px] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={activeIsPublic}
+                              onChange={(e) => onTogglePublic(e.target.checked)}
+                              className="accent-[#0E7490]"
+                            />
+                            <span>{isId ? 'Tautan baca publik (read-only)' : 'Public read-only link'}</span>
+                          </label>
+                        </div>
                       </div>
-                      <div className="grid sm:grid-cols-[1fr_1fr_92px_auto] gap-1.5">
-                        <input
-                          type="text"
-                          value={memberUidInput}
-                          onChange={(e) => setMemberUidInput(e.target.value)}
-                          placeholder="UID rekan"
-                          className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2B] font-mono text-[11px]"
-                        />
-                        <input
-                          type="text"
-                          value={memberNameInput}
-                          onChange={(e) => setMemberNameInput(e.target.value)}
-                          placeholder={isId ? 'Nama tampilan' : 'Display name'}
-                          className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2B] text-[11px]"
-                        />
-                        <select
-                          value={memberRoleInput}
-                          onChange={(e) => setMemberRoleInput(e.target.value as 'editor' | 'viewer')}
-                          className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2B] text-[11px]"
-                        >
-                          <option value="editor">Editor</option>
-                          <option value="viewer">Viewer</option>
-                        </select>
-                        <button
-                          type="button"
-                          disabled={!memberUidInput.trim()}
-                          onClick={() => {
-                            onAddMember(
-                              memberUidInput.trim(),
-                              memberNameInput.trim() || memberUidInput.trim().slice(0, 8),
-                              memberRoleInput
-                            );
-                            setMemberUidInput('');
-                            setMemberNameInput('');
-                          }}
-                          className="flex items-center justify-center gap-1 px-2.5 py-1 rounded bg-[#0E7490] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-40 text-[11px]"
-                        >
-                          <UserPlus className="w-3.5 h-3.5" />
-                          <span>{isId ? 'Tambah' : 'Add'}</span>
-                        </button>
-                      </div>
-                      {members.length > 0 && (
-                        <div className="space-y-1">
-                          {members.map((m) => (
-                            <div
-                              key={m.uid}
-                              className="flex items-center justify-between px-2.5 py-1.5 rounded bg-slate-50 dark:bg-[#111A2B] border border-slate-200 dark:border-slate-800"
-                            >
-                              <div className="min-w-0">
-                                <span className="font-medium">{m.displayName}</span>
-                                <span className="ml-2 text-[10px] font-mono text-slate-500">
-                                  {m.role.toUpperCase()} · {m.uid.slice(0, 10)}…
-                                </span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => onRemoveMember(m.uid)}
-                                className="p-1 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded"
-                                title={isId ? 'Hapus akses' : 'Remove member'}
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ))}
+
+                      {isTeamFull && (
+                        <div className="px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 text-[11px]">
+                          {getTeamLimitReachedMessage(lang)}
                         </div>
                       )}
+
+                      <div className="space-y-1.5">
+                        {collaboratorRows.map((row) => {
+                          const defaultRole: 'editor' | 'viewer' =
+                            row.savedRole === 'editor' ? 'editor' : 'viewer';
+                          const selectedRole = roleDrafts[row.uid] ?? defaultRole;
+                          const isPending = row.savedRole === null;
+                          const hasUnsavedChange = isPending || selectedRole !== row.savedRole;
+                          const justSaved = savedMemberUid === row.uid;
+                          const onlineStatus = getCollaboratorOnlineStatus(
+                            row.uid,
+                            presences,
+                            connectedUsers
+                          );
+                          const isConfirmingRemove = confirmRemoveMemberUid === row.uid;
+
+                          return (
+                            <div
+                              key={row.uid}
+                              className={`flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-lg border ${
+                                isPending
+                                  ? 'border-sky-300 dark:border-cyan-800 bg-sky-50/50 dark:bg-cyan-950/25'
+                                  : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#111A2B]'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                <GoogleAvatar name={row.displayName} photoURL={row.photoURL} size="sm" />
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-medium truncate">{row.displayName}</span>
+                                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+                                    <span
+                                      className={`text-[10px] font-semibold uppercase tracking-wide ${
+                                        row.isOwner
+                                          ? 'text-[#0E7490] dark:text-cyan-400'
+                                          : isPending
+                                            ? 'text-amber-700 dark:text-amber-400'
+                                            : 'text-slate-500 dark:text-slate-400'
+                                      }`}
+                                    >
+                                      {row.isOwner
+                                        ? isId
+                                          ? 'Pemilik'
+                                          : 'Owner'
+                                        : isPending
+                                          ? isId
+                                            ? 'Baru terhubung'
+                                            : 'Connected'
+                                          : row.savedRole === 'editor'
+                                            ? 'Editor'
+                                            : 'Viewer'}
+                                    </span>
+                                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+                                    <span
+                                      className={`inline-flex items-center gap-1 text-[10px] font-mono ${
+                                        onlineStatus.isOnline || row.uid === user?.uid
+                                          ? 'text-emerald-600 dark:text-emerald-400'
+                                          : 'text-slate-400 dark:text-slate-500'
+                                      }`}
+                                    >
+                                      <span
+                                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                          onlineStatus.isOnline || row.uid === user?.uid
+                                            ? 'bg-emerald-500'
+                                            : 'bg-slate-400/70'
+                                        }`}
+                                      />
+                                      {row.uid === user?.uid
+                                        ? 'Online'
+                                        : isId
+                                          ? onlineStatus.labelId
+                                          : onlineStatus.labelEn}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1 text-[10px] font-mono text-slate-500">
+                                    <span className="truncate max-w-[190px]">{row.uid}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => copyText(`m-uid-${row.uid}`, row.uid)}
+                                      className="p-0.5 hover:text-[#0E7490] dark:hover:text-cyan-400"
+                                      title={isId ? 'Salin UID' : 'Copy UID'}
+                                    >
+                                      {copiedKey === `m-uid-${row.uid}` ? (
+                                        <Check className="w-2.5 h-2.5 text-emerald-500" />
+                                      ) : (
+                                        <Copy className="w-2.5 h-2.5" />
+                                      )}
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {!row.isOwner && (
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {isConfirmingRemove ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmRemoveMemberUid(null)}
+                                        className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 text-[11px]"
+                                      >
+                                        {isId ? 'Batal' : 'Cancel'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          onRemoveMember(row.uid);
+                                          setConfirmRemoveMemberUid(null);
+                                          setRoleDrafts((prev) => {
+                                            const next = { ...prev };
+                                            delete next[row.uid];
+                                            return next;
+                                          });
+                                        }}
+                                        className="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold"
+                                      >
+                                        {isId ? 'Yakin Hapus' : 'Confirm'}
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <select
+                                        aria-label={isId ? `Peran untuk ${row.displayName}` : `Role for ${row.displayName}`}
+                                        value={selectedRole}
+                                        onChange={(e) => {
+                                          const nextRole = e.target.value as 'editor' | 'viewer';
+                                          setRoleDrafts((prev) => ({ ...prev, [row.uid]: nextRole }));
+                                        }}
+                                        className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1422] text-[11px]"
+                                      >
+                                        <option value="viewer">Viewer</option>
+                                        <option value="editor">Editor</option>
+                                      </select>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (!canAddMemberToTeam(user?.uid, existingMemberUids, row.uid)) {
+                                            onTeamLimitReached?.();
+                                            return;
+                                          }
+                                          onAddMember(row.uid, row.displayName, selectedRole, row.photoURL);
+                                          setSavedMemberUid(row.uid);
+                                          window.setTimeout(() => {
+                                            setSavedMemberUid((prev) => (prev === row.uid ? null : prev));
+                                          }, 1800);
+                                        }}
+                                        className={`flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+                                          justSaved
+                                            ? 'bg-emerald-600 text-white'
+                                            : hasUnsavedChange
+                                              ? 'bg-[#0E7490] hover:bg-[#0B5E75] text-white dark:bg-cyan-500 dark:text-slate-950'
+                                              : 'border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1422] text-slate-700 dark:text-slate-200 hover:border-[#0E7490]'
+                                        }`}
+                                      >
+                                        {justSaved ? <Check className="w-3 h-3" /> : <Save className="w-3 h-3" />}
+                                        <span>{justSaved ? (isId ? 'Tersimpan' : 'Saved') : isId ? 'Simpan' : 'Save'}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmRemoveMemberUid(row.uid)}
+                                        className="flex items-center gap-1 px-2 py-1 rounded border border-rose-200 dark:border-rose-900/70 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[11px] font-medium"
+                                        title={isId ? 'Hapus akses' : 'Remove access'}
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                        <span>{isId ? 'Hapus' : 'Delete'}</span>
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {collaboratorRows.length <= 1 && (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {isId
+                            ? 'Bagikan tautan atau ID proyek ini. Rekan yang login Google dan membuka proyek akan otomatis muncul di sini untuk diatur sebagai Viewer atau Editor.'
+                            : 'Share this project link or ID. Teammates who sign in with Google and open it will appear here automatically so you can assign Viewer or Editor access.'}
+                        </p>
+                      )}
+
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setShowManualUidForm((prev) => !prev)}
+                          className="text-[11px] text-[#0E7490] dark:text-cyan-400 hover:underline font-medium"
+                        >
+                          {showManualUidForm
+                            ? isId
+                              ? 'Sembunyikan input UID manual'
+                              : 'Hide manual UID entry'
+                            : isId
+                              ? 'Atau masukkan UID rekan secara manual'
+                              : 'Or enter a teammate UID manually'}
+                        </button>
+                        {showManualUidForm && (
+                          <div className="mt-2 grid sm:grid-cols-[1fr_1fr_92px_auto] gap-1.5">
+                            <input
+                              type="text"
+                              value={memberUidInput}
+                              onChange={(e) => setMemberUidInput(e.target.value)}
+                              placeholder="UID rekan"
+                              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2B] font-mono text-[11px]"
+                            />
+                            <input
+                              type="text"
+                              value={memberNameInput}
+                              onChange={(e) => setMemberNameInput(e.target.value)}
+                              placeholder={isId ? 'Nama tampilan' : 'Display name'}
+                              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2B] text-[11px]"
+                            />
+                            <select
+                              value={memberRoleInput}
+                              onChange={(e) => setMemberRoleInput(e.target.value as 'editor' | 'viewer')}
+                              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2B] text-[11px]"
+                            >
+                              <option value="viewer">Viewer</option>
+                              <option value="editor">Editor</option>
+                            </select>
+                            <button
+                              type="button"
+                              disabled={!memberUidInput.trim()}
+                              onClick={() => {
+                                const trimmedUid = memberUidInput.trim();
+                                if (!canAddMemberToTeam(user?.uid, existingMemberUids, trimmedUid)) {
+                                  onTeamLimitReached?.();
+                                  return;
+                                }
+                                onAddMember(
+                                  trimmedUid,
+                                  memberNameInput.trim() || trimmedUid.slice(0, 8),
+                                  memberRoleInput
+                                );
+                                setMemberUidInput('');
+                                setMemberNameInput('');
+                                setShowManualUidForm(false);
+                              }}
+                              className="flex items-center justify-center gap-1 px-2.5 py-1 rounded bg-[#0E7490] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-40 text-[11px] font-medium"
+                            >
+                              <Save className="w-3 h-3" />
+                              <span>{isId ? 'Simpan' : 'Save'}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
                 </>
@@ -715,58 +1279,96 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                 </p>
               ) : (
                 <>
-                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-[#111A2B] space-y-2">
-                    <textarea
-                      value={commentText}
-                      onChange={(e) => setCommentText(e.target.value)}
-                      rows={2}
-                      placeholder={
-                        isId
-                          ? 'Tulis catatan teknis lapangan / review hidrolis...'
-                          : 'Write technical field note / hydraulic review...'
-                      }
-                      className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1422] text-xs"
-                    />
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={anchorToSelected && Boolean(selectedAssetId)}
-                          disabled={!selectedAssetId}
-                          onChange={(e) => setAnchorToSelected(e.target.checked)}
-                          className="accent-[#0E7490]"
-                        />
-                        <span>
-                          {selectedAssetId
-                            ? isId
-                              ? `Sematkan ke aset ${selectedAssetId}`
-                              : `Anchor to asset ${selectedAssetId}`
-                            : isId
-                              ? 'Sematkan di pusat peta aktif'
-                              : 'Anchor to active map center'}
-                        </span>
-                      </label>
-                      <button
-                        type="button"
-                        disabled={!commentText.trim()}
-                        onClick={() => {
-                          onAddComment(commentText.trim(), Boolean(anchorToSelected && selectedAssetId));
-                          setCommentText('');
-                        }}
-                        className="px-3 py-1 rounded-md font-medium bg-[#0E7490] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-40"
-                      >
-                        {isId ? 'Pin Komentar' : 'Pin Comment'}
-                      </button>
+                  {!isMember ? (
+                    <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#111A2B] border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+                      {isId
+                        ? 'Mode tautan baca publik (read-only): hanya pemilik dan anggota tim terdaftar yang dapat menambahkan atau mengedit komentar spasial.'
+                        : 'Public read-only link mode: only the owner and listed team members can post or edit spatial comments.'}
                     </div>
+                  ) : (
+                    <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-[#111A2B] space-y-2">
+                      <textarea
+                        value={commentText}
+                        onChange={(e) => setCommentText(e.target.value)}
+                        rows={2}
+                        placeholder={
+                          isId
+                            ? 'Tulis catatan teknis lapangan / review hidrolis...'
+                            : 'Write technical field note / hydraulic review...'
+                        }
+                        className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1422] text-xs"
+                      />
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={anchorToSelected && Boolean(selectedAssetId)}
+                            disabled={!selectedAssetId}
+                            onChange={(e) => setAnchorToSelected(e.target.checked)}
+                            className="accent-[#0E7490]"
+                          />
+                          <span>
+                            {selectedAssetId
+                              ? isId
+                                ? `Sematkan ke aset ${selectedAssetId}`
+                                : `Anchor to asset ${selectedAssetId}`
+                              : isId
+                                ? 'Sematkan di pusat peta aktif'
+                                : 'Anchor to active map center'}
+                          </span>
+                        </label>
+                        <button
+                          type="button"
+                          disabled={!commentText.trim()}
+                          onClick={() => {
+                            onAddComment(commentText.trim(), Boolean(anchorToSelected && selectedAssetId));
+                            setCommentText('');
+                          }}
+                          className="px-3 py-1 rounded-md font-medium bg-[#0E7490] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-40"
+                        >
+                          {isId ? 'Pin Komentar' : 'Pin Comment'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Comment Status Filter Segmented Control */}
+                  <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#0A111D] w-fit">
+                    {(
+                      [
+                        { id: 'all', label: isId ? `Semua (${comments.length})` : `All (${comments.length})` },
+                        { id: 'open', label: isId ? `Terbuka (${openCommentsCount})` : `Open (${openCommentsCount})` },
+                        { id: 'resolved', label: isId ? `Selesai (${resolvedCommentsCount})` : `Resolved (${resolvedCommentsCount})` },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setCommentFilter(opt.id)}
+                        className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors tabular-nums ${
+                          commentFilter === opt.id
+                            ? 'bg-white dark:bg-[#162235] text-slate-900 dark:text-white shadow-sm'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
                   </div>
 
-                  {comments.length === 0 ? (
+                  {filteredComments.length === 0 ? (
                     <p className="text-[11px] text-slate-400">
-                      {isId ? 'Belum ada komentar spasial.' : 'No spatial comments yet.'}
+                      {comments.length === 0
+                        ? isId
+                          ? 'Belum ada komentar spasial.'
+                          : 'No spatial comments yet.'
+                        : isId
+                          ? 'Tidak ada komentar pada filter ini.'
+                          : 'No comments match this filter.'}
                     </p>
                   ) : (
                     <div className="space-y-2">
-                      {comments.map((c) => (
+                      {filteredComments.map((c) => (
                         <div
                           key={c.id}
                           className={`p-2.5 rounded-lg border transition-shadow ${
@@ -782,12 +1384,17 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="font-semibold">{c.authorName}</span>
                                 {c.assetId && (
-                                  <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 font-mono text-[10px]">
-                                    {c.assetId}
-                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => onFocusComment(c)}
+                                    className="font-mono text-[10px] text-[#0E7490] dark:text-cyan-400 hover:underline"
+                                    title={isId ? 'Lompat ke aset di peta' : 'Jump to asset on map'}
+                                  >
+                                    · {c.assetId}
+                                  </button>
                                 )}
-                                <span className="text-[10px] text-slate-500 font-mono">
-                                  {c.lat.toFixed(4)}, {c.lng.toFixed(4)}
+                                <span className="text-[10px] text-slate-500 font-mono tabular-nums">
+                                  · {c.lat.toFixed(4)}, {c.lng.toFixed(4)}
                                 </span>
                               </div>
                               <p className="mt-1 text-slate-700 dark:text-slate-200 whitespace-pre-wrap">
@@ -803,16 +1410,18 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                               >
                                 <MapPin className="w-3.5 h-3.5" />
                               </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onToggleCommentStatus(c.id, c.status === 'open' ? 'resolved' : 'open')
-                                }
-                                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-emerald-600"
-                                title={c.status === 'open' ? (isId ? 'Tandai selesai' : 'Mark resolved') : isId ? 'Buka kembali' : 'Reopen'}
-                              >
-                                <Check className="w-3.5 h-3.5" />
-                              </button>
+                              {isMember && (activeRole !== 'viewer' || c.authorId === user?.uid) && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onToggleCommentStatus(c.id, c.status === 'open' ? 'resolved' : 'open')
+                                  }
+                                  className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-emerald-600"
+                                  title={c.status === 'open' ? (isId ? 'Tandai selesai' : 'Mark resolved') : isId ? 'Buka kembali' : 'Reopen'}
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                               {(c.authorId === user?.uid || activeRole === 'owner') && (
                                 <button
                                   type="button"
@@ -834,7 +1443,46 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
             </div>
           )}
 
-          {/* TAB 4: REVISIONS */}
+          {/* TAB 4: ACTIVITY TIMELINE */}
+          {tab === 'activity' && (
+            <div className="space-y-3">
+              {!activeProjectId ? (
+                <p className="text-slate-500">
+                  {isId
+                    ? 'Hubungkan ke proyek cloud untuk melihat riwayat perubahan tim.'
+                    : 'Connect to a cloud project to view team change history.'}
+                </p>
+              ) : activityEntries.length === 0 ? (
+                <p className="text-[11px] text-slate-400">
+                  {isId
+                    ? 'Belum ada aktivitas perubahan yang tercatat pada proyek ini.'
+                    : 'No team change activity recorded for this project yet.'}
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+                  {activityEntries.map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50/50 dark:bg-[#111A2B]"
+                    >
+                      <div className="min-w-0">
+                        <span className="font-semibold">{entry.authorName}</span>
+                        <span className="text-slate-400 mx-1.5">·</span>
+                        <span className="text-slate-600 dark:text-slate-300">
+                          {entry.summary || (isId ? 'Memperbarui model' : 'Updated model')}
+                        </span>
+                      </div>
+                      <div className="text-[10px] font-mono tabular-nums text-slate-500 shrink-0">
+                        v{entry.baseVersion} · {formatRelativeActivityTime(entry.createdAtMs, lang)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 5: REVISIONS */}
           {tab === 'revisions' && (
             <div className="space-y-3">
               {!activeProjectId ? (
@@ -843,7 +1491,13 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                 </p>
               ) : (
                 <>
-                  {activeRole !== 'viewer' && (
+                  {activeRole === 'viewer' ? (
+                    <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#111A2B] border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+                      {isId
+                        ? 'Mode Viewer: hanya Pemilik dan Editor yang dapat menyimpan atau memulihkan (rollback) revisi.'
+                        : 'Viewer mode: only Owner and Editor can save or restore revisions.'}
+                    </div>
+                  ) : (
                     <div className="grid sm:grid-cols-[1fr_1fr_auto] gap-2 p-3 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-[#111A2B]">
                       <input
                         type="text"
@@ -883,23 +1537,88 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                       {revisions.map((r) => (
                         <div
                           key={r.id}
-                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#111A2B]"
+                          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#111A2B]"
                         >
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <div className="font-semibold truncate">{r.label}</div>
-                            <div className="text-[10px] text-slate-500 font-mono truncate">
-                              {r.authorName} · {r.nodeCount}N / {r.linkCount}L ·{' '}
+                            <div className="text-[10px] text-slate-500 font-mono tabular-nums truncate">
+                              {r.authorName} · {r.nodeCount}N / {r.linkCount}L
+                              {r.projectExtrasJson ? (isId ? ' · +Data GIS' : ' · +GIS Data') : ''} ·{' '}
                               {new Date(r.createdAtMs).toLocaleString(isId ? 'id-ID' : 'en-US')}
                             </div>
                             {r.notes && <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">{r.notes}</div>}
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => onRestoreRevision(r)}
-                            className="px-2.5 py-1 rounded-md border border-[#0E7490] text-[#0E7490] dark:text-cyan-400 hover:bg-sky-50 dark:hover:bg-cyan-950/40 text-[11px] font-medium whitespace-nowrap"
-                          >
-                            {isId ? 'Rollback' : 'Restore'}
-                          </button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {activeRole !== 'viewer' && (
+                              confirmRollbackRevId === r.id ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmRollbackRevId(null)}
+                                    className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 text-[11px]"
+                                  >
+                                    {isId ? 'Batal' : 'Cancel'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setConfirmRollbackRevId(null);
+                                      onRestoreRevision(r);
+                                    }}
+                                    className="px-2.5 py-1 rounded bg-[#0E7490] text-white dark:bg-cyan-500 dark:text-slate-950 text-[11px] font-semibold"
+                                  >
+                                    {isId ? 'Yakin Pulihkan' : 'Confirm'}
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setConfirmDeleteRevId(null);
+                                    setConfirmRollbackRevId(r.id);
+                                  }}
+                                  className="px-2.5 py-1 rounded-md border border-[#0E7490] text-[#0E7490] dark:text-cyan-400 hover:bg-sky-50 dark:hover:bg-cyan-950/40 text-[11px] font-medium whitespace-nowrap"
+                                >
+                                  {isId ? 'Rollback' : 'Restore'}
+                                </button>
+                              )
+                            )}
+                            {activeRole === 'owner' && onDeleteRevision && (
+                              confirmDeleteRevId === r.id ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteRevId(null)}
+                                    className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 text-[11px]"
+                                  >
+                                    {isId ? 'Batal' : 'Cancel'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setConfirmDeleteRevId(null);
+                                      onDeleteRevision(r.id);
+                                    }}
+                                    className="px-2 py-1 rounded bg-rose-600 text-white text-[11px] font-semibold"
+                                  >
+                                    {isId ? 'Hapus' : 'Delete'}
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setConfirmRollbackRevId(null);
+                                    setConfirmDeleteRevId(r.id);
+                                  }}
+                                  className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                                  title={isId ? 'Hapus revisi' : 'Delete revision'}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>

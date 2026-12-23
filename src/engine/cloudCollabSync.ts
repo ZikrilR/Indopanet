@@ -81,6 +81,17 @@ export interface SpatialComment {
   updatedAtMs: number;
 }
 
+export type CloudSyncState = 'idle' | 'syncing' | 'synced' | 'offline' | 'error';
+
+export interface CollabActivityEntry {
+  id: string;
+  authorId: string;
+  authorName: string;
+  summary: string;
+  baseVersion: number;
+  createdAtMs: number;
+}
+
 export interface ProjectRevisionMeta {
   id: string;
   projectId: string;
@@ -91,20 +102,44 @@ export interface ProjectRevisionMeta {
   nodeCount: number;
   linkCount: number;
   inpContent: string;
+  projectExtrasJson?: string;
   createdAtMs: number;
 }
 
 export interface CollabMemberRecord {
   uid: string;
   displayName: string;
+  photoURL?: string;
   role: CollabRole;
   addedBy: string;
   joinedAtMs: number;
 }
 
+export interface CollabConnectedUser {
+  uid: string;
+  displayName: string;
+  photoURL?: string;
+  connectedAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface CollaboratorAccessRow {
+  uid: string;
+  displayName: string;
+  photoURL?: string;
+  savedRole: CollabRole | null; // null = connected via public link, role not yet saved
+  isOwner: boolean;
+  isMemberRecord: boolean;
+  isConnected: boolean;
+}
+
 export const COLLAB_LOCK_TTL_MS = 60_000;
+export const COLLAB_ONLINE_THRESHOLD_MS = 120_000;
 export const COLLAB_MAX_PATCH_PAYLOAD_CHARS = 120_000;
+export const COLLAB_EXTRAS_MAX_CHARS = 200_000;
 export const COLLAB_SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
+export const MAX_COLLAB_TEAM_SIZE = 10;
+export const COLLAB_TEAM_LIMIT_ERROR_CODE = 'TEAM_LIMIT_REACHED';
 
 const PEER_COLORS = [
   '#0E7490',
@@ -148,6 +183,149 @@ export function isValidGeoLatLng(lat: number, lng: number): boolean {
     lng >= -180 &&
     lng <= 180
   );
+}
+
+export function sanitizePhotoUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (trimmed.length < 8 || trimmed.length > 500) return undefined;
+  if (!trimmed.startsWith('https://')) return undefined;
+  return trimmed;
+}
+
+export function getAvatarInitials(name: string): string {
+  const cleaned = (name || '').trim();
+  if (!cleaned) return 'U';
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+  }
+  return cleaned.slice(0, 2).toUpperCase();
+}
+
+export function getConnectedUserProfileSignature(displayName: string, photoURL?: string): string {
+  return `${displayName}\n${sanitizePhotoUrl(photoURL) ?? ''}`;
+}
+
+export function computeConnectedUserProfileUpdate(
+  existing: { displayName?: unknown; photoURL?: unknown },
+  next: { displayName: string; photoURL?: string }
+): { displayName?: string; photoURL?: string } | null {
+  const safePhoto = sanitizePhotoUrl(next.photoURL);
+  const patch: { displayName?: string; photoURL?: string } = {};
+  if (String(existing.displayName ?? '') !== next.displayName) {
+    patch.displayName = next.displayName;
+  }
+  if (safePhoto && String(existing.photoURL ?? '') !== safePhoto) {
+    patch.photoURL = safePhoto;
+  }
+  return Object.keys(patch).length > 0 ? patch : null;
+}
+
+export function getRegisteredTeamCount(
+  ownerUid: string | null | undefined,
+  memberUids: string[]
+): number {
+  const unique = new Set<string>();
+  if (ownerUid) unique.add(ownerUid);
+  for (const uid of memberUids) {
+    if (uid) unique.add(uid);
+  }
+  return unique.size;
+}
+
+export function canAddMemberToTeam(
+  ownerUid: string | null | undefined,
+  existingMemberUids: string[],
+  targetUid: string,
+  maxSize = MAX_COLLAB_TEAM_SIZE
+): boolean {
+  if (!targetUid) return false;
+  if (ownerUid && targetUid === ownerUid) return true;
+  if (existingMemberUids.includes(targetUid)) return true;
+  return getRegisteredTeamCount(ownerUid, existingMemberUids) < maxSize;
+}
+
+export function getTeamLimitReachedMessage(
+  lang: 'id' | 'en',
+  maxSize = MAX_COLLAB_TEAM_SIZE
+): string {
+  return lang === 'id'
+    ? `Batas maksimal tim proyek ini sudah terpenuhi (${maxSize} orang).`
+    : `This project's maximum team limit has been reached (${maxSize} people).`;
+}
+
+export function isTeamLimitError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  return msg.includes(COLLAB_TEAM_LIMIT_ERROR_CODE);
+}
+
+export function mergeCollaboratorAccessRows(input: {
+  owner: { uid: string; displayName: string; photoURL?: string } | null;
+  members: CollabMemberRecord[];
+  connectedUsers: CollabConnectedUser[];
+}): CollaboratorAccessRow[] {
+  const map = new Map<string, CollaboratorAccessRow>();
+  const ownerUid = input.owner?.uid ?? null;
+
+  if (input.owner && input.owner.uid) {
+    map.set(input.owner.uid, {
+      uid: input.owner.uid,
+      displayName: input.owner.displayName || input.owner.uid.slice(0, 10),
+      photoURL: sanitizePhotoUrl(input.owner.photoURL),
+      savedRole: 'owner',
+      isOwner: true,
+      isMemberRecord: true,
+      isConnected: true,
+    });
+  }
+
+  for (const m of input.members) {
+    if (!m.uid) continue;
+    const existing = map.get(m.uid);
+    if (existing?.isOwner) {
+      if (!existing.photoURL) existing.photoURL = sanitizePhotoUrl(m.photoURL);
+      continue;
+    }
+    map.set(m.uid, {
+      uid: m.uid,
+      displayName: m.displayName || m.uid.slice(0, 10),
+      photoURL: sanitizePhotoUrl(m.photoURL),
+      savedRole: m.role === 'editor' ? 'editor' : 'viewer',
+      isOwner: m.uid === ownerUid,
+      isMemberRecord: true,
+      isConnected: false,
+    });
+  }
+
+  for (const c of input.connectedUsers) {
+    if (!c.uid) continue;
+    const existing = map.get(c.uid);
+    const photo = sanitizePhotoUrl(c.photoURL);
+    if (existing) {
+      if (c.displayName && (existing.displayName === existing.uid.slice(0, 10) || !existing.isOwner)) {
+        existing.displayName = c.displayName;
+      }
+      if (photo) existing.photoURL = photo;
+      existing.isConnected = true;
+    } else {
+      map.set(c.uid, {
+        uid: c.uid,
+        displayName: c.displayName || c.uid.slice(0, 10),
+        photoURL: photo,
+        savedRole: null,
+        isOwner: c.uid === ownerUid,
+        isMemberRecord: false,
+        isConnected: true,
+      });
+    }
+  }
+
+  return Array.from(map.values()).sort((a, b) => {
+    if (a.isOwner !== b.isOwner) return a.isOwner ? -1 : 1;
+    if ((a.savedRole === null) !== (b.savedRole === null)) return a.savedRole === null ? -1 : 1;
+    return a.displayName.localeCompare(b.displayName);
+  });
 }
 
 export function makePatchId(prefix = 'op'): string {
@@ -564,6 +742,121 @@ export function getActiveAssetLocks(
   return locks;
 }
 
+export interface ProjectExtrasBundle {
+  v: 1;
+  customerPoints?: HydraulicNetwork['customerPoints'];
+  zones?: HydraulicNetwork['zones'];
+  bookmarks?: HydraulicNetwork['bookmarks'];
+  demandScenarios?: HydraulicNetwork['demandScenarios'];
+}
+
+export function packProjectExtras(network: HydraulicNetwork): {
+  json?: string;
+  truncated: boolean;
+  sizeChars: number;
+} {
+  const bundle: ProjectExtrasBundle = { v: 1 };
+  let hasContent = false;
+  if (network.customerPoints && Object.keys(network.customerPoints).length > 0) {
+    bundle.customerPoints = network.customerPoints;
+    hasContent = true;
+  }
+  if (Array.isArray(network.zones) && network.zones.length > 0) {
+    bundle.zones = network.zones;
+    hasContent = true;
+  }
+  if (Array.isArray(network.bookmarks) && network.bookmarks.length > 0) {
+    bundle.bookmarks = network.bookmarks;
+    hasContent = true;
+  }
+  if (Array.isArray(network.demandScenarios) && network.demandScenarios.length > 0) {
+    bundle.demandScenarios = network.demandScenarios;
+    hasContent = true;
+  }
+  if (!hasContent) return { truncated: false, sizeChars: 0 };
+  const json = JSON.stringify(bundle);
+  if (json.length > COLLAB_EXTRAS_MAX_CHARS) {
+    return { truncated: true, sizeChars: json.length };
+  }
+  return { json, truncated: false, sizeChars: json.length };
+}
+
+export function unpackProjectExtras(
+  raw?: string | null
+): Partial<Pick<HydraulicNetwork, 'customerPoints' | 'zones' | 'bookmarks' | 'demandScenarios'>> {
+  if (typeof raw !== 'string' || raw.trim().length < 2) return {};
+  try {
+    const parsed = JSON.parse(raw) as Partial<ProjectExtrasBundle>;
+    if (!parsed || typeof parsed !== 'object' || parsed.v !== 1) return {};
+    const result: Partial<
+      Pick<HydraulicNetwork, 'customerPoints' | 'zones' | 'bookmarks' | 'demandScenarios'>
+    > = {};
+    if (parsed.customerPoints && typeof parsed.customerPoints === 'object' && !Array.isArray(parsed.customerPoints)) {
+      result.customerPoints = parsed.customerPoints;
+    }
+    if (Array.isArray(parsed.zones)) {
+      result.zones = parsed.zones;
+    }
+    if (Array.isArray(parsed.bookmarks)) {
+      result.bookmarks = parsed.bookmarks;
+    }
+    if (Array.isArray(parsed.demandScenarios)) {
+      result.demandScenarios = parsed.demandScenarios;
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+export function formatRelativeActivityTime(
+  tsMs: number,
+  lang: 'id' | 'en',
+  nowMs = Date.now()
+): string {
+  if (!Number.isFinite(tsMs) || tsMs <= 0) return lang === 'id' ? 'Offline' : 'Offline';
+  const diffSec = Math.max(0, Math.floor((nowMs - tsMs) / 1000));
+  if (diffSec < 60) return lang === 'id' ? 'baru saja' : 'just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return lang === 'id' ? `${diffMin}m lalu` : `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return lang === 'id' ? `${diffHr}j lalu` : `${diffHr}h ago`;
+  return new Date(tsMs).toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US');
+}
+
+export function getCollaboratorOnlineStatus(
+  uid: string,
+  presences: RemotePresence[],
+  connectedUsers: CollabConnectedUser[],
+  nowMs = Date.now(),
+  thresholdMs = COLLAB_ONLINE_THRESHOLD_MS
+): { isOnline: boolean; lastSeenMs: number | null; labelId: string; labelEn: string } {
+  const presenceTs = presences.find((p) => p.userId === uid)?.updatedAtMs ?? 0;
+  const connTs = connectedUsers.find((c) => c.uid === uid)?.updatedAtMs ?? 0;
+  const latest = Math.max(presenceTs, connTs);
+  if (!latest || !Number.isFinite(latest)) {
+    return { isOnline: false, lastSeenMs: null, labelId: 'Offline', labelEn: 'Offline' };
+  }
+  const isOnline = nowMs - latest <= thresholdMs;
+  if (isOnline) {
+    return { isOnline: true, lastSeenMs: latest, labelId: 'Online', labelEn: 'Online' };
+  }
+  return {
+    isOnline: false,
+    lastSeenMs: latest,
+    labelId: `Aktif ${formatRelativeActivityTime(latest, 'id', nowMs)}`,
+    labelEn: `Seen ${formatRelativeActivityTime(latest, 'en', nowMs)}`,
+  };
+}
+
+export function filterSpatialComments(
+  comments: SpatialComment[],
+  filter: 'all' | 'open' | 'resolved'
+): SpatialComment[] {
+  if (filter === 'all') return comments;
+  return comments.filter((c) => c.status === filter);
+}
+
 export function createRevisionSnapshot(
   projectId: string,
   network: HydraulicNetwork,
@@ -571,6 +864,7 @@ export function createRevisionSnapshot(
 ): ProjectRevisionMeta {
   const nowMs = meta.nowMs ?? Date.now();
   const inpContent = exportToInp(network);
+  const packed = packProjectExtras(network);
   return {
     id: makePatchId('rev'),
     projectId: sanitizeCollabId(projectId, 'proj'),
@@ -581,6 +875,7 @@ export function createRevisionSnapshot(
     nodeCount: Object.keys(network.nodes).length,
     linkCount: Object.keys(network.links).length,
     inpContent,
+    ...(packed.json ? { projectExtrasJson: packed.json } : {}),
     createdAtMs: nowMs,
   };
 }
@@ -590,15 +885,16 @@ export function restoreNetworkFromRevision(
   currentNetwork: HydraulicNetwork
 ): HydraulicNetwork {
   const parsed = parseInpFile(revision.inpContent, `${revision.label}.inp`);
+  const extras = unpackProjectExtras(revision.projectExtrasJson);
   const merged: HydraulicNetwork = {
     ...parsed,
     id: currentNetwork.id,
     name: currentNetwork.name,
     description: currentNetwork.description,
-    customerPoints: currentNetwork.customerPoints,
-    zones: currentNetwork.zones,
-    bookmarks: currentNetwork.bookmarks,
-    demandScenarios: currentNetwork.demandScenarios,
+    customerPoints: extras.customerPoints ?? currentNetwork.customerPoints,
+    zones: extras.zones ?? currentNetwork.zones,
+    bookmarks: extras.bookmarks ?? currentNetwork.bookmarks,
+    demandScenarios: extras.demandScenarios ?? currentNetwork.demandScenarios,
     coordinateBounds: parsed.coordinateBounds?.isSchematic
       ? currentNetwork.coordinateBounds ?? parsed.coordinateBounds
       : parsed.coordinateBounds,
@@ -641,6 +937,97 @@ export function parseCloudProjectIdFromSearch(search: string): string | null {
   } catch {
     return null;
   }
+}
+
+export function extractCloudProjectIdInput(rawInput: string): string {
+  const trimmed = (rawInput || '').trim();
+  if (!trimmed) return '';
+  const queryIdx = trimmed.indexOf('?');
+  if (queryIdx !== -1 || trimmed.includes('cloudProject=')) {
+    const searchPart = queryIdx !== -1 ? trimmed.slice(queryIdx) : `?${trimmed}`;
+    const extracted = parseCloudProjectIdFromSearch(searchPart);
+    if (extracted) return extracted;
+  }
+  return sanitizeCollabId(trimmed);
+}
+
+interface ParsedFirestoreErrorShape {
+  error?: string;
+  operationType?: string;
+  path?: string | null;
+  authInfo?: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+  };
+}
+
+export function formatFirestoreCollabError(error: unknown, lang: 'id' | 'en'): string {
+  if (isTeamLimitError(error)) {
+    return getTeamLimitReachedMessage(lang);
+  }
+  const rawMessage = error instanceof Error ? error.message : String(error ?? '');
+  let parsed: ParsedFirestoreErrorShape | null = null;
+  if (rawMessage.trim().startsWith('{')) {
+    try {
+      parsed = JSON.parse(rawMessage) as ParsedFirestoreErrorShape;
+    } catch {
+      parsed = null;
+    }
+  }
+
+  const baseError = parsed?.error ?? rawMessage;
+  const lower = baseError.toLowerCase();
+  const isPermissionDenied =
+    lower.includes('missing or insufficient permissions') || lower.includes('permission-denied');
+
+  if (isPermissionDenied && parsed) {
+    const op = parsed.operationType ?? '';
+    const path = parsed.path ?? '';
+
+    if (parsed.authInfo?.emailVerified === false) {
+      return lang === 'id'
+        ? 'Email akun Google Anda belum terverifikasi. Gunakan akun Google terverifikasi untuk menulis data cloud.'
+        : 'Your Google account email is not verified. Use a verified Google account for cloud writes.';
+    }
+
+    if (op === 'get' && path.startsWith('projects/')) {
+      const projectId = path.slice('projects/'.length).split('/')[0] || path;
+      return lang === 'id'
+        ? `Akses ditolak untuk proyek "${projectId}". Proyek ini bersifat privat: minta pemilik mengaktifkan "Tautan baca publik (read-only)" atau menambahkan UID Anda di menu Kelola Anggota & Akses.`
+        : `Access denied for project "${projectId}". This project is private: ask the owner to enable "Public read-only link" or add your UID under Manage Members & Access.`;
+    }
+
+    if (path.includes('/members')) {
+      return lang === 'id'
+        ? 'Hanya pemilik proyek yang dapat mengelola daftar anggota, atau Anda belum terdaftar sebagai kolaborator proyek ini.'
+        : 'Only the project owner can manage members, or you are not listed as a collaborator on this project.';
+    }
+
+    if (op === 'create' || op === 'update' || op === 'write' || op === 'delete') {
+      return lang === 'id'
+        ? 'Izin tulis ditolak oleh aturan keamanan cloud. Pastikan Anda memiliki peran Pemilik/Editor pada proyek ini dan ukuran model berada di bawah batas 800 KB.'
+        : 'Write permission denied by cloud security rules. Ensure you have Owner/Editor access on this project and model size is within the 800 KB limit.';
+    }
+
+    return lang === 'id'
+      ? 'Izin akses cloud ditolak. Pastikan Anda masuk dengan akun yang terdaftar pada proyek ini.'
+      : 'Cloud access permission denied. Ensure you are signed in with an account authorized for this project.';
+  }
+
+  if (lower.includes('the client is offline') || lower.includes('unavailable')) {
+    return lang === 'id'
+      ? 'Koneksi ke server cloud sedang offline atau terputus. Pekerjaan lokal Anda tetap aman.'
+      : 'Cloud server is currently offline or unreachable. Your local work remains safe.';
+  }
+
+  if (lower.includes('quota exceeded')) {
+    return lang === 'id'
+      ? 'Kuota harian gratis Firestore tercapai. Pekerjaan lokal tetap berjalan normal.'
+      : 'Firestore free daily quota exceeded. Local mode remains fully operational.';
+  }
+
+  return baseError || (lang === 'id' ? 'Terjadi kesalahan sinkronisasi cloud.' : 'Cloud synchronization error.');
 }
 
 export function findActiveLockForAsset(

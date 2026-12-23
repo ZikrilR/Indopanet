@@ -4,9 +4,11 @@ import {
   BookOpen,
   FileCode2,
   Globe,
+  Heart,
   HelpCircle,
   Info,
   Keyboard,
+  MessageSquareWarning,
   MonitorDown,
   Moon,
   Sparkles,
@@ -30,6 +32,8 @@ export interface MenuBarProps {
   onOpenShortcuts: () => void;
   onOpenAbout: () => void;
   onOpenScripts: () => void;
+  onOpenDonateModal?: () => void;
+  onOpenFeedbackModal?: () => void;
 }
 
 export const MenuBar: React.FC<MenuBarProps> = React.memo(({
@@ -48,6 +52,8 @@ export const MenuBar: React.FC<MenuBarProps> = React.memo(({
   onOpenShortcuts,
   onOpenAbout,
   onOpenScripts,
+  onOpenDonateModal,
+  onOpenFeedbackModal,
 }) => {
   const [helpOpen, setHelpOpen] = useState(false);
   const helpContainerRef = useRef<HTMLDivElement | null>(null);
@@ -187,6 +193,32 @@ export const MenuBar: React.FC<MenuBarProps> = React.memo(({
             </div>
           )}
         </div>
+
+        <button
+          type="button"
+          onClick={onOpenDonateModal}
+          title={lang === 'id' ? 'Dukung Pengembangan Indopanet' : 'Support Indopanet Development'}
+          aria-label={lang === 'id' ? 'Donasi' : 'Donate'}
+          className="flex items-center gap-1 px-1.5 sm:px-2 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white rounded-md hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors duration-150 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
+        >
+          <Heart className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
+          <span className="hidden lg:inline">{lang === 'id' ? 'Donasi' : 'Donate'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenFeedbackModal}
+          title={
+            lang === 'id'
+              ? 'Pelaporan Bug, Error & Saran'
+              : 'Report Bugs, Errors & Feedback'
+          }
+          aria-label={lang === 'id' ? 'Lapor & Saran' : 'Report & Feedback'}
+          className="flex items-center gap-1 px-1.5 sm:px-2 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white rounded-md hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors duration-150 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
+        >
+          <MessageSquareWarning className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+          <span className="hidden lg:inline">{lang === 'id' ? 'Lapor & Saran' : 'Feedback'}</span>
+        </button>
 
         <button
           type="button"

@@ -118,8 +118,17 @@
           "type": "string",
           "maxLength": 150000
         },
+        "projectExtrasJson": {
+          "type": "string",
+          "maxLength": 200000
+        },
         "isPublic": {
           "type": "boolean"
+        },
+        "teamCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
         },
         "createdAt": {
           "type": "string",
@@ -224,6 +233,10 @@
           "minLength": 1,
           "maxLength": 120
         },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
         "role": {
           "type": "string",
           "enum": ["editor", "viewer"]
@@ -240,6 +253,43 @@
         }
       },
       "required": ["uid", "projectId", "displayName", "role", "addedBy", "joinedAt"]
+    },
+    "ProjectConnectedUser": {
+      "title": "ProjectConnectedUser",
+      "description": "Authenticated user who opened/connected to a shared project, enabling owners to review Google avatar, name, and UID and assign Viewer/Editor roles.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "connectedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "projectId", "displayName", "connectedAt", "updatedAt"]
     },
     "NetworkPatch": {
       "title": "NetworkPatch",
@@ -470,6 +520,10 @@
           "minLength": 1,
           "maxLength": 800000
         },
+        "projectExtrasJson": {
+          "type": "string",
+          "maxLength": 200000
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -509,6 +563,10 @@
     "/projects/{projectId}/members/{memberUid}": {
       "schema": { "$ref": "#/entities/ProjectMember" },
       "description": "Collaborator RBAC entries for a hydraulic project."
+    },
+    "/projects/{projectId}/connectedUsers/{memberUid}": {
+      "schema": { "$ref": "#/entities/ProjectConnectedUser" },
+      "description": "Auto-registered Google profiles (no PII email) of users connected to a shared project."
     },
     "/projects/{projectId}/patches/{patchId}": {
       "schema": { "$ref": "#/entities/NetworkPatch" },

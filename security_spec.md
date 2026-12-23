@@ -24,3 +24,5 @@
 10. **Cross-user presence spoofing**: User A writing `/projects/{p}/presence/userB` -> Denied by `request.auth.uid == presenceUserId`.
 11. **Out-of-bounds cursor/comment coordinates**: Writing `lat: 999` or `lng: -500` -> Denied by numeric bounds guard.
 12. **Blanket list query by non-owner**: Listing `/projects` without `where('ownerId', '==', uid)` -> Denied by `existing().ownerId == request.auth.uid`.
+13. **Unauthenticated read on non-existent `/projects/{id}`**: `auth == null` -> Denied (`resource == null` requires `isSignedIn()`), preventing anonymous probing while allowing signed-in existence checks without NullPointer errors.
+14. **Spoofed or unauthorized `connectedUsers` write**: Writing another user's UID or registering onto a private non-member project in `/projects/{p}/connectedUsers/{uid}` -> Denied by `isOwner(memberUid)` and `canReadProjectSubcollection(projectId)`. Emails are excluded from both `members` and `connectedUsers`.

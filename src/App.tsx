@@ -78,19 +78,30 @@ import {
 import type { User as FirebaseUser } from 'firebase/auth';
 import {
   applyNetworkPatchesWithConflictResolution,
+  CloudSyncState,
+  CollabActivityEntry,
   CollabConflict,
+  CollabConnectedUser,
   CollabMemberRecord,
+  CollabPatchOp,
   CollabRole,
   computeNetworkDiff,
   createRevisionSnapshot,
   findActiveLockForAsset,
+  formatFirestoreCollabError,
   getActiveAssetLocks,
+  getRegisteredTeamCount,
+  getTeamLimitReachedMessage,
+  isTeamLimitError,
+  MAX_COLLAB_TEAM_SIZE,
+  packProjectExtras,
   parseCloudProjectIdFromSearch,
   ProjectRevisionMeta,
   RemotePresence,
   restoreNetworkFromRevision,
   sanitizeCollabId,
   SpatialComment,
+  unpackProjectExtras,
 } from './engine/cloudCollabSync';
 import {
   addProjectMember,
@@ -98,8 +109,10 @@ import {
   CloudProjectSummary,
   createOrSaveCloudProject,
   deleteCloudProject,
+  deleteProjectRevision,
   deleteSpatialComment,
   isFirebaseConfigured,
+  leaveCloudProject,
   listJoinedCloudProjects,
   listOwnedCloudProjects,
   listProjectRevisions,
@@ -108,16 +121,21 @@ import {
   pushPatchBatch,
   removeMyPresence,
   removeProjectMember,
+  renameCloudProject,
   saveProjectRevision,
   setCloudProjectPublic,
   setSpatialCommentStatus,
   signInWithGoogleCollab,
   signOutCollab,
   subscribeAuthUser,
+  subscribeConnectedUsers,
   subscribeProjectMembers,
   subscribeProjectPatches,
   subscribeProjectPresence,
   subscribeSpatialComments,
+  syncOwnerProjectTeamCount,
+  testCloudConnection,
+  upsertConnectedUser,
 } from './services/firebaseCollabService';
 import { CloudCollabModal, CollabTab } from './components/CloudCollabModal';
 import {
@@ -659,18 +677,29 @@ export default function App() {
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [cloudProjectId, setCloudProjectId] = useState<string | null>(null);
   const [cloudProjectName, setCloudProjectName] = useState<string>('');
+  const [cloudProjectDescription, setCloudProjectDescription] = useState<string>('');
+  const [cloudProjectTeamCount, setCloudProjectTeamCount] = useState<number | undefined>(undefined);
   const [cloudRole, setCloudRole] = useState<CollabRole>('owner');
+  const [cloudIsMember, setCloudIsMember] = useState(false);
   const [cloudIsPublic, setCloudIsPublic] = useState(false);
   const [cloudAutoSync, setCloudAutoSync] = useState(true);
   const [cloudLiveCursor, setCloudLiveCursor] = useState(false);
   const [cloudLastSynced, setCloudLastSynced] = useState<string | null>(null);
+  const [cloudSyncState, setCloudSyncState] = useState<CloudSyncState>('idle');
+  const [cloudPendingPatches, setCloudPendingPatches] = useState<
+    Array<{ ops: CollabPatchOp[]; baseVersion: number }>
+  >([]);
+  const [cloudExtrasNotice, setCloudExtrasNotice] = useState<string | null>(null);
   const [cloudOwnedProjects, setCloudOwnedProjects] = useState<CloudProjectSummary[]>([]);
   const [cloudJoinedProjects, setCloudJoinedProjects] = useState<
     Array<{ projectId: string; name: string; role: 'editor' | 'viewer'; ownerId: string }>
   >([]);
   const [cloudMembers, setCloudMembers] = useState<CollabMemberRecord[]>([]);
+  const [cloudMembersLoadedFor, setCloudMembersLoadedFor] = useState<string | null>(null);
+  const [cloudConnectedUsers, setCloudConnectedUsers] = useState<CollabConnectedUser[]>([]);
   const [cloudPresences, setCloudPresences] = useState<RemotePresence[]>([]);
   const [cloudComments, setCloudComments] = useState<SpatialComment[]>([]);
+  const [cloudActivityEntries, setCloudActivityEntries] = useState<CollabActivityEntry[]>([]);
   const [cloudRevisions, setCloudRevisions] = useState<ProjectRevisionMeta[]>([]);
   const [cloudConflicts, setCloudConflicts] = useState<CollabConflict[]>([]);
   const [cloudModalTab, setCloudModalTab] = useState<CollabTab>('status');
@@ -683,6 +712,13 @@ export default function App() {
   const cloudSeenPatchIdsRef = useRef<Set<string>>(new Set());
   const cloudLastPresenceAtRef = useRef(0);
   const cloudSyncTimerRef = useRef<number | null>(null);
+  const cloudPendingPatchesRef = useRef<Array<{ ops: CollabPatchOp[]; baseVersion: number }>>([]);
+  const cloudFlushingPendingRef = useRef(false);
+  const cloudBackfilledTeamCountRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    cloudPendingPatchesRef.current = cloudPendingPatches;
+  }, [cloudPendingPatches]);
 
   // Detect optional ?cloudProject=<id> share link without forcing login or breaking offline boot
   useEffect(() => {
@@ -4118,6 +4154,7 @@ export default function App() {
   useEffect(() => {
     if (!cloudCollabOpen || cloudAuthInitRef.current || !cloudFirebaseReady) return;
     cloudAuthInitRef.current = true;
+    void testCloudConnection();
     const unsub = subscribeAuthUser((u) => {
       setCloudUser(u);
     });
@@ -4139,11 +4176,11 @@ export default function App() {
       setCloudOwnedProjects(owned);
       setCloudJoinedProjects(joined);
     } catch (err) {
-      setCloudError(err instanceof Error ? err.message : String(err));
+      setCloudError(formatFirestoreCollabError(err, lang));
     } finally {
       setCloudSyncBusy(false);
     }
-  }, [cloudUser]);
+  }, [cloudUser, lang]);
 
   useEffect(() => {
     if (cloudCollabOpen && cloudUser) {
@@ -4151,27 +4188,133 @@ export default function App() {
     }
   }, [cloudCollabOpen, cloudUser, refreshCloudProjects]);
 
+  const resetCloudSessionState = useCallback(() => {
+    setCloudProjectId(null);
+    setCloudProjectName('');
+    setCloudProjectDescription('');
+    setCloudProjectTeamCount(undefined);
+    setCloudIsMember(false);
+    setCloudMembers([]);
+    setCloudMembersLoadedFor(null);
+    setCloudConnectedUsers([]);
+    setCloudPresences([]);
+    setCloudComments([]);
+    setCloudActivityEntries([]);
+    setCloudRevisions([]);
+    setCloudPendingPatches([]);
+    cloudPendingPatchesRef.current = [];
+    setCloudSyncState('idle');
+    setCloudExtrasNotice(null);
+    cloudBaseNetworkRef.current = null;
+    cloudBackfilledTeamCountRef.current = null;
+  }, []);
+
+  const flushPendingCloudPatches = useCallback(async () => {
+    if (!cloudProjectId || !cloudUser || cloudRole === 'viewer') return;
+    if (cloudFlushingPendingRef.current) return;
+    const queue = cloudPendingPatchesRef.current;
+    if (queue.length === 0) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setCloudSyncState('offline');
+      return;
+    }
+    cloudFlushingPendingRef.current = true;
+    setCloudSyncState('syncing');
+    setCloudError(null);
+    let remaining = [...queue];
+    try {
+      while (remaining.length > 0) {
+        const nextItem = remaining[0];
+        const pid = await pushPatchBatch(cloudProjectId, nextItem.ops, nextItem.baseVersion, lang);
+        if (pid) cloudSeenPatchIdsRef.current.add(pid);
+        remaining = remaining.slice(1);
+        cloudPendingPatchesRef.current = remaining;
+        setCloudPendingPatches(remaining);
+      }
+      setCloudSyncState('synced');
+      setCloudLastSynced(new Date().toLocaleTimeString());
+    } catch (err) {
+      const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+      setCloudSyncState(offline ? 'offline' : 'error');
+      setCloudError(formatFirestoreCollabError(err, lang));
+    } finally {
+      cloudFlushingPendingRef.current = false;
+    }
+  }, [cloudProjectId, cloudUser, cloudRole, lang]);
+
+  // Monitor browser online/offline state for Cloud Sync status & automatic FIFO retry
+  useEffect(() => {
+    if (typeof window === 'undefined' || !cloudProjectId || !cloudUser) return;
+    const handleOffline = () => {
+      setCloudSyncState('offline');
+    };
+    const handleOnline = () => {
+      if (cloudPendingPatchesRef.current.length > 0) {
+        void flushPendingCloudPatches();
+      } else {
+        setCloudSyncState((prev) => (prev === 'offline' ? 'idle' : prev));
+      }
+    };
+    if (!navigator.onLine) {
+      setCloudSyncState('offline');
+    }
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [cloudProjectId, cloudUser, flushPendingCloudPatches]);
+
   useEffect(() => {
     if (!cloudProjectId || !cloudUser) {
       setCloudMembers([]);
+      setCloudMembersLoadedFor(null);
+      setCloudConnectedUsers([]);
       setCloudPresences([]);
       setCloudComments([]);
+      setCloudActivityEntries([]);
       return;
     }
-    const unsubMembers = subscribeProjectMembers(
-      cloudProjectId,
-      setCloudMembers,
-      (err) => {
-        setCloudMembers([]);
-        setCloudError(err.message);
-      }
-    );
+    if (cloudUser.emailVerified) {
+      void upsertConnectedUser(cloudProjectId, cloudUser).catch(() => {});
+    }
+    const unsubMembers = cloudIsMember
+      ? subscribeProjectMembers(
+          cloudProjectId,
+          (members) => {
+            setCloudMembers(members);
+            setCloudMembersLoadedFor(cloudProjectId);
+          },
+          (err) => {
+            setCloudMembers([]);
+            setCloudMembersLoadedFor(null);
+            setCloudError(formatFirestoreCollabError(err, lang));
+          }
+        )
+      : (() => {
+          setCloudMembers([]);
+          setCloudMembersLoadedFor(null);
+          return () => {};
+        })();
+    const unsubConnected = cloudIsMember
+      ? subscribeConnectedUsers(
+          cloudProjectId,
+          setCloudConnectedUsers,
+          () => {
+            setCloudConnectedUsers([]);
+          }
+        )
+      : (() => {
+          setCloudConnectedUsers([]);
+          return () => {};
+        })();
     const unsubPresence = subscribeProjectPresence(
       cloudProjectId,
       setCloudPresences,
       (err) => {
         setCloudPresences([]);
-        setCloudError(err.message);
+        setCloudError(formatFirestoreCollabError(err, lang));
       }
     );
     const unsubComments = subscribeSpatialComments(
@@ -4179,12 +4322,25 @@ export default function App() {
       setCloudComments,
       (err) => {
         setCloudComments([]);
-        setCloudError(err.message);
+        setCloudError(formatFirestoreCollabError(err, lang));
       }
     );
     const unsubPatches = subscribeProjectPatches(
       cloudProjectId,
       (batches) => {
+        const entries: CollabActivityEntry[] = batches
+          .map((b) => ({
+            id: b.id,
+            authorId: b.authorId,
+            authorName: b.authorName,
+            summary: b.summary,
+            baseVersion: b.baseVersion,
+            createdAtMs: b.createdAtMs,
+          }))
+          .sort((a, b) => b.createdAtMs - a.createdAtMs)
+          .slice(0, 40);
+        setCloudActivityEntries(entries);
+
         const fresh = batches.filter(
           (b) => !cloudSeenPatchIdsRef.current.has(b.id) && b.authorId !== cloudUser.uid
         );
@@ -4210,12 +4366,13 @@ export default function App() {
           return applied.network;
         });
         setCloudLastSynced(new Date().toLocaleTimeString());
+        setCloudSyncState((prev) => (prev === 'offline' ? prev : 'synced'));
         window.setTimeout(() => {
           cloudApplyingRemoteRef.current = false;
         }, 80);
       },
       (err) => {
-        setCloudError(err.message);
+        setCloudError(formatFirestoreCollabError(err, lang));
       }
     );
     void listProjectRevisions(cloudProjectId)
@@ -4224,17 +4381,51 @@ export default function App() {
 
     return () => {
       unsubMembers();
+      unsubConnected();
       unsubPresence();
       unsubComments();
       unsubPatches();
     };
-  }, [cloudProjectId, cloudUser, commitNetwork]);
+  }, [cloudProjectId, cloudUser, cloudIsMember, commitNetwork, lang]);
+
+  // Owner automatic backfill for legacy cloud projects missing or mismatched teamCount
+  useEffect(() => {
+    if (
+      !cloudProjectId ||
+      !cloudUser ||
+      cloudRole !== 'owner' ||
+      !cloudIsMember ||
+      cloudMembersLoadedFor !== cloudProjectId
+    ) {
+      return;
+    }
+    const memberUids = cloudMembers.map((m) => m.uid);
+    const expectedCount = Math.min(
+      MAX_COLLAB_TEAM_SIZE,
+      Math.max(1, getRegisteredTeamCount(cloudUser.uid, memberUids))
+    );
+    if (cloudProjectTeamCount === expectedCount) return;
+    const backfillKey = `${cloudProjectId}:${expectedCount}`;
+    if (cloudBackfilledTeamCountRef.current === backfillKey) return;
+    cloudBackfilledTeamCountRef.current = backfillKey;
+    void syncOwnerProjectTeamCount(cloudProjectId, cloudUser.uid, memberUids)
+      .then((syncedCount) => {
+        setCloudProjectTeamCount(syncedCount);
+      })
+      .catch(() => {
+        cloudBackfilledTeamCountRef.current = null;
+      });
+  }, [cloudProjectId, cloudUser, cloudRole, cloudIsMember, cloudMembers, cloudMembersLoadedFor, cloudProjectTeamCount]);
 
   const handleCloudManualSync = useCallback(async () => {
     if (!cloudProjectId || !cloudUser || cloudRole === 'viewer') return;
     setCloudSyncBusy(true);
+    setCloudSyncState('syncing');
     setCloudError(null);
     try {
+      if (cloudPendingPatchesRef.current.length > 0) {
+        await flushPendingCloudPatches();
+      }
       const prevNet = cloudBaseNetworkRef.current;
       if (prevNet) {
         const ops = computeNetworkDiff(prevNet, network, {
@@ -4248,6 +4439,16 @@ export default function App() {
         }
       }
       const inp = exportToInp(network);
+      const packedExtras = packProjectExtras(network);
+      if (packedExtras.truncated) {
+        setCloudExtrasNotice(
+          lang === 'en'
+            ? `Additional GIS data (customers, zones, bookmarks, scenarios) exceeded 200 KB (${Math.round(packedExtras.sizeChars / 1024)} KB) and was skipped during cloud sync. Core INP model remains synced.`
+            : `Data tambahan GIS (titik pelanggan, zona, bookmark, skenario) melebihi 200 KB (${Math.round(packedExtras.sizeChars / 1024)} KB) sehingga tidak ikut disinkronkan. Model INP utama tetap tersinkron.`
+        );
+      } else {
+        setCloudExtrasNotice(null);
+      }
       await createOrSaveCloudProject({
         id: cloudProjectId,
         name: network.name || cloudProjectName || cloudProjectId,
@@ -4258,19 +4459,25 @@ export default function App() {
         nodeCount: Object.keys(network.nodes).length,
         linkCount: Object.keys(network.links).length,
         inpContent: inp,
+        projectExtrasJson: packedExtras.json,
         isExistingOwnerUpdate: cloudRole === 'owner',
         isEditorUpdate: cloudRole === 'editor',
       });
       cloudBaseNetworkRef.current = JSON.parse(JSON.stringify(network)) as HydraulicNetwork;
       cloudVersionRef.current += 1;
+      cloudPendingPatchesRef.current = [];
+      setCloudPendingPatches([]);
+      setCloudSyncState('synced');
       setCloudLastSynced(new Date().toLocaleTimeString());
       showToast(lang === 'en' ? 'Cloud project synchronized.' : 'Proyek cloud tersinkronisasi.');
     } catch (err) {
-      setCloudError(err instanceof Error ? err.message : String(err));
+      const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+      setCloudSyncState(offline ? 'offline' : 'error');
+      setCloudError(formatFirestoreCollabError(err, lang));
     } finally {
       setCloudSyncBusy(false);
     }
-  }, [cloudProjectId, cloudUser, cloudRole, cloudProjectName, network, basemap, lang, showToast]);
+  }, [cloudProjectId, cloudUser, cloudRole, cloudProjectName, network, basemap, lang, showToast, flushPendingCloudPatches]);
 
   // Debounced granular diff auto-sync when connected & enabled
   useEffect(() => {
@@ -4298,15 +4505,39 @@ export default function App() {
         baseVersion: cloudVersionRef.current,
       });
       if (ops.length === 0) return;
-      void pushPatchBatch(cloudProjectId, ops, cloudVersionRef.current, lang)
+      const baseVersion = cloudVersionRef.current;
+      const snapshotNet = JSON.parse(JSON.stringify(network)) as HydraulicNetwork;
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const nextQueue = [...cloudPendingPatchesRef.current, { ops, baseVersion }];
+        cloudPendingPatchesRef.current = nextQueue;
+        setCloudPendingPatches(nextQueue);
+        cloudBaseNetworkRef.current = snapshotNet;
+        cloudVersionRef.current += 1;
+        setCloudSyncState('offline');
+        return;
+      }
+
+      setCloudSyncState('syncing');
+      void pushPatchBatch(cloudProjectId, ops, baseVersion, lang)
         .then((pid) => {
           if (pid) cloudSeenPatchIdsRef.current.add(pid);
-          cloudBaseNetworkRef.current = JSON.parse(JSON.stringify(network)) as HydraulicNetwork;
+          cloudBaseNetworkRef.current = snapshotNet;
           cloudVersionRef.current += 1;
           setCloudLastSynced(new Date().toLocaleTimeString());
+          setCloudSyncState(cloudPendingPatchesRef.current.length > 0 ? 'error' : 'synced');
+          if (cloudPendingPatchesRef.current.length > 0) {
+            void flushPendingCloudPatches();
+          }
         })
         .catch(() => {
-          // Keep local work intact even if network drops
+          const nextQueue = [...cloudPendingPatchesRef.current, { ops, baseVersion }];
+          cloudPendingPatchesRef.current = nextQueue;
+          setCloudPendingPatches(nextQueue);
+          cloudBaseNetworkRef.current = snapshotNet;
+          cloudVersionRef.current += 1;
+          const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+          setCloudSyncState(offline ? 'offline' : 'error');
         });
     }, 1500);
     return () => {
@@ -4315,15 +4546,26 @@ export default function App() {
         cloudSyncTimerRef.current = null;
       }
     };
-  }, [network, cloudProjectId, cloudUser, cloudAutoSync, cloudRole, lang]);
+  }, [network, cloudProjectId, cloudUser, cloudAutoSync, cloudRole, lang, flushPendingCloudPatches]);
 
   const handleCloudPublishCurrent = useCallback(async () => {
     if (!cloudUser) return;
     setCloudSyncBusy(true);
+    setCloudSyncState('syncing');
     setCloudError(null);
     try {
       const newId = sanitizeCollabId(`${network.name || 'indopanet'}-${Date.now().toString(36)}`, 'ipn');
       const inp = exportToInp(network);
+      const packedExtras = packProjectExtras(network);
+      if (packedExtras.truncated) {
+        setCloudExtrasNotice(
+          lang === 'en'
+            ? `Additional GIS data exceeded 200 KB (${Math.round(packedExtras.sizeChars / 1024)} KB) and was skipped during upload. Core INP model was published.`
+            : `Data tambahan GIS melebihi 200 KB (${Math.round(packedExtras.sizeChars / 1024)} KB) sehingga tidak ikut diunggah. Model INP utama tetap berhasil diunggah.`
+        );
+      } else {
+        setCloudExtrasNotice(null);
+      }
       const savedId = await createOrSaveCloudProject({
         id: newId,
         name: network.name || 'Indopanet Project',
@@ -4334,20 +4576,30 @@ export default function App() {
         nodeCount: Object.keys(network.nodes).length,
         linkCount: Object.keys(network.links).length,
         inpContent: inp,
+        projectExtrasJson: packedExtras.json,
         isPublic: false,
       });
       cloudSeenPatchIdsRef.current = new Set();
+      cloudPendingPatchesRef.current = [];
+      setCloudPendingPatches([]);
       cloudBaseNetworkRef.current = JSON.parse(JSON.stringify(network)) as HydraulicNetwork;
       cloudVersionRef.current = 1;
+      cloudBackfilledTeamCountRef.current = null;
       setCloudProjectId(savedId);
       setCloudProjectName(network.name || savedId);
+      setCloudProjectDescription(network.description || '');
+      setCloudProjectTeamCount(1);
       setCloudRole('owner');
+      setCloudIsMember(true);
       setCloudIsPublic(false);
+      setCloudSyncState('synced');
       setCloudLastSynced(new Date().toLocaleTimeString());
       await refreshCloudProjects();
       showToast(lang === 'en' ? `Published to cloud: ${savedId}` : `Diunggah ke cloud: ${savedId}`);
     } catch (err) {
-      setCloudError(err instanceof Error ? err.message : String(err));
+      const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+      setCloudSyncState(offline ? 'offline' : 'error');
+      setCloudError(formatFirestoreCollabError(err, lang));
     } finally {
       setCloudSyncBusy(false);
     }
@@ -4356,35 +4608,63 @@ export default function App() {
   const handleCloudOpenProject = useCallback(
     async (projectId: string) => {
       setCloudSyncBusy(true);
+      setCloudSyncState('syncing');
       setCloudError(null);
+      setCloudExtrasNotice(null);
       try {
         const proj = await loadCloudProjectById(projectId);
         if (!proj) {
-          setCloudError(lang === 'en' ? 'Cloud project not found.' : 'Proyek cloud tidak ditemukan.');
+          setCloudSyncState('idle');
+          setCloudError(
+            lang === 'en'
+              ? 'Cloud project not found. Check the project ID or confirm the owner has not deleted it.'
+              : 'Proyek cloud tidak ditemukan. Periksa kembali ID proyek atau pastikan proyek belum dihapus oleh pemiliknya.'
+          );
           return;
         }
         const parsed = parseInpFile(proj.inpContent, `${proj.name}.inp`);
-        cloudApplyingRemoteRef.current = true;
-        cloudSeenPatchIdsRef.current = new Set();
-        commitNetwork(() => ({
+        const extras = unpackProjectExtras(proj.projectExtrasJson);
+        const mergedNet: HydraulicNetwork = {
           ...parsed,
           id: proj.id,
           name: proj.name,
           description: proj.description,
-        }));
-        cloudBaseNetworkRef.current = JSON.parse(JSON.stringify(parsed)) as HydraulicNetwork;
+          ...(extras.customerPoints ? { customerPoints: extras.customerPoints } : {}),
+          ...(extras.zones ? { zones: extras.zones } : {}),
+          ...(extras.bookmarks ? { bookmarks: extras.bookmarks } : {}),
+          ...(extras.demandScenarios ? { demandScenarios: extras.demandScenarios } : {}),
+        };
+        cloudApplyingRemoteRef.current = true;
+        cloudSeenPatchIdsRef.current = new Set();
+        cloudPendingPatchesRef.current = [];
+        setCloudPendingPatches([]);
+        cloudBackfilledTeamCountRef.current = null;
+        commitNetwork(() => mergedNet);
+        cloudBaseNetworkRef.current = JSON.parse(JSON.stringify(mergedNet)) as HydraulicNetwork;
         cloudVersionRef.current = 1;
         setCloudProjectId(proj.id);
         setCloudProjectName(proj.name);
+        setCloudProjectDescription(proj.description);
+        setCloudProjectTeamCount(proj.teamCount);
         setCloudRole(proj.role);
+        setCloudIsMember(proj.isMember);
         setCloudIsPublic(proj.isPublic);
+        setCloudPendingJoinId(null);
+        setCloudSyncState('synced');
         setCloudLastSynced(new Date().toLocaleTimeString());
         window.setTimeout(() => {
           cloudApplyingRemoteRef.current = false;
         }, 120);
         showToast(lang === 'en' ? `Opened cloud project: ${proj.name}` : `Membuka proyek cloud: ${proj.name}`);
       } catch (err) {
-        setCloudError(err instanceof Error ? err.message : String(err));
+        const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+        setCloudSyncState(offline ? 'offline' : 'error');
+        const msg = formatFirestoreCollabError(err, lang);
+        setCloudError(msg);
+        if (isTeamLimitError(err)) {
+          showToast(msg);
+          setCloudCollabOpen(true);
+        }
       } finally {
         setCloudSyncBusy(false);
       }
@@ -4394,7 +4674,7 @@ export default function App() {
 
   const handleCloudCursorMove = useCallback(
     (lat: number, lng: number) => {
-      if (!cloudProjectId || !cloudUser || !cloudLiveCursor) return;
+      if (!cloudProjectId || !cloudUser || !cloudLiveCursor || !cloudIsMember) return;
       const now = Date.now();
       if (now - cloudLastPresenceAtRef.current < 2500) return;
       cloudLastPresenceAtRef.current = now;
@@ -4406,7 +4686,7 @@ export default function App() {
         lockedAssetId: selId && cloudRole !== 'viewer' ? selId : undefined,
       }).catch(() => {});
     },
-    [cloudProjectId, cloudUser, cloudLiveCursor, selectedAssets, cloudRole]
+    [cloudProjectId, cloudUser, cloudLiveCursor, cloudIsMember, selectedAssets, cloudRole]
   );
 
   const cloudRemoteCursors = useMemo(
@@ -5223,6 +5503,8 @@ export default function App() {
           setLeftTab('scripts');
           setLeftPanelOpen(true);
         }}
+        onOpenDonateModal={() => setDonateModalOpen(true)}
+        onOpenFeedbackModal={() => setFeedbackModalOpen(true)}
       />
 
       {/* Row 2: Action Toolbar + Inline EPS Player */}
@@ -5397,8 +5679,8 @@ export default function App() {
         onOpenCloudCollab={() => setCloudCollabOpen(true)}
         cloudConnected={Boolean(cloudProjectId && cloudUser)}
         cloudPeerCount={cloudRemoteCursors.length}
-        onOpenDonateModal={() => setDonateModalOpen(true)}
-        onOpenFeedbackModal={() => setFeedbackModalOpen(true)}
+        cloudSyncState={cloudSyncState}
+        cloudPendingCount={cloudPendingPatches.length}
         onTogglePlayEps={() => setIsPlayingEps((p) => !p)}
         onCyclePlaySpeed={() =>
           setPlaySpeed((s) => (s === 1 ? 2 : s === 2 ? 5 : 1))
@@ -6554,17 +6836,25 @@ export default function App() {
         syncBusy={cloudSyncBusy}
         activeProjectId={cloudProjectId}
         activeProjectName={cloudProjectName}
+        activeProjectDescription={cloudProjectDescription}
         activeRole={cloudRole}
+        isMember={cloudIsMember}
+        isLocalDirty={isDirty}
         activeIsPublic={cloudIsPublic}
         autoSyncEnabled={cloudAutoSync}
         liveCursorEnabled={cloudLiveCursor}
         lastSyncedLabel={cloudLastSynced}
+        syncState={cloudSyncState}
+        pendingPatchCount={cloudPendingPatches.length}
+        extrasNotice={cloudExtrasNotice}
         ownedProjects={cloudOwnedProjects}
         joinedProjects={cloudJoinedProjects}
         members={cloudMembers}
+        connectedUsers={cloudConnectedUsers}
         presences={cloudPresences}
         activeLocks={cloudActiveLocks}
         comments={cloudComments}
+        activityEntries={cloudActivityEntries}
         revisions={cloudRevisions}
         conflicts={cloudConflicts}
         selectedAssetId={selectedAssets[0]?.id ?? null}
@@ -6576,7 +6866,7 @@ export default function App() {
             const u = await signInWithGoogleCollab();
             setCloudUser(u);
           } catch (err) {
-            setCloudError(err instanceof Error ? err.message : String(err));
+            setCloudError(formatFirestoreCollabError(err, lang));
           } finally {
             setCloudAuthBusy(false);
           }
@@ -6585,43 +6875,84 @@ export default function App() {
           if (cloudProjectId) await removeMyPresence(cloudProjectId);
           await signOutCollab();
           setCloudUser(null);
-          setCloudProjectId(null);
-          setCloudMembers([]);
-          setCloudPresences([]);
-          setCloudComments([]);
-          setCloudRevisions([]);
+          resetCloudSessionState();
         }}
         onToggleAutoSync={setCloudAutoSync}
         onToggleLiveCursor={setCloudLiveCursor}
         onPublishCurrentProject={handleCloudPublishCurrent}
         onManualSyncNow={handleCloudManualSync}
+        onRetryPendingSync={() => {
+          void flushPendingCloudPatches();
+        }}
         onDisconnectProject={() => {
           if (cloudProjectId) void removeMyPresence(cloudProjectId);
-          setCloudProjectId(null);
-          setCloudMembers([]);
-          setCloudPresences([]);
-          setCloudComments([]);
-          setCloudRevisions([]);
-          cloudBaseNetworkRef.current = null;
+          resetCloudSessionState();
         }}
         onOpenCloudProject={handleCloudOpenProject}
+        onRenameCloudProject={async (nextName, nextDesc) => {
+          if (!cloudProjectId || cloudRole !== 'owner') return;
+          setCloudSyncBusy(true);
+          setCloudError(null);
+          try {
+            const saved = await renameCloudProject(cloudProjectId, nextName, nextDesc);
+            setCloudProjectName(saved.name);
+            setCloudProjectDescription(saved.description);
+            commitNetwork((prev) => ({
+              ...prev,
+              name: saved.name,
+              description: saved.description,
+            }));
+            await refreshCloudProjects();
+            showToast(
+              lang === 'en' ? `Project renamed: ${saved.name}` : `Nama proyek diperbarui: ${saved.name}`
+            );
+          } catch (err) {
+            setCloudError(formatFirestoreCollabError(err, lang));
+          } finally {
+            setCloudSyncBusy(false);
+          }
+        }}
+        onLeaveCloudProject={async () => {
+          if (!cloudProjectId || cloudRole === 'owner') return;
+          setCloudSyncBusy(true);
+          setCloudError(null);
+          try {
+            const leftId = cloudProjectId;
+            await leaveCloudProject(leftId);
+            resetCloudSessionState();
+            await refreshCloudProjects();
+            showToast(
+              lang === 'en' ? `Left project: ${leftId}` : `Keluar dari proyek: ${leftId}`
+            );
+          } catch (err) {
+            setCloudError(formatFirestoreCollabError(err, lang));
+          } finally {
+            setCloudSyncBusy(false);
+          }
+        }}
         onTogglePublic={async (pub) => {
           if (!cloudProjectId) return;
           try {
             await setCloudProjectPublic(cloudProjectId, pub);
             setCloudIsPublic(pub);
           } catch (err) {
-            setCloudError(err instanceof Error ? err.message : String(err));
+            setCloudError(formatFirestoreCollabError(err, lang));
           }
         }}
         onRefreshProjects={refreshCloudProjects}
-        onAddMember={async (uid, displayName, role) => {
+        onAddMember={async (uid, displayName, role, photoURL) => {
           if (!cloudProjectId) return;
           try {
-            await addProjectMember(cloudProjectId, uid, displayName, role);
-            showToast(lang === 'en' ? `Added collaborator: ${displayName}` : `Kolaborator ditambahkan: ${displayName}`);
+            await addProjectMember(cloudProjectId, uid, displayName, role, photoURL);
+            showToast(
+              lang === 'en'
+                ? `Saved access for ${displayName} (${role.toUpperCase()})`
+                : `Akses disimpan untuk ${displayName} (${role.toUpperCase()})`
+            );
           } catch (err) {
-            setCloudError(err instanceof Error ? err.message : String(err));
+            const msg = formatFirestoreCollabError(err, lang);
+            setCloudError(msg);
+            if (isTeamLimitError(err)) showToast(msg);
           }
         }}
         onRemoveMember={async (uid) => {
@@ -6629,8 +6960,13 @@ export default function App() {
           try {
             await removeProjectMember(cloudProjectId, uid);
           } catch (err) {
-            setCloudError(err instanceof Error ? err.message : String(err));
+            setCloudError(formatFirestoreCollabError(err, lang));
           }
+        }}
+        onTeamLimitReached={() => {
+          const msg = getTeamLimitReachedMessage(lang);
+          setCloudError(msg);
+          showToast(msg);
         }}
         onAddComment={async (text, anchorSelected) => {
           if (!cloudProjectId) return;
@@ -6656,7 +6992,7 @@ export default function App() {
           try {
             await addSpatialComment(cloudProjectId, { text, lat, lng, assetId });
           } catch (err) {
-            setCloudError(err instanceof Error ? err.message : String(err));
+            setCloudError(formatFirestoreCollabError(err, lang));
           }
         }}
         onToggleCommentStatus={async (commentId, nextStatus) => {
@@ -6664,7 +7000,7 @@ export default function App() {
           try {
             await setSpatialCommentStatus(cloudProjectId, commentId, nextStatus);
           } catch (err) {
-            setCloudError(err instanceof Error ? err.message : String(err));
+            setCloudError(formatFirestoreCollabError(err, lang));
           }
         }}
         onDeleteComment={async (commentId) => {
@@ -6672,7 +7008,7 @@ export default function App() {
           try {
             await deleteSpatialComment(cloudProjectId, commentId);
           } catch (err) {
-            setCloudError(err instanceof Error ? err.message : String(err));
+            setCloudError(formatFirestoreCollabError(err, lang));
           }
         }}
         onFocusComment={(comment) => {
@@ -6683,6 +7019,16 @@ export default function App() {
           if (!cloudProjectId || !cloudUser) return;
           setCloudSyncBusy(true);
           try {
+            const packedExtras = packProjectExtras(network);
+            if (packedExtras.truncated) {
+              setCloudExtrasNotice(
+                lang === 'en'
+                  ? `Additional GIS data exceeded 200 KB (${Math.round(packedExtras.sizeChars / 1024)} KB) and was omitted from this revision snapshot.`
+                  : `Data tambahan GIS melebihi 200 KB (${Math.round(packedExtras.sizeChars / 1024)} KB) sehingga tidak disertakan dalam snapshot revisi ini.`
+              );
+            } else {
+              setCloudExtrasNotice(null);
+            }
             const rev = createRevisionSnapshot(cloudProjectId, network, {
               label,
               notes,
@@ -6693,7 +7039,7 @@ export default function App() {
             setCloudRevisions((prev) => [rev, ...prev]);
             showToast(lang === 'en' ? `Revision saved: ${rev.label}` : `Revisi disimpan: ${rev.label}`);
           } catch (err) {
-            setCloudError(err instanceof Error ? err.message : String(err));
+            setCloudError(formatFirestoreCollabError(err, lang));
           } finally {
             setCloudSyncBusy(false);
           }
@@ -6705,6 +7051,19 @@ export default function App() {
           setCloudCollabOpen(false);
           showToast(lang === 'en' ? `Rolled back to: ${rev.label}` : `Dipulihkan ke revisi: ${rev.label}`);
         }}
+        onDeleteRevision={async (revisionId) => {
+          if (!cloudProjectId || cloudRole !== 'owner') return;
+          setCloudSyncBusy(true);
+          try {
+            await deleteProjectRevision(cloudProjectId, revisionId);
+            setCloudRevisions((prev) => prev.filter((r) => r.id !== revisionId));
+            showToast(lang === 'en' ? 'Revision deleted.' : 'Revisi berhasil dihapus.');
+          } catch (err) {
+            setCloudError(formatFirestoreCollabError(err, lang));
+          } finally {
+            setCloudSyncBusy(false);
+          }
+        }}
         onClearConflicts={() => setCloudConflicts([])}
         initialTab={cloudModalTab}
         focusedCommentId={cloudFocusedCommentId}
@@ -6715,17 +7074,12 @@ export default function App() {
           try {
             await deleteCloudProject(projectId);
             if (cloudProjectId === projectId) {
-              setCloudProjectId(null);
-              setCloudMembers([]);
-              setCloudPresences([]);
-              setCloudComments([]);
-              setCloudRevisions([]);
-              cloudBaseNetworkRef.current = null;
+              resetCloudSessionState();
             }
             await refreshCloudProjects();
             showToast(lang === 'en' ? `Deleted cloud project: ${projectId}` : `Proyek cloud dihapus: ${projectId}`);
           } catch (err) {
-            setCloudError(err instanceof Error ? err.message : String(err));
+            setCloudError(formatFirestoreCollabError(err, lang));
           } finally {
             setCloudSyncBusy(false);
           }
