@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSyncSpin } from '../hooks/useSyncSpin';
+import { usePanelResize } from '../hooks/usePanelResize';
 import {
   ArrowLeftRight,
   ChevronDown,
@@ -174,6 +175,8 @@ export interface RightSidePanelProps {
   onToggleShowCustomerPoints: () => void;
   showFlowArrows: boolean;
   onToggleShowFlowArrows: () => void;
+  showMapLegends: boolean;
+  onToggleShowMapLegends: () => void;
   onFetchDemSingle: (nodeId: string) => void;
   onFetchDemAll: () => void;
   isFetchingDem: boolean;
@@ -220,6 +223,7 @@ export interface RightSidePanelProps {
   onUpdateMapLabel?: (id: string, patch: UpdateMapLabelPatch) => void;
   onRemoveMapLabel?: (id: string) => void;
   onZoomToCoords?: (lat: number, lng: number, zoom?: number) => void;
+  panelMode?: 'tabs' | 'asset-only' | 'map-only';
 }
 
 export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
@@ -317,6 +321,8 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
   onToggleShowCustomerPoints,
   showFlowArrows,
   onToggleShowFlowArrows,
+  showMapLegends,
+  onToggleShowMapLegends,
   onFetchDemSingle,
   onFetchDemAll,
   isFetchingDem,
@@ -360,8 +366,23 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
   onUpdateMapLabel,
   onRemoveMapLabel,
   onZoomToCoords,
+  panelMode = 'tabs',
 }) => {
+  const isMapOnly = panelMode === 'map-only';
+  const isAssetOnly = panelMode === 'asset-only';
+  const effectiveTab: 'asset' | 'map' = isMapOnly
+    ? 'map'
+    : isAssetOnly
+      ? 'asset'
+      : activeTab;
   const [symNodeOpen, setSymNodeOpen] = useState(true);
+  const rightResize = usePanelResize({
+    storageKey: 'indopanet_right_panel_width',
+    defaultSize: 320,
+    minSize: 268,
+    maxSize: 480,
+    direction: 'right-to-left',
+  });
   const [symLinkOpen, setSymLinkOpen] = useState(true);
   const [symZoneOpen, setSymZoneOpen] = useState(true);
   const [symCustomerOpen, setSymCustomerOpen] = useState(true);
@@ -422,26 +443,26 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
 
   const nodePreviewColors = useMemo(
     () =>
-      !isOpen || activeTab !== 'map'
+      !isOpen || effectiveTab !== 'map'
         ? []
         : nodeRangeMode === 'manual' && nodeManualColors.length > 0
           ? Array.from({ length: nodeClasses }, (_, i) => nodeManualColors[i] || '#38bdf8')
           : resampleRampColors(nodeRamp, nodeClasses, nodeReversed, nodePaletteMode),
-    [isOpen, activeTab, nodeRangeMode, nodeManualColors, nodeRamp, nodeClasses, nodeReversed, nodePaletteMode]
+    [isOpen, effectiveTab, nodeRangeMode, nodeManualColors, nodeRamp, nodeClasses, nodeReversed, nodePaletteMode]
   );
 
   const linkPreviewColors = useMemo(
     () =>
-      !isOpen || activeTab !== 'map'
+      !isOpen || effectiveTab !== 'map'
         ? []
         : linkRangeMode === 'manual' && linkManualColors.length > 0
           ? Array.from({ length: linkClasses }, (_, i) => linkManualColors[i] || '#0284c7')
           : resampleRampColors(linkRamp, linkClasses, linkReversed, linkPaletteMode),
-    [isOpen, activeTab, linkRangeMode, linkManualColors, linkRamp, linkClasses, linkReversed, linkPaletteMode]
+    [isOpen, effectiveTab, linkRangeMode, linkManualColors, linkRamp, linkClasses, linkReversed, linkPaletteMode]
   );
 
   const activeNodeVals = useMemo(() => {
-    if (!isOpen || activeTab !== 'map' || nodeColorBy === 'none') return [];
+    if (!isOpen || effectiveTab !== 'map' || nodeColorBy === 'none') return [];
     const vals: number[] = [];
     for (const node of Object.values(network.nodes)) {
       if (nodeColorBy === 'elevation') {
@@ -458,10 +479,10 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
       }
     }
     return vals;
-  }, [isOpen, activeTab, network.nodes, timestep, nodeColorBy, modelLenUnit, activeLenUnit]);
+  }, [isOpen, effectiveTab, network.nodes, timestep, nodeColorBy, modelLenUnit, activeLenUnit]);
 
   const activeLinkVals = useMemo(() => {
-    if (!isOpen || activeTab !== 'map' || linkColorBy === 'none' || linkColorBy === 'status') return [];
+    if (!isOpen || effectiveTab !== 'map' || linkColorBy === 'none' || linkColorBy === 'status') return [];
     const vals: number[] = [];
     for (const link of Object.values(network.links)) {
       if (linkColorBy === 'diameter' && link.type !== 'pump') vals.push(link.diameter);
@@ -474,64 +495,147 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
       }
     }
     return vals;
-  }, [isOpen, activeTab, network.links, timestep, linkColorBy]);
+  }, [isOpen, effectiveTab, network.links, timestep, linkColorBy]);
 
   if (!isOpen) return null;
 
+  const ShellTag = isMapOnly ? 'div' : 'aside';
+
   return (
-    <aside
-      aria-label={lang === 'id' ? 'Panel Properti dan Peta' : 'Asset and Map Panel'}
-      className="absolute lg:static inset-y-0 right-0 w-[min(20rem,calc(100vw-2.75rem))] max-w-full shrink-0 bg-white dark:bg-[#0D1524] border-l border-slate-200/95 dark:border-slate-800/95 flex flex-col h-full z-[540] lg:z-[500] overflow-hidden shadow-xl lg:shadow-none"
+    <ShellTag
+      aria-label={
+        isMapOnly
+          ? lang === 'id'
+            ? 'Peta & Layer'
+            : 'Map & Layers'
+          : isAssetOnly
+            ? lang === 'id'
+              ? 'Inspector Aset'
+              : 'Asset Inspector'
+            : lang === 'id'
+              ? 'Panel Properti dan Peta'
+              : 'Asset and Map Panel'
+      }
+      style={
+        isMapOnly
+          ? undefined
+          : ({ '--right-panel-w': `${rightResize.size}px` } as React.CSSProperties)
+      }
+      className={
+        isMapOnly
+          ? 'flex flex-col h-full w-full overflow-hidden'
+          : 'absolute lg:relative inset-y-0 right-0 w-[min(20rem,calc(100vw-2.75rem))] lg:w-[var(--right-panel-w)] max-w-full shrink-0 bg-white dark:bg-[#0D1524] border-l lg:border border-slate-200 dark:border-slate-800 lg:rounded-[8px] flex flex-col h-full z-[540] lg:z-[500] overflow-hidden shadow-lg lg:shadow-none'
+      }
     >
-      {/* Indopanet 2-Tab Header: Asset | Map */}
-      <div
-        role="tablist"
-        aria-label={lang === 'id' ? 'Tab Panel Kanan' : 'Right Panel Tabs'}
-        className="flex items-center justify-between border-b border-slate-200/95 dark:border-slate-800/95 px-3 shrink-0 bg-[#EEF3F8] dark:bg-[#08101C]"
-      >
-        <div className="flex items-center">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'asset'}
-            onClick={() => onChangeTab('asset')}
-            className={`px-3 py-2.5 font-display text-xs font-semibold border-b-2 transition-colors duration-150 ${
-              activeTab === 'asset'
-                ? 'border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
-                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            {lang === 'id' ? 'Aset' : 'Asset'}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'map'}
-            onClick={() => onChangeTab('map')}
-            className={`px-3 py-2.5 font-display text-xs font-semibold border-b-2 transition-colors duration-150 ${
-              activeTab === 'map'
-                ? 'border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
-                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            {lang === 'id' ? 'Peta' : 'Map'}
-          </button>
+      {!isMapOnly && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={lang === 'id' ? 'Ubah lebar panel kanan' : 'Resize right panel'}
+          title={lang === 'id' ? 'Geser untuk ubah lebar (klik ganda reset)' : 'Drag to resize (double-click to reset)'}
+          onPointerDown={rightResize.onPointerDown}
+          onDoubleClick={rightResize.resetSize}
+          className={`hidden lg:block absolute top-0 left-0 bottom-0 w-1.5 cursor-col-resize z-30 transition-colors ${
+            rightResize.isDragging
+              ? 'bg-[#0B6E8C]/60 dark:bg-cyan-400/60'
+              : 'hover:bg-[#0B6E8C]/35 dark:hover:bg-cyan-400/35'
+          }`}
+        />
+      )}
+
+      {/* Panel Header */}
+      {isMapOnly ? (
+        <div className="px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-[#F3F6FA] dark:bg-[#0B1422] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Layers className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400 shrink-0" />
+            <h2 className="font-display text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+              {lang === 'id' ? 'Peta & Layer' : 'Map & Layers'}
+            </h2>
+          </div>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={lang === 'id' ? 'Tutup panel peta' : 'Close map panel'}
+              className="p-1 -mr-1 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={lang === 'id' ? 'Tutup panel kanan' : 'Close right panel'}
-            className="lg:hidden p-1.5 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
-      </div>
+      ) : isAssetOnly ? (
+        <div className="px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-[#F3F6FA] dark:bg-[#0B1422] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <h2 className="font-display text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+              {lang === 'id' ? 'Inspector Aset' : 'Asset Inspector'}
+            </h2>
+            {selectedAssets.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold tabular-nums bg-[#0B6E8C]/10 dark:bg-cyan-500/15 text-[#0B6E8C] dark:text-cyan-300 border border-[#0B6E8C]/20 dark:border-cyan-400/30">
+                {selectedAssets.length}
+              </span>
+            )}
+          </div>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={lang === 'id' ? 'Tutup inspector' : 'Close inspector'}
+              className="lg:hidden p-1 -mr-1 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      ) : (
+        <div
+          role="tablist"
+          aria-label={lang === 'id' ? 'Tab Panel Kanan' : 'Right Panel Tabs'}
+          className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-3 shrink-0 bg-[#F3F6FA] dark:bg-[#0B1422]"
+        >
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={effectiveTab === 'asset'}
+              onClick={() => onChangeTab('asset')}
+              className={`px-3 py-2.5 font-display text-xs font-semibold border-b-2 transition-colors duration-150 ${
+                effectiveTab === 'asset'
+                  ? 'border-[#0B6E8C] dark:border-cyan-400 text-[#0B6E8C] dark:text-cyan-300'
+                  : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              {lang === 'id' ? 'Aset' : 'Asset'}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={effectiveTab === 'map'}
+              onClick={() => onChangeTab('map')}
+              className={`px-3 py-2.5 font-display text-xs font-semibold border-b-2 transition-colors duration-150 ${
+                effectiveTab === 'map'
+                  ? 'border-[#0B6E8C] dark:border-cyan-400 text-[#0B6E8C] dark:text-cyan-300'
+                  : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              {lang === 'id' ? 'Peta' : 'Map'}
+            </button>
+          </div>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={lang === 'id' ? 'Tutup panel kanan' : 'Close right panel'}
+              className="lg:hidden p-1.5 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Tab Body */}
       <div className="flex-1 overflow-y-auto p-3.5 text-xs">
-        {activeTab === 'asset' && (
+        {effectiveTab === 'asset' && (
           <AssetInspectorPanel
             network={network}
             timestep={timestep}
@@ -568,7 +672,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
         )}
 
         {/* Indopanet Map Tab: Simbologi + Map data */}
-        {activeTab === 'map' && (
+        {effectiveTab === 'map' && (
           <div className="space-y-4">
             <section className="space-y-3">
               <h2 className="text-xs font-bold text-slate-900 dark:text-slate-100">
@@ -576,7 +680,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
               </h2>
 
               {/* Ice-Cyan Theme & Symbology Range Scope Bar */}
-              <div className="bg-sky-50/90 dark:bg-sky-950/35 border border-sky-200/80 dark:border-sky-800/70 rounded-md px-2.5 py-2 space-y-2">
+              <div className="bg-slate-50/80 dark:bg-sky-950/35 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-2 space-y-2">
                 <div className="flex items-center gap-2">
                   <label
                     htmlFor="sym-theme"
@@ -588,7 +692,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                     id="sym-theme"
                     value={activeThemeId}
                     onChange={(e) => onSelectTheme(e.target.value)}
-                    className="flex-1 min-w-0 px-2 py-1 bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
+                    className="flex-1 min-w-0 px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
                   >
                     <option value="new-theme">{lang === 'id' ? 'Tema baru' : 'New theme'}</option>
                     {savedThemes.map((t) => (
@@ -602,7 +706,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                     onClick={() => setSaveThemePrompt((v) => !v)}
                     title={lang === 'id' ? 'Simpan tema simbologi' : 'Save theme'}
                     aria-label={lang === 'id' ? 'Simpan tema' : 'Save theme'}
-                    className="p-1 text-slate-600 dark:text-slate-300 hover:bg-sky-100 dark:hover:bg-sky-900/50 rounded shrink-0"
+                    className="p-1 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-sky-900/50 rounded shrink-0"
                   >
                     <Save className="w-3.5 h-3.5" />
                   </button>
@@ -625,7 +729,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                     aria-label={lang === 'id' ? 'Skala Rentang Simbologi' : 'Symbology Ramp Scope'}
                     value={symScaleScope}
                     onChange={(e) => onChangeSymScaleScope(e.target.value as SymbologyScaleScope)}
-                    className="flex-1 min-w-0 px-2 py-1 bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
+                    className="flex-1 min-w-0 px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
                   >
                     <option value="current-step">
                       {lang === 'id' ? 'Langkah waktu aktif' : 'Active timestep'}
@@ -635,6 +739,20 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                     </option>
                   </select>
                 </div>
+
+                <label className="flex items-center justify-between gap-2 pt-0.5 text-[11px] cursor-pointer select-none">
+                  <span className="text-slate-700 dark:text-slate-300">
+                    {lang === 'id' ? 'Tampilkan legenda di peta' : 'Show legends on map'}
+                  </span>
+                  <input
+                    type="checkbox"
+                    data-testid="toggle-map-legends-checkbox"
+                    aria-label={lang === 'id' ? 'Tampilkan legenda di peta' : 'Show legends on map'}
+                    checked={showMapLegends}
+                    onChange={onToggleShowMapLegends}
+                    className="accent-[#0B6E8C] rounded"
+                  />
+                </label>
 
                 {saveThemePrompt && (
                   <div className="flex items-center gap-1.5 pt-1">
@@ -836,7 +954,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                                         if (nodeRangeMode === 'manual') onChangeNodeManualColors(cols);
                                         setOpenRampPicker(null);
                                       }}
-                                      className={`w-full p-1 rounded flex items-center gap-2 hover:bg-sky-50 dark:hover:bg-sky-950/40 ${
+                                      className={`w-full p-1 rounded flex items-center gap-2 hover:bg-slate-100/80 dark:hover:bg-sky-950/40 ${
                                         nodeRamp === rId ? 'ring-1 ring-cyan-500' : ''
                                       }`}
                                     >
@@ -853,7 +971,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                         </div>
 
                         {nodeRangeMode === 'manual' && (
-                          <div className="p-2 rounded border border-sky-200 dark:border-sky-800/70 bg-sky-50/50 dark:bg-slate-950/40 space-y-1.5">
+                          <div className="p-2 rounded border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-950/40 space-y-1.5">
                             <div className="text-[10px] font-semibold text-sky-800 dark:text-cyan-300">
                               {lang === 'id' ? 'Editor Jeda & Warna Manual (Node)' : 'Manual Breaks & Colors (Node)'}
                             </div>
@@ -1133,7 +1251,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                                         if (linkRangeMode === 'manual') onChangeLinkManualColors(cols);
                                         setOpenRampPicker(null);
                                       }}
-                                      className={`w-full p-1 rounded flex items-center gap-2 hover:bg-sky-50 dark:hover:bg-sky-950/40 ${
+                                      className={`w-full p-1 rounded flex items-center gap-2 hover:bg-slate-100/80 dark:hover:bg-sky-950/40 ${
                                         linkRamp === rId ? 'ring-1 ring-cyan-500' : ''
                                       }`}
                                     >
@@ -1150,7 +1268,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                         </div>
 
                         {linkRangeMode === 'manual' && (
-                          <div className="p-2 rounded border border-sky-200 dark:border-sky-800/70 bg-sky-50/50 dark:bg-slate-950/40 space-y-1.5">
+                          <div className="p-2 rounded border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-950/40 space-y-1.5">
                             <div className="text-[10px] font-semibold text-sky-800 dark:text-cyan-300">
                               {lang === 'id' ? 'Editor Jeda & Warna Manual (Link)' : 'Manual Breaks & Colors (Link)'}
                             </div>
@@ -1339,7 +1457,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                                     onChangeZonePalette(pId);
                                     setOpenRampPicker(null);
                                   }}
-                                  className={`w-full p-1 rounded flex flex-col gap-0.5 hover:bg-sky-50 dark:hover:bg-sky-950/40 ${
+                                  className={`w-full p-1 rounded flex flex-col gap-0.5 hover:bg-slate-100/80 dark:hover:bg-sky-950/40 ${
                                     zonePalette === pId ? 'ring-1 ring-cyan-500' : ''
                                   }`}
                                 >
@@ -1646,7 +1764,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                       </div>
 
                       {heatmapDeltaReport && (
-                        <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded border border-sky-200 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/40 text-[10.5px]">
+                        <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-sky-950/40 text-[10.5px]">
                           <div className="min-w-0">
                             <div className="font-semibold text-slate-800 dark:text-slate-100 truncate">
                               ΔP: {heatmapDeltaReport.scenarioName}
@@ -1697,7 +1815,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                     >
                       <HydraulicAssetIcon
                         assetType={item.key}
-                        className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0"
+                        className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400 shrink-0"
                       />
                       <span className="truncate">{item.label}</span>
                     </div>
@@ -1718,7 +1836,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                   <button
                     type="button"
                     onClick={() => setElevOpen((v) => !v)}
-                    className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200 hover:text-sky-700 dark:hover:text-cyan-300"
+                    className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200 hover:text-[#0B6E8C] dark:hover:text-cyan-300"
                   >
                     {elevOpen ? (
                       <ChevronDown className="w-3.5 h-3.5" />
@@ -1727,49 +1845,51 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                     )}
                     <span>{lang === 'id' ? 'Elevasi (DEM)' : 'Elevations'}</span>
                   </button>
-                  <button
-                    type="button"
-                    disabled={isFetchingDem}
-                    onClick={() => {
-                      triggerSpin('dem');
-                      onFetchDemAll();
-                    }}
-                    title={
-                      lang === 'id'
-                        ? 'Sinkronkan elevasi node dengan DEM terpilih'
-                        : 'Sync node elevations with selected DEM'
-                    }
-                    aria-label={lang === 'id' ? 'Sinkronkan Elevasi (DEM)' : 'Sync Elevations (DEM)'}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-300 dark:border-sky-700 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-[10px] font-semibold text-sky-700 dark:text-cyan-300 disabled:opacity-50 shrink-0 transition-colors"
-                  >
-                    <RefreshCw className={`w-3 h-3 ${isFetchingDem || isSpinning('dem') ? 'animate-spin' : ''}`} />
-                    <span>
-                      {isFetchingDem
-                        ? lang === 'id'
-                          ? 'Menyinkron...'
-                          : 'Syncing...'
-                        : lang === 'id'
-                          ? 'Sinkron'
-                          : 'Sync'}
-                    </span>
-                  </button>
                 </div>
                 {elevOpen && (
                   <div className="pl-2 space-y-2">
                     <div ref={demDropdownRef} className="relative">
-                      <label className="block text-[11px] text-slate-500 mb-0.5">
-                        {lang === 'id' ? 'Sumber DEM Elevasi' : 'DEM Elevation Source'}
-                      </label>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="text-[11px] text-slate-500">
+                          {lang === 'id' ? 'Sumber DEM Elevasi' : 'DEM Elevation Source'}
+                        </label>
+                        <button
+                          type="button"
+                          disabled={isFetchingDem}
+                          onClick={() => {
+                            triggerSpin('dem');
+                            onFetchDemAll();
+                          }}
+                          title={
+                            lang === 'id'
+                              ? 'Sinkronkan elevasi node dengan DEM terpilih'
+                              : 'Sync node elevations with selected DEM'
+                          }
+                          aria-label={lang === 'id' ? 'Sinkronkan Elevasi (DEM)' : 'Sync Elevations (DEM)'}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] border border-[#0B6E8C]/35 dark:border-cyan-500/45 bg-[#0B6E8C]/8 hover:bg-[#0B6E8C]/15 dark:bg-cyan-500/12 dark:hover:bg-cyan-500/20 text-[10px] font-semibold text-[#0B6E8C] dark:text-cyan-300 disabled:opacity-50 shrink-0 transition-colors"
+                        >
+                          <RefreshCw className={`w-3 h-3 ${isFetchingDem || isSpinning('dem') ? 'animate-spin' : ''}`} />
+                          <span>
+                            {isFetchingDem
+                              ? lang === 'id'
+                                ? 'Menyinkron...'
+                                : 'Syncing...'
+                              : lang === 'id'
+                                ? 'Sinkron'
+                                : 'Sync'}
+                          </span>
+                        </button>
+                      </div>
                       <button
                         type="button"
                         aria-haspopup="listbox"
                         aria-expanded={demDropdownOpen}
                         aria-label={lang === 'id' ? 'Sumber DEM Elevasi' : 'DEM Elevation Source'}
                         onClick={() => setDemDropdownOpen((v) => !v)}
-                        className={`w-full px-2 py-1.5 bg-sky-50/70 dark:bg-slate-800 border rounded text-[11px] flex items-center justify-between gap-1.5 text-left transition-colors ${
+                        className={`w-full px-2 py-1.5 bg-slate-50/80 dark:bg-slate-800 border rounded text-[11px] flex items-center justify-between gap-1.5 text-left transition-colors ${
                           demDropdownOpen
                             ? 'border-sky-500 ring-1 ring-sky-400/50'
-                            : 'border-sky-200 dark:border-slate-700 hover:border-sky-400'
+                            : 'border-slate-200 dark:border-slate-700 hover:border-sky-400'
                         }`}
                       >
                         <span className="truncate font-medium text-slate-800 dark:text-slate-100">
@@ -1803,7 +1923,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                                   className={`flex items-center justify-between gap-1 pr-1 transition-colors ${
                                     isSelected
                                       ? 'bg-sky-600 text-white'
-                                      : 'hover:bg-sky-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100'
+                                      : 'hover:bg-slate-100/80 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100'
                                   }`}
                                 >
                                   <button
@@ -1867,7 +1987,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                                 onClick={() => {
                                   onRestoreDemSources();
                                 }}
-                                className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[10px] font-medium text-sky-700 dark:text-cyan-300 bg-sky-50/70 dark:bg-slate-800/80 hover:bg-sky-100 dark:hover:bg-slate-800 border-t border-slate-200 dark:border-slate-700"
+                                className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[10px] font-medium text-sky-700 dark:text-cyan-300 bg-slate-50/80 dark:bg-slate-800/80 hover:bg-slate-200/70 dark:hover:bg-slate-800 border-t border-slate-200 dark:border-slate-700"
                               >
                                 <RotateCcw className="w-3 h-3" />
                                 <span>
@@ -1897,7 +2017,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                       }}
                     />
 
-                    <div className="p-2 rounded border border-sky-200/80 dark:border-slate-800 bg-sky-50/40 dark:bg-slate-950/40 space-y-1.5">
+                    <div className="p-2 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/40 space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[10px] font-semibold text-sky-800 dark:text-cyan-300">
                           {lang === 'id' ? 'DEM Pengguna (.asc/.xyz/.csv/.tif)' : 'User DEM (.asc/.xyz/.csv/.tif)'}
@@ -1915,7 +2035,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                       <button
                         type="button"
                         onClick={() => demInputRef.current?.click()}
-                        className="w-full flex items-center justify-center gap-1 py-1.5 border border-sky-300 dark:border-sky-800 bg-white dark:bg-slate-900 hover:bg-sky-50 rounded text-[11px] font-medium text-sky-800 dark:text-cyan-300"
+                        className="w-full flex items-center justify-center gap-1 py-1.5 border border-sky-300 dark:border-sky-800 bg-white dark:bg-slate-900 hover:bg-slate-100/80 rounded text-[11px] font-medium text-sky-800 dark:text-cyan-300"
                       >
                         <Upload className="w-3.5 h-3.5" />
                         <span>
@@ -1962,7 +2082,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                       <span className="text-slate-500">
                         {lang === 'id' ? 'Satuan Elevasi / Panjang' : 'Elevation / Length Unit'}
                       </span>
-                      <div className="inline-flex rounded border border-sky-200 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-800">
+                      <div className="inline-flex rounded border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-800">
                         {(['m', 'ft'] as const).map((u) => {
                           const activeUnit = displayLengthUnit ?? (conv.isSI ? 'm' : 'ft');
                           return (
@@ -1975,7 +2095,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                               className={`px-2 py-0.5 text-[10px] font-mono font-semibold transition-colors ${
                                 activeUnit === u
                                   ? 'bg-sky-600 text-white'
-                                  : 'text-slate-600 dark:text-slate-300 hover:bg-sky-100 dark:hover:bg-slate-700'
+                                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700'
                               }`}
                             >
                               {u}
@@ -2092,7 +2212,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                       <button
                         type="button"
                         onClick={() => geoInputRef.current?.click()}
-                        className="flex-1 flex items-center justify-center gap-1 py-1.5 border border-sky-200 dark:border-slate-700 hover:bg-sky-50 dark:hover:bg-slate-800 rounded font-medium text-sky-800 dark:text-cyan-300"
+                        className="flex-1 flex items-center justify-center gap-1 py-1.5 border border-slate-200 dark:border-slate-700 hover:bg-slate-100/80 dark:hover:bg-slate-800 rounded font-medium text-sky-800 dark:text-cyan-300"
                       >
                         <Upload className="w-3.5 h-3.5" />
                         <span>{lang === 'id' ? 'Tambah GeoJSON Kustom' : 'Add custom GeoJSON'}</span>
@@ -2109,7 +2229,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                     </div>
 
                     {/* Custom XYZ Tile Layer Form */}
-                    <div className="p-2 rounded border border-sky-200/80 dark:border-slate-800 bg-sky-50/40 dark:bg-slate-950/40 space-y-1.5">
+                    <div className="p-2 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/40 space-y-1.5">
                       <div className="text-[10px] font-semibold text-sky-800 dark:text-cyan-300">
                         {lang === 'id' ? 'Tambah Layer XYZ Tile Kustom' : 'Add Custom XYZ Tile Layer'}
                       </div>
@@ -2118,7 +2238,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                         value={newXyzName}
                         onChange={(e) => setNewXyzName(e.target.value)}
                         placeholder={lang === 'id' ? 'Nama layer' : 'Layer name'}
-                        className="w-full px-2 py-1 text-[11px] bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700 rounded"
+                        className="w-full px-2 py-1 text-[11px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded"
                       />
                       <div className="flex gap-1">
                         <input
@@ -2126,7 +2246,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                           value={newXyzUrl}
                           onChange={(e) => setNewXyzUrl(e.target.value)}
                           placeholder="https://tile.opentopomap.org/{z}/{x}/{y}.png"
-                          className="flex-1 min-w-0 px-2 py-1 text-[11px] font-mono bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700 rounded"
+                          className="flex-1 min-w-0 px-2 py-1 text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded"
                         />
                         <button
                           type="button"
@@ -2148,7 +2268,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                         {customMapLayers.map((lyr) => (
                           <div
                             key={lyr.id}
-                            className="px-2 py-1.5 rounded border border-sky-200/70 dark:border-slate-800 bg-white/80 dark:bg-slate-900/60 flex items-center justify-between gap-2 text-[11px]"
+                            className="px-2 py-1.5 rounded border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/60 flex items-center justify-between gap-2 text-[11px]"
                           >
                             <div className="min-w-0">
                               <div className="font-medium truncate">{lyr.name}</div>
@@ -2163,7 +2283,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                                     ? `Tampilkan/sembunyikan layer ${lyr.name}`
                                     : `Toggle layer ${lyr.name}`
                                 }
-                                className="p-1 text-slate-600 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-slate-800 rounded"
+                                className="p-1 text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800 rounded"
                               >
                                 {lyr.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                               </button>
@@ -2238,7 +2358,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                                   ? 'Sinkronkan Sistem Tampilan Koordinat'
                                   : 'Sync Coordinate Display System'
                               }
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-sky-300 dark:border-sky-700 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-[10px] font-semibold text-sky-700 dark:text-cyan-300 shrink-0 transition-colors"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-sky-300 dark:border-sky-700 bg-sky-50 hover:bg-slate-200/70 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-[10px] font-semibold text-sky-700 dark:text-cyan-300 shrink-0 transition-colors"
                             >
                               <RefreshCw className={`w-2.5 h-2.5 ${isSpinning('crs') ? 'animate-spin' : ''}`} />
                               <span>{lang === 'id' ? 'Sinkron' : 'Sync'}</span>
@@ -2253,7 +2373,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                                 displayCrs: e.target.value as 'WGS84' | 'UTM',
                               })
                             }
-                            className="w-full px-2 py-1.5 bg-sky-50/70 dark:bg-slate-800 border border-sky-200 dark:border-slate-700 rounded text-[11px]"
+                            className="w-full px-2 py-1.5 bg-slate-50/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-[11px]"
                           >
                             <option value="WGS84">
                               {lang === 'id'
@@ -2293,7 +2413,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                                   ? 'Sinkronkan Zona UTM Wilayah NKRI'
                                   : 'Sync Indonesian Regional UTM Zone'
                               }
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-sky-300 dark:border-sky-700 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-[10px] font-semibold text-sky-700 dark:text-cyan-300 shrink-0 transition-colors"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-sky-300 dark:border-sky-700 bg-sky-50 hover:bg-slate-200/70 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-[10px] font-semibold text-sky-700 dark:text-cyan-300 shrink-0 transition-colors"
                             >
                               <RefreshCw className={`w-2.5 h-2.5 ${isSpinning('utm') ? 'animate-spin' : ''}`} />
                               <span>{lang === 'id' ? 'Sinkron' : 'Sync'}</span>
@@ -2310,7 +2430,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                                 ...(nextZone !== 'auto' ? { displayCrs: 'UTM' } : {}),
                               });
                             }}
-                            className="w-full px-2 py-1.5 bg-sky-50/70 dark:bg-slate-800 border border-sky-200 dark:border-slate-700 rounded text-[11px]"
+                            className="w-full px-2 py-1.5 bg-slate-50/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-[11px]"
                           >
                             <option value="auto">
                               {lang === 'id'
@@ -2338,7 +2458,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                                 displayCrs: 'UTM',
                               });
                             }}
-                            className="w-full flex items-center justify-center gap-1.5 py-1 border border-sky-200 dark:border-sky-800 bg-white dark:bg-slate-900 hover:bg-sky-50 dark:hover:bg-slate-800 rounded text-[11px] font-medium text-sky-800 dark:text-cyan-300"
+                            className="w-full flex items-center justify-center gap-1.5 py-1 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100/80 dark:hover:bg-slate-800 rounded text-[11px] font-medium text-sky-800 dark:text-cyan-300"
                           >
                             <Compass className="w-3.5 h-3.5" />
                             <span>
@@ -2380,7 +2500,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                           data-testid="projection-status-note"
                           className={`text-[10px] px-2 py-1.5 rounded border ${
                             idCheck.withinIndonesia
-                              ? 'text-sky-700 dark:text-cyan-300 bg-sky-50/70 dark:bg-sky-950/30 border-sky-200/70 dark:border-sky-800/50'
+                              ? 'text-sky-700 dark:text-cyan-300 bg-slate-50/80 dark:bg-sky-950/30 border-slate-200 dark:border-slate-700'
                               : 'text-amber-700 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/30 border-amber-200/70 dark:border-amber-800/50'
                           }`}
                         >
@@ -2419,6 +2539,6 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
           </div>
         )}
       </div>
-    </aside>
+    </ShellTag>
   );
 });

@@ -47,11 +47,11 @@ const TONE_STYLES: Record<
     Icon: AlertTriangle,
   },
   info: {
-    beam: 'bg-gradient-to-r from-[#0E7490] via-cyan-500 to-sky-400',
+    beam: 'bg-gradient-to-r from-[#0B6E8C] via-cyan-500 to-sky-400',
     iconBox:
-      'bg-cyan-600/10 dark:bg-cyan-400/15 text-[#0E7490] dark:text-cyan-300 border border-cyan-600/20',
-    titleColor: 'text-[#0E7490] dark:text-cyan-300',
-    barColor: 'bg-[#0E7490] dark:bg-cyan-400',
+      'bg-cyan-600/10 dark:bg-cyan-400/15 text-[#0B6E8C] dark:text-cyan-300 border border-cyan-600/20',
+    titleColor: 'text-[#0B6E8C] dark:text-cyan-300',
+    barColor: 'bg-[#0B6E8C] dark:bg-cyan-400',
     Icon: Info,
   },
 };
@@ -69,6 +69,7 @@ const ToastCard: React.FC<ToastCardProps> = ({ item, lang, onDismiss }) => {
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    if (pausedRef.current) return;
     const schedule = (delay: number) => {
       startedAtRef.current = Date.now();
       timerRef.current = window.setTimeout(() => {
@@ -81,6 +82,7 @@ const ToastCard: React.FC<ToastCardProps> = ({ item, lang, onDismiss }) => {
     return () => {
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current);
+        timerRef.current = null;
       }
     };
   }, [item.id, onDismiss]);
@@ -124,7 +126,7 @@ const ToastCard: React.FC<ToastCardProps> = ({ item, lang, onDismiss }) => {
       onMouseLeave={handleResume}
       onFocus={handlePause}
       onBlur={handleResume}
-      className="group pointer-events-auto indopanet-toast-enter relative overflow-hidden rounded-xl bg-white/96 dark:bg-[#0D1422]/96 backdrop-blur-md border border-slate-200/95 dark:border-slate-700/80 shadow-[0_14px_34px_-10px_rgba(15,23,42,0.22)] dark:shadow-[0_18px_42px_-12px_rgba(0,0,0,0.78)] text-slate-900 dark:text-slate-100"
+      className="group pointer-events-auto indopanet-toast-enter relative overflow-hidden rounded-[8px] bg-white dark:bg-[#0D1524] border border-slate-200/95 dark:border-slate-700/80 shadow-[0_14px_34px_-10px_rgba(15,23,42,0.22)] dark:shadow-[0_18px_42px_-12px_rgba(0,0,0,0.78)] text-slate-900 dark:text-slate-100"
     >
       {/* Top hairline calibration beam */}
       <div className={`h-[2px] w-full ${style.beam}`} aria-hidden="true" />
@@ -155,7 +157,7 @@ const ToastCard: React.FC<ToastCardProps> = ({ item, lang, onDismiss }) => {
           type="button"
           onClick={() => onDismiss(item.id)}
           aria-label={lang === 'id' ? 'Tutup notifikasi' : 'Dismiss notification'}
-          className="p-1 -mr-1 -mt-0.5 rounded-md text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 shrink-0"
+          className="p-1 -mr-1 -mt-0.5 rounded-md text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 shrink-0"
         >
           <X className="w-3.5 h-3.5" />
         </button>

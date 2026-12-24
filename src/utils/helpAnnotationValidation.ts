@@ -91,7 +91,7 @@ export function pickSafeBadgePosition(
   if (nearTop) {
     return nearRight ? 'bottom-left' : 'bottom-right';
   }
-  return nearRight ? 'top-left' : 'top-left';
+  return 'top-left';
 }
 
 export function toHelpCalloutSpec(

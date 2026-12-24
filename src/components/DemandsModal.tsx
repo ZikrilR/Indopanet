@@ -151,7 +151,7 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[1240] bg-slate-950/60 backdrop-blur-[1px] flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-[1240] bg-slate-950/60 flex items-center justify-center p-2 sm:p-4"
       onClick={onClose}
       role="presentation"
     >
@@ -161,12 +161,12 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
         aria-label={isEn ? 'Demands' : 'Kebutuhan Air (Demands)'}
         data-testid="demands-modal"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[90dvh] bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl flex flex-col overflow-hidden text-xs"
+        className="w-full max-w-2xl max-h-[90dvh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] flex flex-col overflow-hidden text-xs"
       >
         {/* Header */}
-        <div className="px-4 py-2.5 border-b border-sky-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/80 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/80 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-sky-100 dark:bg-sky-950/80 border border-sky-200 dark:border-sky-800 flex items-center justify-center text-[#0E7490] dark:text-cyan-300 shrink-0">
+            <div className="w-7 h-7 rounded-lg bg-sky-100 dark:bg-sky-950/80 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-[#0B6E8C] dark:text-cyan-300 shrink-0">
               <Droplets className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -174,7 +174,7 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   {isEn ? 'Demands & Demand Scenarios' : 'Kebutuhan Air & Skenario Demand'}
                 </h3>
-                <span className="px-1.5 py-0.5 rounded bg-sky-100/80 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-[#0E7490] dark:text-cyan-300 text-[10px] font-mono font-semibold">
+                <span className="px-1.5 py-0.5 rounded bg-sky-100/80 dark:bg-sky-950/60 border border-slate-200 dark:border-slate-700 text-[#0B6E8C] dark:text-cyan-300 text-[10px] font-mono font-semibold">
                   {conv.flowLabel} · ×{globalMult}
                 </span>
               </div>
@@ -209,7 +209,7 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
                 type="button"
                 data-testid="demands-new-scenario-toggle"
                 onClick={() => setShowNewForm((v) => !v)}
-                className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-sky-200 dark:border-sky-800 bg-sky-50/80 dark:bg-sky-950/50 text-sky-700 dark:text-cyan-300 hover:bg-sky-100 dark:hover:bg-sky-900/60"
+                className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-sky-950/50 text-sky-700 dark:text-cyan-300 hover:bg-slate-200/70 dark:hover:bg-sky-900/60"
               >
                 <Plus className="w-3 h-3" />
                 <span>{isEn ? 'New Scenario' : 'Skenario Baru'}</span>
@@ -219,7 +219,7 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
             {showNewForm && (
               <form
                 onSubmit={handleAddCustomScenario}
-                className="p-3 rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50/40 dark:bg-sky-950/20 space-y-2.5"
+                className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-sky-950/20 space-y-2.5"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-[1fr_110px] gap-2">
                   <div>
@@ -232,7 +232,7 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
                       value={newName}
                       onChange={(e) => setNewName(e.target.value)}
                       placeholder={isEn ? 'e.g. Peak Hour (+30%)' : 'cth. Jam Puncak (+30%)'}
-                      className="w-full px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490]"
+                      className="w-full px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0B6E8C]"
                     />
                   </div>
                   <div>
@@ -245,7 +245,7 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
                       min={0}
                       value={newMult}
                       onChange={(e) => setNewMult(Number(e.target.value))}
-                      className="w-full px-2.5 py-1 font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490]"
+                      className="w-full px-2.5 py-1 font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0B6E8C]"
                     />
                   </div>
                 </div>
@@ -297,7 +297,7 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
                 onClick={() => selectPreset(BUILTIN_BASE_DEMANDS_SCENARIO)}
                 className={`text-left p-2.5 rounded-lg border transition-colors ${
                   mode === 'base'
-                    ? 'border-[#0E7490] dark:border-cyan-400 bg-sky-50/90 dark:bg-sky-950/50'
+                    ? 'border-[#0B6E8C] dark:border-cyan-400 bg-slate-50/80 dark:bg-sky-950/50'
                     : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
                 }`}
               >
@@ -305,7 +305,7 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
                   <span className="font-semibold text-slate-900 dark:text-slate-100">
                     {isEn ? 'Base demands' : 'Kebutuhan dasar'}
                   </span>
-                  {mode === 'base' && <Check className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />}
+                  {mode === 'base' && <Check className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400 shrink-0" />}
                 </div>
                 <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
                   {isEn
@@ -321,7 +321,7 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
                 onClick={() => selectPreset(BUILTIN_ALL_DEMANDS_SCENARIO)}
                 className={`text-left p-2.5 rounded-lg border transition-colors ${
                   mode === 'all' && activeId === 'all'
-                    ? 'border-[#0E7490] dark:border-cyan-400 bg-sky-50/90 dark:bg-sky-950/50'
+                    ? 'border-[#0B6E8C] dark:border-cyan-400 bg-slate-50/80 dark:bg-sky-950/50'
                     : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
                 }`}
               >
@@ -330,7 +330,7 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
                     {isEn ? 'All demands' : 'Semua kebutuhan'}
                   </span>
                   {mode === 'all' && activeId === 'all' && (
-                    <Check className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+                    <Check className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400 shrink-0" />
                   )}
                 </div>
                 <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
@@ -350,7 +350,7 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
                       key={sc.id}
                       className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border ${
                         selected
-                          ? 'border-[#0E7490] dark:border-cyan-400 bg-sky-50/80 dark:bg-sky-950/40'
+                          ? 'border-[#0B6E8C] dark:border-cyan-400 bg-slate-50/80 dark:bg-sky-950/40'
                           : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
                       }`}
                     >
@@ -432,7 +432,7 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
                       setActiveId('custom');
                     }
                   }}
-                  className="w-20 px-2 py-0.5 font-mono text-[11px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490]"
+                  className="w-20 px-2 py-0.5 font-mono text-[11px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0B6E8C]"
                 />
               </div>
             </div>
@@ -479,7 +479,7 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
             </h4>
             <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-auto">
               <table data-testid="demands-breakdown-table" className="w-full text-left border-collapse text-[11px]">
-                <thead className="bg-sky-50/80 dark:bg-slate-800 text-slate-500">
+                <thead className="bg-slate-50/80 dark:bg-slate-800 text-slate-500">
                   <tr>
                     <th className="py-1.5 px-1.5 sm:px-2.5 whitespace-nowrap">{isEn ? 'Category' : 'Kategori'}</th>
                     <th className="py-1.5 px-1.5 sm:px-2.5 text-right whitespace-nowrap">{isEn ? 'Items' : 'Jml'}</th>
@@ -541,7 +541,7 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
                     </tr>
                   ))}
                 </tbody>
-                <tfoot className="bg-sky-50/70 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-700 font-mono tabular-nums">
+                <tfoot className="bg-slate-50/80 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-700 font-mono tabular-nums">
                   <tr>
                     <td colSpan={2} className="py-2 px-1.5 sm:px-2.5 font-sans font-semibold text-slate-900 dark:text-slate-100">
                       {isEn ? 'Total Effective Network Demand' : 'Total Kebutuhan Efektif Jaringan'}
@@ -558,7 +558,7 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
                     </td>
                     <td
                       data-testid="demands-effective-total"
-                      className="py-2 px-1.5 sm:px-2.5 text-right font-bold text-[#0E7490] dark:text-cyan-300 whitespace-nowrap"
+                      className="py-2 px-1.5 sm:px-2.5 text-right font-bold text-[#0B6E8C] dark:text-cyan-300 whitespace-nowrap"
                     >
                       {breakdown.effectiveTotalDemand.toFixed(2)} {conv.flowLabel}
                     </td>
@@ -591,7 +591,7 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
                 onApplyNetwork(draftNetwork, false);
                 onClose();
               }}
-              className="px-3 py-1 text-[11px] font-semibold rounded border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-cyan-300 hover:bg-sky-100 dark:hover:bg-sky-900/60"
+              className="px-3 py-1 text-[11px] font-semibold rounded border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-cyan-300 hover:bg-slate-200/70 dark:hover:bg-sky-900/60"
             >
               {isEn ? 'Apply' : 'Terapkan'}
             </button>

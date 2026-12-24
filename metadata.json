@@ -1,6 +1,6 @@
 {
   "name": "Indopanet",
-  "description": "Sistem Pemodelan & Simulasi Hidrolika serta Kualitas Air Jaringan Distribusi Air Minum Wilayah Indonesia (EPANET 2.2 WASM, SRTM Indonesia, 100% Lokal & Desktop .exe) — Copyright © ZeecDev (MIT).",
+  "description": "Modelkan dan simulasikan jaringan air minum Indonesia dengan EPANET 2.2 WASM, DEM SRTM, peta GIS, dan ekspor laporan. Gratis & 100% lokal di browser.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

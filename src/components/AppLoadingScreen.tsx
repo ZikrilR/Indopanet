@@ -105,7 +105,7 @@ export const AppLoadingScreen: React.FC<AppLoadingScreenProps> = ({
           >
             <defs>
               <linearGradient id="indopanet-loader-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#0E7490" />
+                <stop offset="0%" stopColor="#0B6E8C" />
                 <stop offset="55%" stopColor="#06B6D4" />
                 <stop offset="100%" stopColor="#22D3EE" />
               </linearGradient>

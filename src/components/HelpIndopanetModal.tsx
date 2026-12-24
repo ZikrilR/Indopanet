@@ -67,7 +67,7 @@ function statusTextTone(status: HelpInputStatus): string {
     return 'text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/70 bg-rose-50/70 dark:bg-rose-950/30';
   }
   if (status === 'Tombol Aksi') {
-    return 'text-[#0E7490] dark:text-cyan-300 border-cyan-200 dark:border-cyan-800/70 bg-cyan-50/60 dark:bg-cyan-950/30';
+    return 'text-[#0B6E8C] dark:text-cyan-300 border-cyan-200 dark:border-cyan-800/70 bg-cyan-50/60 dark:bg-cyan-950/30';
   }
   if (status === 'Otomatis / Baca Saja') {
     return 'text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/60 dark:bg-emerald-950/30';
@@ -93,10 +93,11 @@ const HelpScreenshotCarousel: React.FC<{
   carousel: HelpScreenshotCarouselSpec;
   chrome: HelpChrome;
   lang: 'id' | 'en';
-  onZoom: (slide: HelpCarouselSlide) => void;
+  onZoom: (slide: HelpCarouselSlide, index: number) => void;
 }> = ({ carousel, chrome, lang, onZoom }) => {
   const [slideIdx, setSlideIdx] = useState(0);
   const [showMarkers, setShowMarkers] = useState(true);
+  const thumbRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
     setSlideIdx(0);
@@ -106,32 +107,51 @@ const HelpScreenshotCarousel: React.FC<{
   const safeIdx = Math.min(slideIdx, Math.max(0, total - 1));
   const current = carousel.slides[safeIdx];
 
+  useEffect(() => {
+    const activeThumb = thumbRefs.current[safeIdx];
+    if (activeThumb && typeof activeThumb.scrollIntoView === 'function') {
+      activeThumb.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [safeIdx]);
+
   if (!current) return null;
 
   const prev = () => setSlideIdx((i) => (i - 1 + total) % total);
   const next = () => setSlideIdx((i) => (i + 1) % total);
   const spec = resolveSlideAnnotationSpec(current);
 
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      prev();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      next();
+    }
+  };
+
   return (
     <div
       data-testid="help-screenshot-carousel"
-      className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1422] overflow-hidden"
+      tabIndex={-1}
+      onKeyDown={handleKeyDown}
+      className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1422] overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
     >
       {/* Top Control Bar */}
-      <div className="px-3 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0A101B] flex flex-wrap items-center justify-between gap-2">
+      <div className="px-3 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-[#F4F7FB] dark:bg-[#08101C] flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <div className="font-mono text-[11px] font-semibold text-[#0E7490] dark:text-cyan-400">
+          <div className="font-mono text-[10.5px] font-semibold text-[#0B6E8C] dark:text-cyan-400 tracking-wide truncate">
             {carousel.markerLabel}
           </div>
-          <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+          <div className="text-xs sm:text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
             {carousel.title}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 max-w-full">
+        <div className="flex flex-wrap items-center gap-1.5 max-w-full shrink-0">
           <span
             data-testid="carousel-slide-counter"
-            className="text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-300 mr-0.5"
+            className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-mono tabular-nums text-slate-700 dark:text-slate-200"
           >
             {safeIdx + 1} / {total}
           </span>
@@ -140,7 +160,7 @@ const HelpScreenshotCarousel: React.FC<{
             data-testid="carousel-prev-btn"
             onClick={prev}
             aria-label={chrome.prevSlideAria}
-            className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C]"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
           </button>
@@ -149,7 +169,7 @@ const HelpScreenshotCarousel: React.FC<{
             data-testid="carousel-next-btn"
             onClick={next}
             aria-label={chrome.nextSlideAria}
-            className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C]"
           >
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
@@ -159,66 +179,108 @@ const HelpScreenshotCarousel: React.FC<{
             title={showMarkers ? chrome.hideMarkers : chrome.showMarkers}
             className="flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
-            {showMarkers ? <Eye className="w-3.5 h-3.5 text-rose-500" /> : <EyeOff className="w-3.5 h-3.5 text-slate-400" />}
+            {showMarkers ? <Eye className="w-3.5 h-3.5 text-[#DC2626]" /> : <EyeOff className="w-3.5 h-3.5 text-slate-400" />}
             <span className="hidden sm:inline">{showMarkers ? chrome.hideMarkers : chrome.showMarkers}</span>
           </button>
           <button
             type="button"
             data-testid="carousel-zoom-btn"
-            onClick={() => onZoom(current)}
+            onClick={() => onZoom(current, safeIdx)}
             aria-label={chrome.zoomSlideAria}
-            className="flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md bg-[#0B6E8C] hover:bg-[#095C75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 text-[11px] font-semibold transition-colors"
           >
-            <ZoomIn className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400" />
+            <ZoomIn className="w-3.5 h-3.5" />
             <span className="hidden lg:inline">{chrome.zoomSlideAria}</span>
             <span className="lg:hidden">{lang === 'en' ? 'Zoom' : 'Perbesar'}</span>
           </button>
         </div>
       </div>
 
-      {/* Step Selector Strip */}
-      <div className="px-4 py-2 border-b border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0D1422] flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+      {/* Screen Area Sub-bar */}
+      <div className="px-3 sm:px-4 py-1.5 border-b border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0D1422] flex items-center justify-between gap-2 text-[11px]">
+        <div className="min-w-0 truncate">
+          <span className="font-mono font-semibold text-[#0B6E8C] dark:text-cyan-400 mr-1.5">
+            {current.stepBadge}
+          </span>
+          <span className="text-slate-700 dark:text-slate-200 font-medium">
+            {current.screenArea}
+          </span>
+        </div>
+        <span className="hidden sm:inline text-[10.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+          {spec.naturalWidth}×{spec.naturalHeight} px
+        </span>
+      </div>
+
+      {/* Main Annotated Screenshot Stage */}
+      <div className="w-full bg-slate-950/95">
+        <div className="max-w-4xl mx-auto">
+          <AnnotatedScreenshot
+            slideId={spec.slideId}
+            src={spec.src}
+            alt={spec.alt}
+            naturalWidth={spec.naturalWidth}
+            naturalHeight={spec.naturalHeight}
+            callouts={spec.callouts}
+            showMarkers={showMarkers}
+            compactMarkers
+            stepBadge={current.stepBadge}
+            caption={current.caption}
+            showLegend
+            previewFallbackTitle={lang === 'en' ? 'Image preview' : 'Pratinjau gambar'}
+            onImageClick={() => onZoom(current, safeIdx)}
+          />
+        </div>
+      </div>
+
+      {/* Scrollable 10-Thumbnail Strip for Instant Jump */}
+      <div
+        data-testid="carousel-thumb-strip"
+        className="px-3 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-[#EEF3F8] dark:bg-[#070D17] overflow-x-auto"
+      >
+        <div className="flex items-stretch gap-2 min-w-max">
           {carousel.slides.map((sl, idx) => {
             const active = idx === safeIdx;
             return (
               <button
                 key={sl.id}
+                ref={(el) => {
+                  thumbRefs.current[idx] = el;
+                }}
                 type="button"
+                data-testid={`carousel-thumb-${idx + 1}`}
                 onClick={() => setSlideIdx(idx)}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                aria-label={`${sl.stepBadge}: ${sl.screenArea}`}
+                aria-current={active ? 'true' : undefined}
+                className={`group relative w-28 sm:w-32 shrink-0 rounded-md overflow-hidden border text-left transition-[border-color,transform,opacity] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
                   active
-                    ? 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950 font-semibold'
-                    : 'bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'border-[#0B6E8C] dark:border-cyan-400 ring-1 ring-[#0B6E8C] dark:ring-cyan-400 bg-white dark:bg-[#0D1524] opacity-100'
+                    : 'border-slate-200/90 dark:border-slate-800 bg-white/80 dark:bg-[#0D1524] opacity-75 hover:opacity-100 hover:border-slate-400 dark:hover:border-slate-600'
                 }`}
               >
-                {sl.stepBadge}
+                <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-900">
+                  <img
+                    src={sl.src}
+                    alt=""
+                    loading="lazy"
+                    className="w-full h-full object-cover object-top"
+                  />
+                  <span
+                    className={`absolute top-1 left-1 px-1.5 py-0.5 rounded text-[9.5px] font-mono tabular-nums font-bold leading-none ${
+                      active
+                        ? 'bg-[#0B6E8C] dark:bg-cyan-400 text-white dark:text-slate-950'
+                        : 'bg-slate-950/75 text-white'
+                    }`}
+                  >
+                    {idx + 1}
+                  </span>
+                </div>
+                <div className="px-1.5 py-1 text-[10px] leading-tight text-slate-700 dark:text-slate-300 truncate">
+                  {sl.screenArea}
+                </div>
               </button>
             );
           })}
         </div>
-        <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-          Area: {current.screenArea}
-        </span>
-      </div>
-
-      {/* Screenshot Image with Verified Normalized Red Boxes & Synchronized Legend */}
-      <div className="max-w-3xl mx-auto">
-        <AnnotatedScreenshot
-          slideId={spec.slideId}
-          src={spec.src}
-          alt={spec.alt}
-          naturalWidth={spec.naturalWidth}
-          naturalHeight={spec.naturalHeight}
-          callouts={spec.callouts}
-          showMarkers={showMarkers}
-          compactMarkers
-          stepBadge={current.stepBadge}
-          caption={current.caption}
-          showLegend
-          previewFallbackTitle={lang === 'en' ? 'Image preview' : 'Pratinjau gambar'}
-          onImageClick={() => onZoom(current)}
-        />
       </div>
     </div>
   );
@@ -284,8 +346,27 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
       ? HELP_INDOPANET_MODULES[activeIndex + 1]
       : HELP_INDOPANET_MODULES[0];
 
+  const lightboxSlides = activeModule?.carousel.slides ?? [];
+  const lightboxIndex = lightboxSlide
+    ? lightboxSlides.findIndex((s) => s.id === lightboxSlide.id)
+    : -1;
+  const lightboxTotal = lightboxSlides.length;
+
+  const goLightboxPrev = () => {
+    if (lightboxIndex < 0 || lightboxTotal <= 1) return;
+    const prevIdx = (lightboxIndex - 1 + lightboxTotal) % lightboxTotal;
+    setLightboxSlide(lightboxSlides[prevIdx]);
+  };
+
+  const goLightboxNext = () => {
+    if (lightboxIndex < 0 || lightboxTotal <= 1) return;
+    const nextIdx = (lightboxIndex + 1) % lightboxTotal;
+    setLightboxSlide(lightboxSlides[nextIdx]);
+  };
+
   const handleSelectView = (targetId: 'toc' | string) => {
     setSelectedId(targetId);
+    setLightboxSlide(null);
     setMobileNavOpen(false);
     if (contentScrollRef.current) {
       contentScrollRef.current.scrollTop = 0;
@@ -301,11 +382,23 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
         } else {
           onClose();
         }
+        return;
+      }
+      if (lightboxSlide && lightboxTotal > 1) {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          const prevIdx = (lightboxIndex - 1 + lightboxTotal) % lightboxTotal;
+          setLightboxSlide(lightboxSlides[prevIdx]);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          const nextIdx = (lightboxIndex + 1) % lightboxTotal;
+          setLightboxSlide(lightboxSlides[nextIdx]);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, lightboxSlide, onClose]);
+  }, [isOpen, lightboxSlide, lightboxIndex, lightboxTotal, lightboxSlides, onClose]);
 
   if (!isOpen) return null;
 
@@ -315,9 +408,9 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
       aria-modal="true"
       aria-label={hc.ariaLabel}
       data-testid="help-indopanet-modal"
-      className="fixed inset-0 z-[940] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-[940] bg-slate-950/75 flex items-center justify-center p-2 sm:p-4"
     >
-      <div className="w-full max-w-6xl h-[92dvh] bg-white dark:bg-[#090E17] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-full max-w-6xl h-[92dvh] bg-white dark:bg-[#090E17] border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] flex flex-col overflow-hidden">
         {/* Header Bar */}
         <div className="px-3.5 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-[#0D1422] flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
@@ -347,8 +440,8 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
               disabled={pdfBusy}
               className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
                 pdfBusy
-                  ? 'bg-[#0E7490]/15 dark:bg-cyan-500/15 border-[#0E7490]/30 dark:border-cyan-400/30 text-[#0E7490] dark:text-cyan-300 cursor-wait'
-                  : 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950 border-transparent hover:bg-[#0c637a] dark:hover:bg-cyan-400'
+                  ? 'bg-[#0B6E8C]/15 dark:bg-cyan-500/15 border-[#0B6E8C]/30 dark:border-cyan-400/30 text-[#0B6E8C] dark:text-cyan-300 cursor-wait'
+                  : 'bg-[#0B6E8C] dark:bg-cyan-500 text-white dark:text-slate-950 border-transparent hover:bg-[#0c637a] dark:hover:bg-cyan-400'
               }`}
             >
               {pdfBusy ? (
@@ -409,7 +502,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
               aria-expanded={mobileNavOpen}
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 shrink-0"
             >
-              <ListTree className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400" />
+              <ListTree className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400" />
               <span>{hc.toggleModulesLabel}</span>
             </button>
             <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate min-w-0">
@@ -433,7 +526,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={hc.searchPlaceholder}
-                className="w-full pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                className="w-full pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[#0B6E8C] dark:focus:ring-cyan-400"
               />
               {searchQuery && (
                 <button
@@ -454,7 +547,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
                 onClick={() => handleSelectView('toc')}
                 className={`w-full text-left px-2.5 py-2 rounded-md text-xs flex items-center gap-2 transition-colors ${
                   selectedId === 'toc'
-                    ? 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950 font-semibold'
+                    ? 'bg-[#0B6E8C] dark:bg-cyan-500 text-white dark:text-slate-950 font-semibold'
                     : 'text-slate-700 dark:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
                 }`}
               >
@@ -477,7 +570,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
                       onClick={() => handleSelectView(mod.id)}
                       className={`w-full text-left px-2.5 py-2 rounded-md text-xs flex items-start gap-2 transition-colors ${
                         active
-                          ? 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950 font-semibold'
+                          ? 'bg-[#0B6E8C] dark:bg-cyan-500 text-white dark:text-slate-950 font-semibold'
                           : 'text-slate-700 dark:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
                       }`}
                     >
@@ -505,7 +598,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
                  ======================================================= */
               <div data-testid="help-toc-view" className="max-w-4xl mx-auto space-y-6 text-xs">
                 <div className="pb-4 border-b border-slate-200 dark:border-slate-800 space-y-2">
-                  <div className="text-[11px] font-mono font-semibold text-[#0E7490] dark:text-cyan-400 uppercase tracking-wider">
+                  <div className="text-[11px] font-mono font-semibold text-[#0B6E8C] dark:text-cyan-400 uppercase tracking-wider">
                     {hc.tocEyebrow}
                   </div>
                   <h3 className="font-display text-lg sm:text-xl font-bold text-slate-950 dark:text-white tracking-tight">
@@ -533,11 +626,11 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
                     return (
                       <div
                         key={mod.id}
-                        className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1422] p-4 hover:border-[#0E7490]/60 dark:hover:border-cyan-500/60 transition-colors"
+                        className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1422] p-4 hover:border-[#0B6E8C]/60 dark:hover:border-cyan-500/60 transition-colors"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800/80">
                           <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="flex items-center gap-2 text-[#0E7490] dark:text-cyan-400 font-mono text-[11px] font-semibold min-w-0">
+                            <div className="flex items-center gap-2 text-[#0B6E8C] dark:text-cyan-400 font-mono text-[11px] font-semibold min-w-0">
                               <span className="shrink-0">{MODULE_ICONS[mod.icon]}</span>
                               <span className="shrink-0 whitespace-nowrap tabular-nums">
                                 {hc.moduleBadge} {String(mod.moduleNumber).padStart(2, '0')}
@@ -556,7 +649,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
                             type="button"
                             data-testid={`toc-open-${mod.id}`}
                             onClick={() => handleSelectView(mod.id)}
-                            className="px-3 py-1.5 rounded-md bg-[#0E7490] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold text-xs flex items-center gap-1 shrink-0 transition-colors"
+                            className="px-3 py-1.5 rounded-md bg-[#0B6E8C] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold text-xs flex items-center gap-1 shrink-0 transition-colors"
                           >
                             <span>{hc.openGuide}</span>
                             <ChevronRight className="w-3.5 h-3.5" />
@@ -570,7 +663,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
                         <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11.5px] text-slate-700 dark:text-slate-300">
                           {mod.tocSubItems.map((sub) => (
                             <div key={sub} className="flex items-start gap-1.5">
-                              <span className="text-[#0E7490] dark:text-cyan-400 font-mono mt-0.5">›</span>
+                              <span className="text-[#0B6E8C] dark:text-cyan-400 font-mono mt-0.5">›</span>
                               <span className="leading-snug">{sub}</span>
                             </div>
                           ))}
@@ -598,7 +691,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
               >
                 {/* Header Modul */}
                 <header className="pb-4 border-b border-slate-200 dark:border-slate-800 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[#0E7490] dark:text-cyan-400 font-semibold">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[#0B6E8C] dark:text-cyan-400 font-semibold">
                     {MODULE_ICONS[activeModule.icon]}
                     <span className="tabular-nums">
                       {hc.moduleBadge} {String(activeModule.moduleNumber).padStart(2, '0')} / 11
@@ -623,7 +716,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
                   </h4>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D1422] space-y-1">
-                      <div className="text-[11px] font-semibold text-[#0E7490] dark:text-cyan-400">
+                      <div className="text-[11px] font-semibold text-[#0B6E8C] dark:text-cyan-400">
                         {hc.whenToOpen}
                       </div>
                       <p className="leading-relaxed text-slate-700 dark:text-slate-300">
@@ -631,7 +724,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
                       </p>
                     </div>
                     <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D1422] space-y-1">
-                      <div className="text-[11px] font-semibold text-[#0E7490] dark:text-cyan-400">
+                      <div className="text-[11px] font-semibold text-[#0B6E8C] dark:text-cyan-400">
                         {hc.problemSolved}
                       </div>
                       <p className="leading-relaxed text-slate-700 dark:text-slate-300">
@@ -639,7 +732,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
                       </p>
                     </div>
                     <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D1422] space-y-1">
-                      <div className="text-[11px] font-semibold text-[#0E7490] dark:text-cyan-400">
+                      <div className="text-[11px] font-semibold text-[#0B6E8C] dark:text-cyan-400">
                         {hc.finalResult}
                       </div>
                       <p className="leading-relaxed text-slate-700 dark:text-slate-300">
@@ -661,7 +754,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
                         key={st.stepNumber}
                         className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1422] flex items-start gap-3"
                       >
-                        <span className="w-6 h-6 rounded-md bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950 font-mono font-bold text-xs flex items-center justify-center shrink-0 tabular-nums mt-0.5">
+                        <span className="w-6 h-6 rounded-md bg-[#0B6E8C] dark:bg-cyan-500 text-white dark:text-slate-950 font-mono font-bold text-xs flex items-center justify-center shrink-0 tabular-nums mt-0.5">
                           {st.stepNumber}
                         </span>
                         <div className="min-w-0 flex-1 space-y-1.5">
@@ -676,7 +769,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
                               {st.exactClickAction}
                             </div>
                             <div className="p-2 rounded bg-cyan-50/40 dark:bg-cyan-950/20 border border-cyan-100 dark:border-cyan-900/40 text-slate-700 dark:text-slate-300">
-                              <span className="font-semibold text-[#0E7490] dark:text-cyan-400 block text-[11px] mb-0.5">
+                              <span className="font-semibold text-[#0B6E8C] dark:text-cyan-400 block text-[11px] mb-0.5">
                                 {hc.systemResponseLabel}
                               </span>
                               {st.systemResponse}
@@ -761,7 +854,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
                                 </td>
                                 <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
                                   <div>
-                                    <span className="font-semibold text-[#0E7490] dark:text-cyan-400 text-[11px]">
+                                    <span className="font-semibold text-[#0B6E8C] dark:text-cyan-400 text-[11px]">
                                       {hc.realExampleLabel}{' '}
                                     </span>
                                     <span>{item.realisticExample}</span>
@@ -784,7 +877,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
                                             key={opt.optionName}
                                             className="p-2 rounded border border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 text-[11.5px] space-y-0.5"
                                           >
-                                            <div className="font-semibold text-[#0E7490] dark:text-cyan-400">
+                                            <div className="font-semibold text-[#0B6E8C] dark:text-cyan-400">
                                               {opt.optionName}
                                             </div>
                                             <div className="text-slate-700 dark:text-slate-300">
@@ -848,7 +941,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
 
                   {activeModule.fieldTips && activeModule.fieldTips.length > 0 && (
                     <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D1422] space-y-2">
-                      <div className="flex items-center gap-1.5 font-semibold text-[#0E7490] dark:text-cyan-400">
+                      <div className="flex items-center gap-1.5 font-semibold text-[#0B6E8C] dark:text-cyan-400">
                         <Lightbulb className="w-4 h-4 shrink-0" />
                         <span>{hc.fieldTipsTitle}</span>
                       </div>
@@ -883,7 +976,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleSelectView(nextModule.id)}
-                      className="px-3 py-1.5 rounded-md bg-[#0E7490] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 text-xs font-semibold flex items-center gap-1.5 ml-auto"
+                      className="px-3 py-1.5 rounded-md bg-[#0B6E8C] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 text-xs font-semibold flex items-center gap-1.5 ml-auto"
                     >
                       <span className="truncate">
                         {nextModule.moduleNumber}: {nextModule.title}
@@ -894,7 +987,7 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleSelectView('toc')}
-                      className="px-3 py-1.5 rounded-md bg-[#0E7490] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 text-xs font-semibold flex items-center gap-1.5 ml-auto"
+                      className="px-3 py-1.5 rounded-md bg-[#0B6E8C] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 text-xs font-semibold flex items-center gap-1.5 ml-auto"
                     >
                       <span>{hc.backToFullToc}</span>
                       <ChevronRight className="w-3.5 h-3.5 shrink-0" />
@@ -914,22 +1007,49 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
           aria-modal="true"
           data-testid="help-lightbox-dialog"
           onClick={() => setLightboxSlide(null)}
-          className="fixed inset-0 z-[960] bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-5"
+          className="fixed inset-0 z-[960] bg-slate-950/85 flex items-center justify-center p-2.5 sm:p-5"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="max-w-5xl w-full bg-white dark:bg-[#0D1422] rounded-xl border border-slate-300 dark:border-slate-700 overflow-hidden shadow-2xl flex flex-col max-h-[92dvh]"
+            className="max-w-5xl w-full bg-white dark:bg-[#0D1422] rounded-[8px] border border-slate-300 dark:border-slate-700 overflow-hidden shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] flex flex-col max-h-[92dvh]"
           >
-            <div className="px-3.5 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
-              <div className="min-w-0">
-                <span className="font-mono text-[11px] font-semibold text-[#0E7490] dark:text-cyan-400 mr-2">
+            <div className="px-3.5 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0 flex items-center gap-2">
+                <span className="font-mono text-[11px] font-semibold text-[#0B6E8C] dark:text-cyan-400 shrink-0">
                   {lightboxSlide.stepBadge}
                 </span>
+                {lightboxIndex >= 0 && (
+                  <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                    ({lightboxIndex + 1}/{lightboxTotal})
+                  </span>
+                )}
                 <span className="text-xs font-medium text-slate-700 dark:text-slate-200 truncate">
                   {lightboxSlide.screenArea}
                 </span>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+                {lightboxTotal > 1 && (
+                  <div className="flex items-center gap-1 mr-1">
+                    <button
+                      type="button"
+                      data-testid="lightbox-prev-btn"
+                      onClick={goLightboxPrev}
+                      aria-label={hc.prevSlideAria}
+                      className="p-1 rounded border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="lightbox-next-btn"
+                      onClick={goLightboxNext}
+                      aria-label={hc.nextSlideAria}
+                      className="p-1 rounded border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => setLightboxShowMarkers((v) => !v)}

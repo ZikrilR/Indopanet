@@ -1,4 +1,4 @@
-import {
+import type {
   CustomerAllocationApplyMode,
   CustomerAllocationMethod,
   CustomerAllocationRule,
@@ -9,17 +9,17 @@ import {
   JunctionNode,
   NetworkNode,
   PipeLink,
-} from './types';
-import { getUnitConversion } from './units';
-import { convertDemandToFlowUnits } from './customerImporters';
+} from './types.ts';
+import { getUnitConversion } from './units.ts';
+import { convertDemandToFlowUnits } from './customerImporters.ts';
 import {
   createLocalMeterOrigin,
   distancePointToSegment2D,
-  LocalMeterOrigin,
-  Point2D,
+  type LocalMeterOrigin,
+  type Point2D,
   projectLatLngToLocalMeters,
   SpatialGrid2D,
-} from './spatialIndex';
+} from './spatialIndex.ts';
 
 export const MANAGED_CUSTOMER_CATEGORY_NAME = 'Customer_Allocated';
 export const DEFAULT_ENDPOINT_SNAP_RATIO = 0.02;

@@ -1,6 +1,6 @@
-import { HydraulicNetwork, SimulationDiagnosticItem } from './types';
-import { getTranslations, Language } from '../i18n/translations';
-import { extractMatchedAssetIds } from './reportTokenizer';
+import type { HydraulicNetwork, SimulationDiagnosticItem } from './types.ts';
+import { getTranslations, type Language } from '../i18n/translations.ts';
+import { extractMatchedAssetIds } from './reportTokenizer.ts';
 
 /**
  * Parses official EPANET 2.2 .rpt report text & simulation negative pressures into

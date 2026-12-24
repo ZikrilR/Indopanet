@@ -1,6 +1,6 @@
-import { CustomerPoint, FlowUnits } from './types';
-import { getUnitConversion } from './units';
-import { readZipEntries } from '../utils/zipCodec';
+import type { CustomerPoint, FlowUnits } from './types.ts';
+import { getUnitConversion } from './units.ts';
+import { readZipEntries } from '../utils/zipCodec.ts';
 
 export type CustomerImportFormat = 'geojson' | 'csv' | 'dxf' | 'shapefile';
 export type CustomerDemandInputUnit = 'l/s' | 'l/d' | 'm3/month' | 'flowUnit';

@@ -187,8 +187,19 @@ export function parseAsciiGridDem(
   const ncols = Math.round(header.ncols || 0);
   const nrows = Math.round(header.nrows || 0);
   const cellsize = header.cellsize;
-  if (!ncols || !nrows || !cellsize || ncols <= 0 || nrows <= 0) {
-    throw new Error('Header ASCII Grid tidak valid (ncols, nrows, cellsize diperlukan).');
+  if (
+    !Number.isFinite(ncols) ||
+    !Number.isFinite(nrows) ||
+    !Number.isFinite(cellsize) ||
+    ncols <= 0 ||
+    nrows <= 0 ||
+    cellsize <= 0
+  ) {
+    throw new Error('Header ASCII Grid tidak valid (ncols, nrows, dan cellsize > 0 diperlukan).');
+  }
+  const MAX_DEM_CELLS = 16_000_000;
+  if (ncols * nrows > MAX_DEM_CELLS) {
+    throw new Error('Ukuran raster ASCII Grid terlalu besar untuk diproses langsung di browser (maks. 16 juta sel).');
   }
 
   const noData = header.nodata_value ?? -9999;
@@ -330,7 +341,13 @@ export function parseUncompressedGeoTiff(
   const magic = view.getUint16(2, le);
   if (magic !== 42) throw new Error('BigTIFF belum didukung — ekspor raster ke GeoTIFF 32-bit atau ASCII Grid (.asc).');
   const ifdOffset = view.getUint32(4, le);
+  if (ifdOffset + 2 > view.byteLength) {
+    throw new Error('Offset IFD GeoTIFF tidak valid atau berkas terpotong.');
+  }
   const entryCount = view.getUint16(ifdOffset, le);
+  if (ifdOffset + 2 + entryCount * 12 > view.byteLength) {
+    throw new Error('Daftar tag IFD GeoTIFF melebihi ukuran berkas.');
+  }
 
   const readValues = (
     type: number,
@@ -393,12 +410,25 @@ export function parseUncompressedGeoTiff(
     throw new Error('Metadata koordinat GeoTIFF (ModelPixelScale / ModelTiepoint) tidak lengkap.');
   }
 
+  if (
+    !Number.isFinite(pixelScale[0]) ||
+    !Number.isFinite(pixelScale[1]) ||
+    pixelScale[0] <= 0 ||
+    pixelScale[1] <= 0
+  ) {
+    throw new Error('Nilai ModelPixelScale GeoTIFF tidak valid.');
+  }
+  const MAX_DEM_CELLS = 16_000_000;
+  const totalCells = width * height;
+  if (!Number.isSafeInteger(totalCells) || totalCells <= 0 || totalCells > MAX_DEM_CELLS) {
+    throw new Error('Ukuran raster GeoTIFF terlalu besar atau tidak valid (maks. 16 juta sel).');
+  }
+
   const originLng = tiepoint[3] - tiepoint[0] * pixelScale[0];
   const originLat = tiepoint[4] + tiepoint[1] * pixelScale[1];
   const maxLng = originLng + width * pixelScale[0];
   const minLat = originLat - height * pixelScale[1];
 
-  const totalCells = width * height;
   const values: number[] = new Array(totalCells).fill(-9999);
   const bytesPerSample = Math.max(1, bitsPerSample / 8);
   let cursor = 0;
@@ -690,11 +720,15 @@ export async function prefetchCopernicusElevations(points: LatLngPoint[]): Promi
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 4500);
 
-      const resp = await fetch(
-        `https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lngs}`,
-        { signal: controller.signal }
-      );
-      clearTimeout(timeout);
+      let resp: Response;
+      try {
+        resp = await fetch(
+          `https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lngs}`,
+          { signal: controller.signal }
+        );
+      } finally {
+        clearTimeout(timeout);
+      }
 
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const json = (await resp.json()) as { elevation?: number[] };

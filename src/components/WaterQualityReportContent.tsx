@@ -273,7 +273,7 @@ export const WaterQualityReportContent: React.FC<WaterQualityReportContentProps>
               type="button"
               data-testid="wq-enable-chlorine-btn"
               onClick={handleEnableChlorine}
-              className="px-2.5 py-1.5 rounded bg-[#0E7490] hover:bg-[#0c627a] text-white font-semibold text-[11px] shrink-0 transition-colors cursor-pointer"
+              className="px-2.5 py-1.5 rounded bg-[#0B6E8C] hover:bg-[#0c627a] text-white font-semibold text-[11px] shrink-0 transition-colors cursor-pointer"
             >
               {isEn ? 'Enable Chlorine Mode' : 'Aktifkan Mode Klorin (CHEMICAL)'}
             </button>
@@ -304,7 +304,7 @@ export const WaterQualityReportContent: React.FC<WaterQualityReportContentProps>
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-slate-600 dark:text-slate-300">
           <span className="flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-100">
-            <FlaskConical className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400" />
+            <FlaskConical className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400" />
             <span>
               {isChemical
                 ? isEn
@@ -485,7 +485,7 @@ export const WaterQualityReportContent: React.FC<WaterQualityReportContentProps>
           </div>
           <div
             data-testid="wq-kpi-boosters"
-            className="text-sm font-bold text-[#0E7490] dark:text-cyan-400"
+            className="text-sm font-bold text-[#0B6E8C] dark:text-cyan-400"
           >
             {report.boosters.length}
           </div>
@@ -518,7 +518,7 @@ export const WaterQualityReportContent: React.FC<WaterQualityReportContentProps>
             {reactionBreakdown.bulkPct > 0 && (
               <div
                 style={{ width: `${reactionBreakdown.bulkPct}%` }}
-                className="h-full bg-[#0E7490] dark:bg-cyan-500 transition-[width]"
+                className="h-full bg-[#0B6E8C] dark:bg-cyan-500 transition-[width]"
                 title={`Bulk: ${reactionBreakdown.bulkPct.toFixed(1)}%`}
               />
             )}
@@ -539,7 +539,7 @@ export const WaterQualityReportContent: React.FC<WaterQualityReportContentProps>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10.5px] font-mono tabular-nums text-slate-700 dark:text-slate-300">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#0E7490] dark:bg-cyan-500 shrink-0" />
+              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#0B6E8C] dark:bg-cyan-500 shrink-0" />
               <span className="font-sans text-slate-500 dark:text-slate-400">Bulk:</span>
               <strong>{reactionBreakdown.bulkPct.toFixed(1)}%</strong>
               <span className="text-slate-500 dark:text-slate-400">
@@ -704,7 +704,7 @@ export const WaterQualityReportContent: React.FC<WaterQualityReportContentProps>
                   type="button"
                   data-testid="wq-apply-reactions-btn"
                   onClick={handleApplyReactions}
-                  className="w-full px-2 py-1 rounded border border-[#0E7490] dark:border-cyan-500 text-[#0E7490] dark:text-cyan-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/50 font-semibold text-[11px] transition-colors cursor-pointer"
+                  className="w-full px-2 py-1 rounded border border-[#0B6E8C] dark:border-cyan-500 text-[#0B6E8C] dark:text-cyan-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/50 font-semibold text-[11px] transition-colors cursor-pointer"
                 >
                   {isEn ? 'Save Kb/Kw' : 'Simpan Kb/Kw'}
                 </button>
@@ -769,7 +769,7 @@ export const WaterQualityReportContent: React.FC<WaterQualityReportContentProps>
                 type="button"
                 data-testid="wq-save-booster-btn"
                 onClick={handleSaveBooster}
-                className="sm:col-span-3 inline-flex items-center justify-center gap-1 px-2 py-1 rounded bg-[#0E7490] hover:bg-[#0c627a] text-white font-semibold text-[10.5px] transition-colors cursor-pointer"
+                className="sm:col-span-3 inline-flex items-center justify-center gap-1 px-2 py-1 rounded bg-[#0B6E8C] hover:bg-[#0c627a] text-white font-semibold text-[10.5px] transition-colors cursor-pointer"
               >
                 <Plus className="w-3 h-3" />
                 <span>{isEn ? 'Save' : 'Simpan'}</span>
@@ -810,7 +810,7 @@ export const WaterQualityReportContent: React.FC<WaterQualityReportContentProps>
                           <button
                             type="button"
                             onClick={() => onJumpToNode(b.nodeId)}
-                            className="text-[#0E7490] dark:text-cyan-400 underline hover:opacity-80"
+                            className="text-[#0B6E8C] dark:text-cyan-400 underline hover:opacity-80"
                           >
                             {b.nodeId}
                           </button>
@@ -924,7 +924,7 @@ export const WaterQualityReportContent: React.FC<WaterQualityReportContentProps>
                   onClick={() => setStatusFilter(f.id)}
                   className={`px-2 py-0.5 rounded border transition-colors cursor-pointer ${
                     statusFilter === f.id
-                      ? 'border-[#0E7490] dark:border-cyan-400 bg-cyan-50 dark:bg-cyan-950/60 text-[#0E7490] dark:text-cyan-300 font-semibold'
+                      ? 'border-[#0B6E8C] dark:border-cyan-400 bg-cyan-50 dark:bg-cyan-950/60 text-[#0B6E8C] dark:text-cyan-300 font-semibold'
                       : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
@@ -979,7 +979,7 @@ export const WaterQualityReportContent: React.FC<WaterQualityReportContentProps>
                         <button
                           type="button"
                           onClick={() => onJumpToNode(j.nodeId)}
-                          className="text-[#0E7490] dark:text-cyan-400 underline hover:opacity-80"
+                          className="text-[#0B6E8C] dark:text-cyan-400 underline hover:opacity-80"
                         >
                           {j.nodeId}
                         </button>

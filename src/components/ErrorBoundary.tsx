@@ -50,7 +50,7 @@ export class ErrorBoundary extends React.Component<
       const tr = getTranslations(getStoredLanguage()).errorBoundary;
       return (
         <div className="min-h-dvh flex items-center justify-center bg-slate-50 dark:bg-slate-950 p-4 sm:p-6">
-          <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-4">
+          <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[8px] p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-3">
               <IndopanetLogo className="w-7 h-8 shrink-0" />
               <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">

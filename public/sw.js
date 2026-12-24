@@ -62,7 +62,12 @@ self.addEventListener('fetch', (event) => {
       .catch(() =>
         caches.match(req).then((cached) => {
           if (cached) return cached;
-          if (req.mode === 'navigate') return caches.match('./index.html') || caches.match('./');
+          if (req.mode === 'navigate') {
+            return caches
+              .match('./index.html')
+              .then((html) => html || caches.match('./'))
+              .then((fallback) => fallback || Response.error());
+          }
           return Response.error();
         })
       )

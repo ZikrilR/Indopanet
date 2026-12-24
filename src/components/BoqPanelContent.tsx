@@ -206,7 +206,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
     <div className="space-y-1.5" data-testid="boq-panel-content">
       {/* KPI Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5">
-        <div className="px-2.5 py-1 rounded border border-sky-200/80 dark:border-sky-800/70 bg-sky-50/70 dark:bg-sky-950/35 flex items-baseline justify-between gap-2">
+        <div className="px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-sky-950/35 flex items-baseline justify-between gap-2">
           <span className="text-[10px] font-medium text-sky-700 dark:text-cyan-300 uppercase tracking-wide whitespace-nowrap">
             {isEn ? 'Total BoQ' : 'Total RAB'}
           </span>
@@ -275,7 +275,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
               onClick={() => setSubView(v.id)}
               className={`px-2 py-1 text-[11px] font-medium rounded transition-colors ${
                 subView === v.id
-                  ? 'bg-[#0E7490] text-white'
+                  ? 'bg-[#0B6E8C] text-white'
                   : 'text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/70 hover:bg-slate-200/80 dark:hover:bg-slate-700/70'
               }`}
             >
@@ -305,7 +305,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
                 type="checkbox"
                 checked={selectedOnly}
                 onChange={(e) => setSelectedOnly(e.target.checked)}
-                className="accent-[#0E7490]"
+                className="accent-[#0B6E8C]"
               />
               <span>
                 {isEn
@@ -341,7 +341,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
               type="button"
               data-testid="boq-export-xlsx-btn"
               onClick={onExportXlsx}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded bg-[#0E7490] hover:bg-[#0c627a] text-white"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded bg-[#0B6E8C] hover:bg-[#0c627a] text-white"
             >
               <FileSpreadsheet className="w-3 h-3" />
               <span>{isEn ? 'Excel (9 Sheets)' : 'Excel (9 Sheet)'}</span>
@@ -357,7 +357,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
             type="checkbox"
             checked={boqSettings.includeExcavation}
             onChange={(e) => updateSettings({ includeExcavation: e.target.checked })}
-            className="accent-[#0E7490]"
+            className="accent-[#0B6E8C]"
           />
           <span>{isEn ? 'Excavation & Bedding' : 'Galian & Urugan'}</span>
         </label>
@@ -367,7 +367,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
             type="checkbox"
             checked={boqSettings.includeFittings}
             onChange={(e) => updateSettings({ includeFittings: e.target.checked })}
-            className="accent-[#0E7490]"
+            className="accent-[#0B6E8C]"
           />
           <span>{isEn ? 'Fittings' : 'Aksesori'}</span>
           <input
@@ -390,7 +390,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
             type="checkbox"
             checked={boqSettings.includeContingency}
             onChange={(e) => updateSettings({ includeContingency: e.target.checked })}
-            className="accent-[#0E7490]"
+            className="accent-[#0B6E8C]"
           />
           <span>{isEn ? 'Contingency' : 'Tak Terduga'}</span>
           <input
@@ -413,7 +413,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
             type="checkbox"
             checked={boqSettings.includeTax}
             onChange={(e) => updateSettings({ includeTax: e.target.checked })}
-            className="accent-[#0E7490]"
+            className="accent-[#0B6E8C]"
           />
           <span>{isEn ? 'VAT / PPN' : 'PPN'}</span>
           <input
@@ -466,7 +466,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
                 {report.items.map((item) => (
                   <tr
                     key={item.id}
-                    className="hover:bg-sky-50/40 dark:hover:bg-slate-800/40"
+                    className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
                   >
                     <td className="py-1 px-2 font-mono text-slate-500">{item.code}</td>
                     <td className="py-1 px-2 text-slate-800 dark:text-slate-100 font-medium">
@@ -488,7 +488,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
                           aria-label={`${isEn ? 'Unit price for' : 'Harga satuan'} ${item.code}`}
                           value={item.unitPrice}
                           onChange={(e) => updateInlineUnitPrice(item.editableKey!, e.target.value)}
-                          className="w-28 px-1.5 py-0.5 text-right tabular-nums rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:border-[#0E7490] focus:outline-none"
+                          className="w-28 px-1.5 py-0.5 text-right tabular-nums rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:border-[#0B6E8C] focus:outline-none"
                         />
                       ) : (
                         <span className="tabular-nums text-slate-600 dark:text-slate-300">
@@ -533,11 +533,11 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
                     </td>
                   </tr>
                 )}
-                <tr className="border-t border-slate-300 dark:border-slate-700 bg-sky-50/80 dark:bg-sky-950/40">
-                  <td colSpan={6} className="py-1.5 px-2 text-right font-bold text-[#0E7490] dark:text-cyan-300">
+                <tr className="border-t border-slate-300 dark:border-slate-700 bg-slate-50/80 dark:bg-sky-950/40">
+                  <td colSpan={6} className="py-1.5 px-2 text-right font-bold text-[#0B6E8C] dark:text-cyan-300">
                     {isEn ? 'GRAND TOTAL (IDR)' : 'TOTAL ESTIMASI RAB'}
                   </td>
-                  <td className="py-1.5 px-2 text-right tabular-nums font-bold text-[#0E7490] dark:text-cyan-300">
+                  <td className="py-1.5 px-2 text-right tabular-nums font-bold text-[#0B6E8C] dark:text-cyan-300">
                     {formatIdr(report.grandTotal)}
                   </td>
                 </tr>
@@ -564,7 +564,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
               {report.pipeBreakdown.map((r) => (
-                <tr key={r.key} className="hover:bg-sky-50/40 dark:hover:bg-slate-800/40">
+                <tr key={r.key} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                   <td className="py-1 px-2 font-medium text-slate-800 dark:text-slate-100">{r.materialFamily}</td>
                   <td className="py-1 px-2 text-right tabular-nums">Ø{r.nominalDiameterMm}</td>
                   <td className="py-1 px-2 text-right tabular-nums text-slate-500">{r.pipeCount}</td>
@@ -613,7 +613,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
                 const pct = report.subtotalDirect > 0 ? (z.estimatedDirectCost / report.subtotalDirect) * 100 : 0;
                 const barW = (z.estimatedDirectCost / maxZoneCost) * 100;
                 return (
-                  <tr key={z.zone} className="hover:bg-sky-50/40 dark:hover:bg-slate-800/40">
+                  <tr key={z.zone} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                     <td className="py-1.5 px-2 font-medium text-slate-800 dark:text-slate-100">{z.zone}</td>
                     <td className="py-1.5 px-2 text-right tabular-nums">
                       {z.pipeLengthM.toLocaleString('id-ID', { maximumFractionDigits: 1 })}
@@ -626,7 +626,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
                       <div className="flex items-center gap-2">
                         <div className="flex-1 h-2 bg-slate-100 dark:bg-slate-800 rounded overflow-hidden">
                           <div
-                            className="h-full bg-[#0E7490] dark:bg-cyan-500 rounded"
+                            className="h-full bg-[#0B6E8C] dark:bg-cyan-500 rounded"
                             style={{ width: `${Math.max(2, barW)}%` }}
                           />
                         </div>
@@ -707,7 +707,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
                     onClick={() => setPriceMat(m)}
                     className={`px-2 py-0.5 text-[10px] font-medium rounded border transition-colors ${
                       priceMat === m
-                        ? 'bg-[#0E7490] text-white border-[#0E7490]'
+                        ? 'bg-[#0B6E8C] text-white border-[#0B6E8C]'
                         : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
@@ -749,7 +749,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
                   data-testid="boq-add-custom-diam-btn"
                   onClick={handleAddCustomDiameter}
                   disabled={!customDiamInput.trim() || Number(customDiamInput) < 10 || Number(customDiamInput) > 5000}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 font-medium rounded bg-[#0E7490] hover:bg-[#0c627a] text-white disabled:opacity-40"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 font-medium rounded bg-[#0B6E8C] hover:bg-[#0c627a] text-white disabled:opacity-40"
                 >
                   <Plus className="w-3 h-3" />
                   <span>{isEn ? 'Add Size' : 'Tambah Ø'}</span>
@@ -770,7 +770,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
                     key={dn}
                     className={`flex flex-col gap-0.5 p-1.5 rounded border text-[10px] ${
                       isCustomPrice || isCustomSize
-                        ? 'border-[#0E7490]/60 bg-sky-50/60 dark:bg-sky-950/30'
+                        ? 'border-[#0B6E8C]/60 bg-slate-50/80 dark:bg-sky-950/30'
                         : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50'
                     }`}
                   >
@@ -778,7 +778,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
                       <span className="font-semibold text-slate-700 dark:text-slate-200">
                         Ø{dn} mm
                         {isCustomSize && (
-                          <span className="ml-1 font-normal text-[#0E7490] dark:text-cyan-300">
+                          <span className="ml-1 font-normal text-[#0B6E8C] dark:text-cyan-300">
                             {isEn ? 'custom' : 'kustom'}
                           </span>
                         )}
@@ -855,7 +855,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
               </div>
               <div
                 data-testid="age-calibration-due-count"
-                className="font-bold text-[#0E7490] dark:text-cyan-400"
+                className="font-bold text-[#0B6E8C] dark:text-cyan-400"
               >
                 {pipeAgeReport.needsRoughnessUpdateCount} {isEn ? 'pipes' : 'pipa'}
               </div>
@@ -903,7 +903,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
                   onClick={() => setAgeFilter(f.id)}
                   className={`px-2 py-0.5 rounded border cursor-pointer ${
                     ageFilter === f.id
-                      ? 'border-[#0E7490] dark:border-cyan-400 bg-cyan-50 dark:bg-cyan-950/60 text-[#0E7490] dark:text-cyan-300 font-semibold'
+                      ? 'border-[#0B6E8C] dark:border-cyan-400 bg-cyan-50 dark:bg-cyan-950/60 text-[#0B6E8C] dark:text-cyan-300 font-semibold'
                       : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                   }`}
                 >
@@ -981,7 +981,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
                           : `Saran koefisien C umur pipa diterapkan ke ${updated} pipa.`
                       );
                     }}
-                    className="px-2.5 py-0.5 rounded bg-[#0E7490] hover:bg-[#0c627a] disabled:opacity-40 text-white font-semibold cursor-pointer"
+                    className="px-2.5 py-0.5 rounded bg-[#0B6E8C] hover:bg-[#0c627a] disabled:opacity-40 text-white font-semibold cursor-pointer"
                   >
                     {isEn ? 'Apply Suggested C' : 'Terapkan Saran C'}
                   </button>
@@ -1056,7 +1056,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
                             <button
                               type="button"
                               onClick={() => onSelectPipe(r.pipeId)}
-                              className="text-[#0E7490] dark:text-cyan-400 underline hover:opacity-80 cursor-pointer"
+                              className="text-[#0B6E8C] dark:text-cyan-400 underline hover:opacity-80 cursor-pointer"
                             >
                               {r.pipeId}
                             </button>
@@ -1094,7 +1094,7 @@ export const BoqPanelContent: React.FC<BoqPanelContentProps> = ({
                         <td className="px-2 py-1 text-right">
                           <span>{r.currentRoughness}</span>
                           {r.needsRoughnessCalibration && (
-                            <span className="text-[#0E7490] dark:text-cyan-400 font-semibold">
+                            <span className="text-[#0B6E8C] dark:text-cyan-400 font-semibold">
                               {' '}→ {r.suggestedRoughness}
                             </span>
                           )}

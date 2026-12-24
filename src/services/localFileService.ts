@@ -46,6 +46,7 @@ function uint8ToBase64(bytes: Uint8Array): string {
 }
 
 export function getElectronDesktopBridge(): ElectronDesktopBridge | undefined {
+  if (typeof window === 'undefined') return undefined;
   return (window as WindowWithPickers).indopanetDesktop;
 }
 
@@ -163,6 +164,9 @@ export async function pickLocalProjectFile(): Promise<
   | { status: 'cancelled' }
   | { status: 'fallback-needed' }
 > {
+  if (typeof window === 'undefined') {
+    return { status: 'fallback-needed' };
+  }
   const win = window as WindowWithPickers;
   if (win.indopanetDesktop?.openFileDialog) {
     try {
@@ -206,9 +210,9 @@ export async function pickLocalProjectFile(): Promise<
       multiple: false,
       types: [
         {
-          description: 'Proyek Indopanet & EPANET (.idpnet.json, .json, .inp)',
+          description: 'Proyek Indopanet & EPANET (.indopanet, .idpnet.json, .json, .inp)',
           accept: {
-            'application/json': ['.json', '.idpnet.json', '.indopanet.json', '.ejsdb'],
+            'application/json': ['.indopanet', '.json', '.idpnet.json', '.indopanet.json', '.ejsdb'],
             'text/plain': ['.inp'],
           },
         },
@@ -237,6 +241,9 @@ export async function saveToLocalDisk(opts: {
 }): Promise<{ savedName: string; method: 'fs-access' | 'download'; handle?: LocalFileHandle } | { cancelled: true }> {
   const { suggestedName, content, mime = 'application/json;charset=utf-8', existingHandle, forceSaveAs } = opts;
 
+  if (typeof window === 'undefined') {
+    return { cancelled: true };
+  }
   const win = window as WindowWithPickers;
   if (win.indopanetDesktop?.saveFileDialog) {
     try {

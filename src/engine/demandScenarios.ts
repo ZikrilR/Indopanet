@@ -1,11 +1,11 @@
-import {
+import type {
   DemandScenarioItem,
   DemandScenarioMode,
   HydraulicNetwork,
   JunctionNode,
   SimulationOptions,
-} from './types';
-import { resolveCustomerAllocationSplits } from './spatialDemandAllocator';
+} from './types.ts';
+import { resolveCustomerAllocationSplits } from './spatialDemandAllocator.ts';
 
 export interface EffectiveDemandConfig {
   activeScenarioId: string;

@@ -14,7 +14,7 @@ const PAD_TOP = 18;
 const PAD_BOTTOM = 34;
 
 function getMetricColor(metric: CalibrationComparisonRow['metric']): string {
-  if (metric === 'pressure') return '#0E7490';
+  if (metric === 'pressure') return '#0B6E8C';
   if (metric === 'flow') return '#d97706';
   return '#4f46e5';
 }
@@ -211,7 +211,7 @@ export const CalibrationScatterPlot: React.FC<CalibrationScatterPlotProps> = ({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-slate-600 dark:text-slate-400">
         {metricCounts.pressure > 0 && (
           <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-[#0E7490]" />
+            <span className="w-2 h-2 rounded-full bg-[#0B6E8C]" />
             {isEn ? 'Pressure' : 'Tekanan'} ({metricCounts.pressure})
           </span>
         )}

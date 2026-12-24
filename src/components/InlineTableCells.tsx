@@ -103,7 +103,7 @@ export const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
           e.currentTarget.blur();
         }
       }}
-      className={`${widthClass} px-1.5 py-0.5 text-[11px] font-mono tabular-nums bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400 focus:border-[#0E7490] dark:focus:border-cyan-400`}
+      className={`${widthClass} px-1.5 py-0.5 text-[11px] font-mono tabular-nums bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0B6E8C] dark:focus:ring-cyan-400 focus:border-[#0B6E8C] dark:focus:border-cyan-400`}
     />
   );
 };
@@ -190,7 +190,7 @@ export const InlineTextCell: React.FC<InlineTextCellProps> = ({
           e.currentTarget.blur();
         }
       }}
-      className={`${widthClass} px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400 focus:border-[#0E7490] dark:focus:border-cyan-400`}
+      className={`${widthClass} px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0B6E8C] dark:focus:ring-cyan-400 focus:border-[#0B6E8C] dark:focus:border-cyan-400`}
     />
   );
 };

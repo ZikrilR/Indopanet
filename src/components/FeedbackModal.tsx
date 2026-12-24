@@ -38,13 +38,13 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, lang = 'id
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-[950] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
+      className="fixed inset-0 z-[950] bg-slate-950/60 flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-white/98 dark:bg-slate-900/98 backdrop-blur-md border border-sky-200/90 dark:border-sky-800/80 rounded-xl shadow-2xl w-full max-w-md max-h-[90dvh] overflow-hidden text-xs flex flex-col">
+      <div className="bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-md max-h-[90dvh] overflow-hidden text-xs flex flex-col">
         {/* Header */}
-        <div className="px-4 sm:px-5 py-4 bg-gradient-to-r from-cyan-50 via-sky-50 to-slate-50 dark:from-slate-950 dark:via-slate-900 dark:to-cyan-950/60 border-b border-sky-100 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 sm:px-5 py-4 bg-gradient-to-r from-cyan-50 via-sky-50 to-slate-50 dark:from-slate-950 dark:via-slate-900 dark:to-cyan-950/60 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-sky-200/80 dark:border-sky-800/80 flex items-center justify-center shadow-xs shrink-0">
+            <div className="w-9 h-9 rounded-[8px] bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 flex items-center justify-center shadow-xs shrink-0">
               <IndopanetLogo className="w-6 h-7" />
             </div>
             <div className="min-w-0">
@@ -60,7 +60,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, lang = 'id
             type="button"
             onClick={onClose}
             aria-label={isId ? 'Tutup' : 'Close'}
-            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded-md shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
+            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded-md shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
           >
             <X className="w-4 h-4" />
           </button>
@@ -75,8 +75,8 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, lang = 'id
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px]">
-            <div className="p-3 rounded-xl bg-sky-50/70 dark:bg-slate-950/60 border border-sky-200/80 dark:border-slate-800 flex items-start gap-2">
-              <Bug className="w-4 h-4 text-[#0E7490] dark:text-cyan-400 shrink-0 mt-0.5" />
+            <div className="p-3 rounded-[8px] bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex items-start gap-2">
+              <Bug className="w-4 h-4 text-[#0B6E8C] dark:text-cyan-400 shrink-0 mt-0.5" />
               <div className="min-w-0">
                 <strong className="text-slate-900 dark:text-slate-100 block mb-0.5">
                   {isId ? 'Bug & Error' : 'Bugs & Errors'}
@@ -89,7 +89,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, lang = 'id
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-sky-50/70 dark:bg-slate-950/60 border border-sky-200/80 dark:border-slate-800 flex items-start gap-2">
+            <div className="p-3 rounded-[8px] bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex items-start gap-2">
               <Lightbulb className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0 mt-0.5" />
               <div className="min-w-0">
                 <strong className="text-slate-900 dark:text-slate-100 block mb-0.5">
@@ -104,8 +104,8 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, lang = 'id
             </div>
           </div>
 
-          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800 flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-400">
-            <MessageSquarePlus className="w-4 h-4 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+          <div className="p-3 rounded-[8px] bg-slate-50 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800 flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-400">
+            <MessageSquarePlus className="w-4 h-4 text-[#0B6E8C] dark:text-cyan-400 shrink-0" />
             <span className="leading-snug">
               {isId ? (
                 <>
@@ -131,7 +131,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, lang = 'id
             <a
               href={mailtoHref}
               onClick={onClose}
-              className="ipn-btn w-full py-2.5 px-4 bg-[#0E7490] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold rounded-xl shadow-md flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-1"
+              className="ipn-btn w-full py-2.5 px-4 bg-[#0B6E8C] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold rounded-[8px] shadow-md flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-1"
             >
               <Mail className="w-4 h-4 shrink-0" />
               <span>{isId ? 'Kirim Email ke Pengembang' : 'Send Email to Developer'}</span>

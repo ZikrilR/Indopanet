@@ -88,7 +88,7 @@ export const MapQuerySection: React.FC<MapQuerySectionProps> = ({
         className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
       >
         <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-800 dark:text-slate-100">
-          <Filter className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400" />
+          <Filter className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400" />
           <span>{isEn ? 'Map Query (Filter)' : 'Filter Kondisi (Query)'}</span>
         </span>
         {expanded ? (
@@ -110,7 +110,7 @@ export const MapQuerySection: React.FC<MapQuerySectionProps> = ({
                 onClick={() => handleTargetChange(t)}
                 className={`py-1 rounded border text-[10.5px] font-semibold transition-colors cursor-pointer ${
                   target === t
-                    ? 'border-[#0E7490] dark:border-cyan-500 bg-cyan-50 dark:bg-cyan-950/60 text-[#0E7490] dark:text-cyan-300'
+                    ? 'border-[#0B6E8C] dark:border-cyan-500 bg-cyan-50 dark:bg-cyan-950/60 text-[#0B6E8C] dark:text-cyan-300'
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
                 }`}
               >
@@ -184,7 +184,7 @@ export const MapQuerySection: React.FC<MapQuerySectionProps> = ({
               data-testid="map-query-apply-btn"
               disabled={queryResult.missingSimulation}
               onClick={handleApply}
-              className="flex-1 py-1 px-2 rounded bg-[#0E7490] hover:bg-[#0c627a] disabled:opacity-50 text-white font-semibold text-[10.5px] transition-colors cursor-pointer disabled:cursor-not-allowed"
+              className="flex-1 py-1 px-2 rounded bg-[#0B6E8C] hover:bg-[#0c627a] disabled:opacity-50 text-white font-semibold text-[10.5px] transition-colors cursor-pointer disabled:cursor-not-allowed"
             >
               {isEn
                 ? `Highlight (${queryResult.matchedIds.length})`
@@ -230,7 +230,7 @@ export const MapQuerySection: React.FC<MapQuerySectionProps> = ({
                   }}
                   className="w-full px-2 py-1 flex items-center justify-between gap-2 text-[10.5px] font-mono tabular-nums hover:bg-cyan-50/70 dark:hover:bg-cyan-950/40 text-left cursor-pointer"
                 >
-                  <span className="font-semibold text-[#0E7490] dark:text-cyan-400">{m.id}</span>
+                  <span className="font-semibold text-[#0B6E8C] dark:text-cyan-400">{m.id}</span>
                   <span className="text-slate-600 dark:text-slate-300">
                     {m.value.toFixed(2)}
                     {activeMetricMeta?.unit ? ` ${activeMetricMeta.unit}` : ''}

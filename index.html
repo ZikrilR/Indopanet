@@ -1,25 +1,175 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" prefix="og: https://ogp.me/ns#">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Indopanet — Simulasi Hidrolika Jaringan Air Minum Indonesia (© ZeecDev)</title>
+    <title>Indopanet — Simulasi Hidrolika EPANET 2.2 Indonesia</title>
     <meta
       name="description"
-      content="Indopanet adalah aplikasi pemodelan dan simulasi hidrolika serta kualitas air jaringan distribusi air minum wilayah Indonesia berbasis EPANET 2.2 WASM & SRTM DEM. 100% Lokal & Gratis oleh ZeecDev (MIT)."
+      content="Modelkan dan simulasikan jaringan air minum Indonesia dengan EPANET 2.2 WASM, DEM SRTM, peta GIS, dan ekspor laporan. Gratis & 100% lokal di browser."
     />
-    <meta property="og:title" content="Indopanet — Simulasi Hidrolika Jaringan Air Minum Indonesia" />
+    <meta
+      name="keywords"
+      content="Indopanet, EPANET Indonesia, simulasi hidrolika, jaringan air minum, PDAM, SPAM, pipa air bersih, analisis tekanan pipa, EPANET 2.2 WASM, GIS air minum, DEM SRTM Indonesia, software pipa air"
+    />
+    <meta name="author" content="ZeecDev" />
+    <meta name="application-name" content="Indopanet" />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+    />
+    <meta name="googlebot" content="index, follow" />
+
+    <!-- Penargetan Bahasa & Wilayah Indonesia -->
+    <meta name="language" content="Indonesian" />
+    <meta name="content-language" content="id-ID" />
+    <meta http-equiv="content-language" content="id-ID" />
+    <meta name="geo.region" content="ID" />
+    <meta name="geo.country" content="ID" />
+    <meta name="geo.placename" content="Indonesia" />
+    <meta name="distribution" content="local" />
+
+    <!-- OpenGraph Social Cards (WhatsApp, Facebook, LinkedIn, Telegram) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Indopanet" />
+    <meta property="og:locale" content="id_ID" />
+    <meta property="og:title" content="Indopanet — Simulasi Hidrolika EPANET 2.2 Indonesia" />
     <meta
       property="og:description"
-      content="Simulasi hidrolika & kualitas air EPANET 2.2 di browser dan aplikasi PWA untuk jaringan air minum Indonesia. 100% lokal tanpa login dan tanpa cloud."
+      content="Modelkan dan simulasikan jaringan air minum Indonesia dengan EPANET 2.2 WASM, DEM SRTM, peta GIS, dan ekspor laporan. Gratis & 100% lokal di browser."
     />
-    <meta property="og:type" content="website" />
+    <meta property="og:image" content="./images/og-indopanet.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta
-      property="og:image"
-      content="./assets/aistudio/Gemini_Generated_Image_spnpykspnpykspnp_cb552498.png"
+      property="og:image:alt"
+      content="Indopanet — Simulasi Hidrolika EPANET 2.2 Indonesia dengan Peta GIS dan DEMNAS/SRTM"
     />
+
+    <!-- Twitter / X Cards -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#0E7490" />
+    <meta name="twitter:title" content="Indopanet — Simulasi Hidrolika EPANET 2.2 Indonesia" />
+    <meta
+      name="twitter:description"
+      content="Modelkan dan simulasikan jaringan air minum Indonesia dengan EPANET 2.2 WASM, DEM SRTM, peta GIS, dan ekspor laporan. Gratis & 100% lokal di browser."
+    />
+    <meta name="twitter:image" content="./images/og-indopanet.jpg" />
+    <meta
+      name="twitter:image:alt"
+      content="Indopanet — Simulasi Hidrolika EPANET 2.2 Indonesia dengan Peta GIS dan DEMNAS/SRTM"
+    />
+
+    <!-- Canonical, hreflang id-ID, og:url & absolute image URL resolver -->
+    <script>
+      (function () {
+        try {
+          var origin = window.location.origin;
+          var canonicalUrl = origin + window.location.pathname;
+          var head = document.head;
+          if (!head || !origin || origin === 'null') return;
+
+          var canonical = document.createElement('link');
+          canonical.rel = 'canonical';
+          canonical.href = canonicalUrl;
+          head.appendChild(canonical);
+
+          var altId = document.createElement('link');
+          altId.rel = 'alternate';
+          altId.hreflang = 'id-ID';
+          altId.href = canonicalUrl;
+          head.appendChild(altId);
+
+          var ogUrl = document.createElement('meta');
+          ogUrl.setAttribute('property', 'og:url');
+          ogUrl.content = canonicalUrl;
+          head.appendChild(ogUrl);
+
+          var absImg = new URL('./images/og-indopanet.jpg', canonicalUrl).href;
+          var ogImg = head.querySelector('meta[property="og:image"]');
+          if (ogImg) ogImg.content = absImg;
+          var twImg = head.querySelector('meta[name="twitter:image"]');
+          if (twImg) twImg.content = absImg;
+        } catch (e) {}
+      })();
+    </script>
+
+    <!-- Schema.org Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "Indopanet",
+            "alternateName": "Indopanet EPANET 2.2 Indonesia",
+            "applicationCategory": "EngineeringApplication",
+            "operatingSystem": "All",
+            "inLanguage": "id-ID",
+            "isAccessibleForFree": true,
+            "description": "Modelkan dan simulasikan jaringan distribusi air minum Indonesia dengan EPANET 2.2 WASM, DEM SRTM/DEMNAS, peta GIS, dan ekspor laporan. Gratis & 100% lokal di browser.",
+            "areaServed": {
+              "@type": "Country",
+              "name": "Indonesia",
+              "identifier": "ID"
+            },
+            "audience": {
+              "@type": "Audience",
+              "audienceType": "Insinyur Air Minum, PDAM, SPAM, Konsultan Teknik, Mahasiswa Teknik Lingkungan & Sipil Indonesia"
+            },
+            "author": {
+              "@type": "Organization",
+              "name": "ZeecDev"
+            },
+            "license": "https://opensource.org/licenses/MIT",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "IDR"
+            },
+            "featureList": [
+              "Simulasi hidrolika dan kualitas air berbasis EPANET 2.2 WASM langsung di browser",
+              "Integrasi elevasi DEMNAS/SRTM Indonesia dan proyeksi koordinat WGS84 / UTM",
+              "Peta GIS interaktif, profil ketinggian (HGL), heatmap tekanan, dan edit simpul pipa",
+              "Audit standar SPAM/PDAM, perbandingan skenario, dan analisis keandalan jaringan",
+              "Impor dan ekspor berkas INP, GeoJSON, DXF, KML/KMZ, Excel, dan laporan PDF"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "inLanguage": "id-ID",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Apa itu Indopanet?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Indopanet adalah aplikasi web dan PWA buatan ZeecDev untuk pemodelan serta simulasi hidrolika dan kualitas air jaringan distribusi air minum wilayah Indonesia berbasis EPANET 2.2 WASM."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Apakah Indopanet gratis dan mendukung data lokal?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Ya, Indopanet gratis di bawah lisensi MIT dan bekerja 100% lokal di browser tanpa wajib login atau mengunggah data jaringan ke server eksternal."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Format file dan elevasi apa saja yang didukung Indopanet?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Indopanet mendukung impor/ekspor EPANET (.inp), GeoJSON, DXF, KML/KMZ, Excel, dan PDF, serta mendukung sinkronisasi elevasi DEMNAS/SRTM Indonesia dengan proyeksi WGS84 dan UTM."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
+    <meta name="theme-color" content="#0B6E8C" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -43,6 +193,13 @@
     />
   </head>
   <body class="bg-[#F4F7FA] text-slate-900 dark:bg-[#070B12] dark:text-slate-100 antialiased selection:bg-cyan-600/20 selection:text-cyan-800 dark:selection:text-cyan-300">
+    <noscript>
+      <main style="max-width:720px;margin:0 auto;padding:32px 20px;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;line-height:1.6;">
+        <h1>Indopanet — Simulasi Hidrolika EPANET 2.2 Indonesia</h1>
+        <p>Indopanet adalah aplikasi pemodelan dan simulasi hidrolika serta kualitas air jaringan distribusi air minum untuk wilayah Indonesia berbasis EPANET 2.2 WASM, DEM SRTM/DEMNAS, dan peta GIS interaktif.</p>
+        <p>Aktifkan JavaScript di browser Anda untuk menjalankan simulasi tekanan, aliran, profil HGL, audit SPAM/PDAM, serta impor dan ekspor berkas INP, GeoJSON, DXF, KML/KMZ, Excel, dan PDF secara lokal.</p>
+      </main>
+    </noscript>
     <div id="root"></div>
     <script>
       (function () {

@@ -83,7 +83,7 @@ const SensorCoverageSvg: React.FC<{
             ? 'Cumulative Sensor Coverage Curve (%)'
             : 'Kurva Cakupan Kumulatif Sensor (%)'}
         </span>
-        <span className="font-mono text-[#0E7490] dark:text-cyan-400">
+        <span className="font-mono text-[#0B6E8C] dark:text-cyan-400">
           {fmtNum(sensors[sensors.length - 1].cumulativeCoveragePct, 1, isEn)}%
         </span>
       </div>
@@ -99,11 +99,11 @@ const SensorCoverageSvg: React.FC<{
             </g>
           );
         })}
-        <path d={areaD} fill="#0e7490" fillOpacity="0.12" />
-        <path d={lineD} fill="none" stroke="#0e7490" strokeWidth="2" strokeLinejoin="round" />
+        <path d={areaD} fill="#0B6E8C" fillOpacity="0.12" />
+        <path d={lineD} fill="none" stroke="#0B6E8C" strokeWidth="2" strokeLinejoin="round" />
         {sensors.map((s) => (
           <g key={s.nodeId}>
-            <circle cx={toX(s.rank)} cy={toY(s.cumulativeCoveragePct)} r="3.5" fill="#0e7490" stroke="#ffffff" strokeWidth="1.2" />
+            <circle cx={toX(s.rank)} cy={toY(s.cumulativeCoveragePct)} r="3.5" fill="#0B6E8C" stroke="#ffffff" strokeWidth="1.2" />
             <text x={toX(s.rank)} y={h - 6} fontSize="8" fill="#475569" textAnchor="middle">
               S{s.rank}
             </text>
@@ -191,13 +191,13 @@ export const DmaSensorReportContent: React.FC<DmaSensorReportContentProps> = ({
             {report.effectiveDmaCount}
           </div>
         </div>
-        <div className="rounded-md border border-sky-200/80 dark:border-cyan-900/60 bg-sky-50/40 dark:bg-cyan-950/25 px-2.5 py-1.5 min-w-0">
-          <div className="text-[10px] text-[#0E7490] dark:text-cyan-300 truncate">
+        <div className="rounded-md border border-slate-200 dark:border-cyan-900/60 bg-slate-50/80 dark:bg-cyan-950/25 px-2.5 py-1.5 min-w-0">
+          <div className="text-[10px] text-[#0B6E8C] dark:text-cyan-300 truncate">
             {isEn ? 'Inlet Flow Meters' : 'Meter Induk (Inlet)'}
           </div>
           <div
             data-testid="dma-inlet-kpi"
-            className="font-mono font-bold text-[#0E7490] dark:text-cyan-200 tabular-nums text-[13px]"
+            className="font-mono font-bold text-[#0B6E8C] dark:text-cyan-200 tabular-nums text-[13px]"
           >
             {report.inletMeters.length}
           </div>
@@ -288,7 +288,7 @@ export const DmaSensorReportContent: React.FC<DmaSensorReportContentProps> = ({
               type="checkbox"
               checked={includePolygons}
               onChange={(e) => setIncludePolygons(e.target.checked)}
-              className="accent-[#0E7490] rounded"
+              className="accent-[#0B6E8C] rounded"
             />
             <span>{isEn ? 'Create map zone polygons' : 'Buat poligon DMA di peta'}</span>
           </label>
@@ -300,7 +300,7 @@ export const DmaSensorReportContent: React.FC<DmaSensorReportContentProps> = ({
               type="button"
               data-testid="dma-apply-tags-btn"
               onClick={handleApplyTags}
-              className="px-2.5 py-1 rounded bg-[#0E7490] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold flex items-center gap-1 text-[11px] cursor-pointer"
+              className="px-2.5 py-1 rounded bg-[#0B6E8C] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold flex items-center gap-1 text-[11px] cursor-pointer"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>{isEn ? 'Apply DMA Tags' : 'Terapkan Tag DMA'}</span>
@@ -356,7 +356,7 @@ export const DmaSensorReportContent: React.FC<DmaSensorReportContentProps> = ({
 
         <div className="lg:col-span-7 rounded-md border border-slate-200 dark:border-slate-800 overflow-x-auto">
           <div className="px-2.5 py-1 bg-[#F4F7FA] dark:bg-[#090E17] border-b border-slate-200 dark:border-slate-800 font-semibold text-[11px] text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-            <GitBranch className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400" />
+            <GitBranch className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400" />
             <span>{isEn ? 'DMA Sector Summary' : 'Ringkasan Sektor DMA'}</span>
           </div>
           <table className="w-full text-left border-collapse text-[10.5px] tabular-nums">
@@ -446,7 +446,7 @@ export const DmaSensorReportContent: React.FC<DmaSensorReportContentProps> = ({
                       <button
                         type="button"
                         onClick={() => onJumpToAsset('link', b.linkId)}
-                        className="text-[#0E7490] dark:text-cyan-400 underline hover:opacity-80 cursor-pointer"
+                        className="text-[#0B6E8C] dark:text-cyan-400 underline hover:opacity-80 cursor-pointer"
                       >
                         {b.linkId}
                       </button>
@@ -463,7 +463,7 @@ export const DmaSensorReportContent: React.FC<DmaSensorReportContentProps> = ({
                     <span
                       className={
                         b.role === 'inlet-meter'
-                          ? 'text-[#0E7490] dark:text-cyan-300 font-semibold'
+                          ? 'text-[#0B6E8C] dark:text-cyan-300 font-semibold'
                           : b.role === 'existing-valve'
                             ? 'text-indigo-700 dark:text-indigo-300 font-medium'
                             : 'text-amber-700 dark:text-amber-300 font-medium'
@@ -526,7 +526,7 @@ export const DmaSensorReportContent: React.FC<DmaSensorReportContentProps> = ({
                     <button
                       type="button"
                       onClick={() => onJumpToAsset('node', s.nodeId)}
-                      className="inline-flex items-center gap-1 text-[#0E7490] dark:text-cyan-400 underline hover:opacity-80 cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[#0B6E8C] dark:text-cyan-400 underline hover:opacity-80 cursor-pointer"
                     >
                       <MapPin className="w-3 h-3" />
                       <span>{s.nodeId}</span>

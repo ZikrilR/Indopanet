@@ -210,7 +210,6 @@ export function computeJenksBreaks(sortedValues: number[], classes: number): num
       }
     }
     lowerClassLimits[l][1] = 1;
-    varianceCombinations[l][1] = varianceCombinations[l][1];
     // Set single-class variance properly
     const totalSumSq = sumSq - (sum * sum) / w;
     varianceCombinations[l][1] = Math.max(0, totalSumSq);

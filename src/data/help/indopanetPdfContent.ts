@@ -48,7 +48,7 @@ export const PDF_PREFACE_SECTIONS: PdfSectionBlock[] = [
     paragraphs: [
       'Indopanet adalah aplikasi web dan PWA untuk menggambar serta mensimulasikan jaringan distribusi air minum (SPAM/PDAM). Mesin hitungnya memakai US EPA EPANET 2.2 WebAssembly yang jalan langsung di browser. Anda tidak perlu install software desktop yang berat, dan data jaringan tidak pernah dikirim ke server luar.',
       'Buku ini saya tulis buat pemula yang baru pertama kali menyentuh model pipa, tapi tetap enak dipakai teman-teman teknis PDAM, konsultan, mahasiswa, maupun operator lapangan. Bahasanya sengaja dibuat lurus saja—dari menggambar jaringan pertama di peta Indonesia sampai membaca laporan multi-zona.',
-      'Semua screenshot, angka hasil simulasi EPANET 2.2, daftar pintasan keyboard, dan 50 tips Maskot AI di sini diambil langsung dari Indopanet versi terbaru. Jadi tombol dan menu yang Anda baca sama persis dengan yang muncul di layar.',
+      'Semua screenshot, angka hasil simulasi EPANET 2.2, daftar pintasan keyboard, dan 100 tips Maskot AI di sini diambil langsung dari Indopanet versi terbaru. Jadi tombol dan menu yang Anda baca sama persis dengan yang muncul di layar.',
     ],
     callout: {
       title: 'Cara Enak Mulai Belajar',
@@ -61,7 +61,7 @@ export const PDF_PREFACE_SECTIONS: PdfSectionBlock[] = [
         ['Bagian 0', 'Pengantar & Dasar Hidrolika Air Minum', 'Memahami Head, Tekanan, Debit, Kecepatan, Rumus Gesekan, DDA vs PDA, EPS & UTM NKRI'],
         ['Bagian 1', '11 Modul Kerja Indopanet Lengkap', 'Bahas habis tiap menu, inputan, dropdown, screenshot berpenanda kotak merah & solusi error'],
         ['Bagian 2', 'Fitur Terbaru & Mode Perangkat', 'Mode Gelap/Terang otomatis, tombol Sinkron mandiri, layar animasi GIF & Mode Sentuh Tablet/HP'],
-        ['Bagian 3', 'Indopanet AI Agent & 50 Tips Maskot', 'Cara memberi perintah yang jelas, pipa ikut jalan bebas silang, SR 100% & animasi mood'],
+        ['Bagian 3', 'Indopanet AI Agent & 100 Tips Maskot', 'Cara memberi perintah yang jelas, pipa ikut jalan bebas silang, SR 100% & animasi mood'],
         ['Bagian 4', '15 Contoh Hasil Simulasi Nyata', 'Data aktual EPANET 2.2 WASM (#01 s.d. #15) lengkap dengan KPI, tabel node/pipa & EPS'],
         ['Bagian 5', '12 Latihan Praktik Pemula–Lanjutan', 'Buku kerja urut yang melatih seluruh fitur dan setiap input di Indopanet'],
         ['Bagian 6', 'Referensi Cepat, Checklist & Glosarium', '20 pintasan keyboard, kode error EPANET, 25 cek QC PDAM, 20 FAQ & glosarium A–Z'],
@@ -714,7 +714,7 @@ export const PDF_EXERCISES: PdfExercise[] = [
     steps: [
       { title: 'Uji Skrip Otomasi JS', detail: 'Buka Panel Kiri > ikon ketiga (Skrip). Ketik "cari pipa kecepatan > 1.0 m/s" di Asisten Bahasa Natural lalu klik "Buat", atau pilih salah satu dari 17 Contoh Skrip lalu klik "Jalankan". Periksa hasilnya di Panel Bawah > Output Skrip.' },
       { title: 'Uji Pembangunan Model GIS', detail: 'Buka Menu Berkas > Impor > Pembangunan model (GIS). Pelajari 4 tahapnya: Pengaturan → Sumber data → Lapisan & Filter → Pemetaan Atribut & DEM.' },
-      { title: 'Uji Indopanet AI Agent', detail: 'Buka AI Agent di toolbar atas (perhatikan 50 tips Maskot yang berganti tiap 10 detik). Ketik: "Buatkan jaringan distribusi di Medan dengan 1 reservoir, 4 junction, 5 pipa, dan 6 pelanggan lalu simulasikan".' },
+      { title: 'Uji Indopanet AI Agent', detail: 'Buka AI Agent di toolbar atas (perhatikan 100 tips Maskot yang berganti tiap 10 detik). Ketik: "Buatkan jaringan distribusi di Medan dengan 1 reservoir, 4 junction, 5 pipa, dan 6 pelanggan lalu simulasikan".' },
       { title: 'Beri umpan balik & cek Tinjauan Jaringan', detail: 'Klik jempol bawah pada salah satu jawaban penjelasan jika ingin melihat AI Agent mengobservasi ulang fitur Indopanet dan menyajikan alternatif jawaban. Periksa Tinjauan Jaringan untuk memverifikasi 0 error.' },
       { title: 'Ekspor paket laporan lengkap', detail: 'Buka Menu Berkas > Ekspor dan unduh Workbook Excel (.xlsx), EPANET (.inp), Data Aset GeoJSON, serta simpan master proyek (.idpnet.json).' },
     ],
@@ -864,7 +864,7 @@ export const PDF_FAQS: PdfFaqEntry[] = [
   { question: 'Bagaimana cara menyambungkan 100+ data pelanggan dari Excel?', answer: 'Simpan tabel Excel sebagai CSV (berisi kolom ID, Nama, Lat, Lng, dan Pemakaian m³/bulan), lalu buka Menu Berkas > Impor > Titik Pelanggan dan jalankan Alokasi.' },
   { question: 'Apa fungsi tombol jempol bawah di Indopanet AI Agent?', answer: 'Bila jawaban dirasa kurang pas, tekan jempol bawah. Ekspresi Maskot berubah menyesuaikan mood lalu sistem mengobservasi ulang seluruh tool Indopanet untuk memberikan jawaban alternatif.' },
   { question: 'Kenapa pipa buatan AI Agent kadang terlihat berbelok mengikuti jalan?', answer: 'AI Agent menyusun titik belok (vertices) mengikuti rute jalan nyata agar pipa rapi, tidak saling menimpa, dan panjangnya sesuai jarak di lapangan.' },
-  { question: 'Berapa jumlah tips pada Maskot Indopanet dan kapan berganti?', answer: 'Terdapat 50 tips praktis (1/50 s.d. 50/50) yang berganti otomatis setiap 10 detik, mencakup ide perintah gambar jaringan, analisis hidrolika, hingga fitur lanjutan.' },
+  { question: 'Berapa jumlah tips pada Maskot Indopanet dan kapan berganti?', answer: 'Terdapat 100 tips praktis (1/100 s.d. 100/100) yang berganti otomatis setiap 10 detik, mencakup ide perintah gambar jaringan, analisis hidrolika, hingga fitur lanjutan.' },
   { question: 'Apakah Indopanet mendukung ekspor ke Excel dan QGIS?', answer: 'Ya! Buka Menu Berkas > Ekspor untuk mengunduh Workbook Excel multi-sheet (.xlsx), hasil CSV, Data Aset GeoJSON (untuk QGIS/ArcGIS), atau file EPANET (.inp).' },
   { question: 'File .inp lama saya muncul di tengah laut Afrika (0,0). Bagaimana memperbaikinya?', answer: 'Gunakan fitur Georeferensi (Menu Berkas > Impor > Georeferensi) dan pilih tab Konversi UTM Wilayah atau 1-Titik Jangkar untuk memindahkannya ke lokasi asli di Indonesia.' },
   { question: 'Bagaimana cara mempercepat editing 50 pipa sekaligus?', answer: 'Tekan huruf M (Pilih Area), gambar poligon mengelilingi area yang diinginkan, lalu ubah diameter, material, kekasaran, atau elevasi serentak di Panel Kanan.' },

@@ -6,7 +6,7 @@ import {
   readBinary,
   Workspace,
 } from 'epanet-js';
-import {
+import type {
   FireFlowNodeResult,
   HydraulicNetwork,
   LinkResult,
@@ -14,16 +14,16 @@ import {
   SimulationResult,
   SimulationSummary,
   TimestepResult,
-} from './types';
+} from './types.ts';
 import {
   analyzeHydraulicConnectivity,
   exportToInp,
   isValidPumpHeadCurve,
   resolvePumpCurvePoints,
-} from './inpExporter';
-import { formatHourLabel, getUnitConversion } from './units';
-import { analyzeEpanetReport } from './reportDiagnostics';
-import { getTranslations, Language } from '../i18n/translations';
+} from './inpExporter.ts';
+import { formatHourLabel, getUnitConversion } from './units.ts';
+import { analyzeEpanetReport } from './reportDiagnostics.ts';
+import { getTranslations, type Language } from '../i18n/translations.ts';
 
 export const DEFAULT_BATCH_RECYCLE_THRESHOLD = 25;
 
@@ -358,6 +358,16 @@ export async function runEpanetWasmCore(
   const project = new Project(ws);
 
   const stepHours = Math.max(network.options.hydraulicTimestepHours || 1, 1 / 60);
+  const reportStepHours = Math.max(
+    1 / 60,
+    Number.isFinite(network.options.reportTimestepHours) && (network.options.reportTimestepHours ?? 0) > 0
+      ? (network.options.reportTimestepHours as number)
+      : stepHours
+  );
+  const reportStartHours = Math.max(
+    0,
+    Number.isFinite(network.options.reportStartHours) ? (network.options.reportStartHours as number) : 0
+  );
   const totalSteps = Math.max(1, Math.floor((network.options.durationHours || 0) / stepHours) + 1);
   const maxHydraulicSteps = Math.max(2000, totalSteps * 8);
   const maxQualitySteps = Math.max(20000, totalSteps * 120);
@@ -547,7 +557,7 @@ export async function runEpanetWasmCore(
     let totalPumpEnergyKwh = 0;
 
     for (let pIdx = 0; pIdx < periods; pIdx++) {
-      const timeHours = pIdx * stepHours;
+      const timeHours = reportStartHours + pIdx * reportStepHours;
       const nodeResults: Record<string, NodeResult> = {};
       let totalDemand = 0;
       let totalSupply = 0;
@@ -656,7 +666,7 @@ export async function runEpanetWasmCore(
       }
 
       if (totalDemand > peakDemand) peakDemand = totalDemand;
-      totalPumpEnergyKwh += totalPumpKw * stepHours;
+      totalPumpEnergyKwh += totalPumpKw * reportStepHours;
 
       const stat = stepStats[pIdx] ?? stepStats[stepStats.length - 1] ?? { iterations: 0, maxHeadError: 0 };
 
@@ -746,7 +756,13 @@ export async function runEpanetWasmCore(
       maxVelocityLinkId: globalMaxVLink,
       totalDemandPeak: peakDemand,
       totalPumpEnergyKwh,
-      dailyEnergyCost: totalPumpEnergyKwh * (network.options.energyCostPerKwh || 1445),
+      dailyEnergyCost:
+        totalPumpEnergyKwh *
+        (typeof network.options.energyCostPerKwh === 'number' &&
+        Number.isFinite(network.options.energyCostPerKwh) &&
+        network.options.energyCostPerKwh >= 0
+          ? network.options.energyCostPerKwh
+          : 1445),
       negativePressureNodes: negArr,
       convergedAllSteps: !hasErrors,
     };

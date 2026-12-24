@@ -19,7 +19,13 @@ function authorizePath(filePath) {
 function isSupportedModelArg(arg) {
   if (!arg || arg.startsWith('-')) return false;
   const lower = arg.toLowerCase();
-  return lower.endsWith('.inp') || lower.endsWith('.json') || lower.endsWith('.geojson') || lower.endsWith('.ejsdb');
+  return (
+    lower.endsWith('.inp') ||
+    lower.endsWith('.indopanet') ||
+    lower.endsWith('.json') ||
+    lower.endsWith('.geojson') ||
+    lower.endsWith('.ejsdb')
+  );
 }
 
 function readModelFilePayload(filePath) {
@@ -101,13 +107,14 @@ function createMainWindow() {
 }
 
 ipcMain.handle('indopanet:open-file', async () => {
-  const res = await dialog.showOpenDialog(mainWindow, {
+  const parentWin = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+  const res = await dialog.showOpenDialog(parentWin, {
     title: 'Buka Proyek Indopanet atau Model EPANET (.inp)',
     properties: ['openFile'],
     filters: [
-      { name: 'Indopanet & EPANET Files', extensions: ['inp', 'json', 'geojson', 'ejsdb'] },
+      { name: 'Indopanet & EPANET Files', extensions: ['inp', 'indopanet', 'json', 'geojson', 'ejsdb'] },
       { name: 'EPANET Input (.inp)', extensions: ['inp'] },
-      { name: 'Indopanet Project (.idpnet.json)', extensions: ['json'] },
+      { name: 'Indopanet Project (.indopanet / .idpnet.json)', extensions: ['indopanet', 'json'] },
     ],
   });
   if (res.canceled || !res.filePaths[0]) return { canceled: true };
@@ -122,7 +129,8 @@ ipcMain.handle('indopanet:save-file', async (_event, opts) => {
   let targetPath = resolvedExisting && authorizedPaths.has(resolvedExisting) ? resolvedExisting : null;
 
   if (!targetPath) {
-    const res = await dialog.showSaveDialog(mainWindow, {
+    const parentWin = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+    const res = await dialog.showSaveDialog(parentWin, {
       title: 'Simpan Berkas Indopanet',
       defaultPath: suggestedName || 'jaringan_indopanet.idpnet.json',
       filters: [

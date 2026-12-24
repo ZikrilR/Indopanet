@@ -74,7 +74,7 @@ const PlnHourlyChartSvg: React.FC<{
             Baseline
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2 rounded-sm bg-[#0E7490]" />
+            <span className="w-2.5 h-2 rounded-sm bg-[#0B6E8C]" />
             {isEn ? 'Selected' : 'Terpilih'}
           </span>
         </span>
@@ -105,7 +105,7 @@ const PlnHourlyChartSvg: React.FC<{
                 y={padT + ph - sh}
                 width={slotW * 0.34}
                 height={sh}
-                fill="#0e7490"
+                fill="#0B6E8C"
                 rx="1"
               />
               {i % 3 === 0 && (
@@ -245,11 +245,11 @@ export const PumpSchedulerSection: React.FC<PumpSchedulerSectionProps> = ({
   return (
     <div
       data-testid="pump-scheduler-section"
-      className="rounded-lg border border-sky-200/80 dark:border-sky-900/70 bg-sky-50/40 dark:bg-slate-900/50 p-3 space-y-2.5"
+      className="rounded-lg border border-slate-200 dark:border-sky-900/70 bg-slate-50/80 dark:bg-slate-900/50 p-3 space-y-2.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Clock className="w-4 h-4 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+          <Clock className="w-4 h-4 text-[#0B6E8C] dark:text-cyan-400 shrink-0" />
           <div>
             <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">
               {isEn
@@ -277,7 +277,7 @@ export const PumpSchedulerSection: React.FC<PumpSchedulerSectionProps> = ({
             type="button"
             data-testid="pump-sched-run-btn"
             onClick={() => void handleRun()}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded text-[11px] font-semibold bg-[#0E7490] hover:bg-[#0c627a] text-white"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded text-[11px] font-semibold bg-[#0B6E8C] hover:bg-[#0c627a] text-white"
           >
             <Play className="w-3 h-3" />
             <span>{isEn ? 'Optimize PLN Schedule' : 'Optimalkan Jadwal PLN'}</span>

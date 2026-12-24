@@ -664,11 +664,15 @@ export async function searchIndonesianRegionsOnline(
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 3500);
-    const resp = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=id&limit=12&accept-language=id&q=${encodeURIComponent(q)}`,
-      { signal: controller.signal, headers: { Accept: 'application/json' } }
-    );
-    clearTimeout(timeout);
+    let resp: Response;
+    try {
+      resp = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=id&limit=12&accept-language=id&q=${encodeURIComponent(q)}`,
+        { signal: controller.signal, headers: { Accept: 'application/json' } }
+      );
+    } finally {
+      clearTimeout(timeout);
+    }
     if (!resp.ok) return localMatches;
     const rows = (await resp.json()) as NominatimRawRow[];
     const remote = rows

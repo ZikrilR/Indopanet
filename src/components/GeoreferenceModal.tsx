@@ -141,10 +141,10 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'Georeference Network Coordinates' : 'Georeferensi Koordinat Jaringan (.inp)'}
-      className="fixed inset-0 z-[910] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
+      className="fixed inset-0 z-[910] bg-slate-950/60 flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden text-xs">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-sky-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/70 flex items-center justify-between gap-2 shrink-0">
+      <div className="bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden text-xs">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/70 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <Compass className="w-4 h-4 text-sky-600 dark:text-cyan-400 shrink-0" />
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
@@ -163,7 +163,7 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {/* Mode Tabs */}
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 bg-sky-50 dark:bg-slate-950 p-1 rounded-lg border border-sky-200/70 dark:border-slate-800">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 bg-sky-50 dark:bg-slate-950 p-1 rounded-lg border border-slate-200 dark:border-slate-800">
             {[
               { id: 'utm-convert' as const, label: isEn ? 'Regional UTM Zone' : 'Konversi UTM Wilayah' },
               { id: 'anchor-1pt' as const, label: isEn ? '1-Point Anchor' : '1-Titik Jangkar' },
@@ -177,7 +177,7 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
                 className={`sm:flex-1 px-2.5 py-1.5 rounded-md font-medium transition-colors text-center truncate ${
                   mode === t.id
                     ? 'bg-sky-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
                 }`}
               >
                 {t.label}
@@ -194,7 +194,7 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
           ) : (
             <>
               {mode === 'utm-convert' && (
-                <div className="space-y-3 p-3 rounded-lg bg-sky-50/50 dark:bg-slate-950/50 border border-sky-200/70 dark:border-slate-800">
+                <div className="space-y-3 p-3 rounded-lg bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800">
                   <div>
                     <label className="block text-[11px] font-semibold text-sky-900 dark:text-cyan-300 mb-1">
                       {isEn ? 'Select Indonesian Regional UTM Zone' : 'Pilih Zona UTM Wilayah NKRI'}
@@ -203,7 +203,7 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
                       aria-label={isEn ? 'Select Regional UTM Zone' : 'Pilih Zona UTM Wilayah'}
                       value={utmZoneId}
                       onChange={(e) => setUtmZoneId(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-sky-200 dark:border-slate-700 rounded"
+                      className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
                     >
                       {INDONESIAN_UTM_ZONES.map((z) => (
                         <option key={z.id} value={z.id}>
@@ -382,7 +382,7 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
 
               {mode === 'affine-2pt' && (
                 <div className="space-y-3">
-                  <div className="p-3 rounded-lg bg-sky-50/50 dark:bg-slate-950/50 border border-sky-200/70 dark:border-slate-800 space-y-2">
+                  <div className="p-3 rounded-lg bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 space-y-2">
                     <div className="font-semibold text-sky-900 dark:text-cyan-300 flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5" />
                       <span>{isEn ? 'Control Point 1' : 'Titik Kontrol 1'}</span>
@@ -417,7 +417,7 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="p-3 rounded-lg bg-sky-50/50 dark:bg-slate-950/50 border border-sky-200/70 dark:border-slate-800 space-y-2">
+                  <div className="p-3 rounded-lg bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 space-y-2">
                     <div className="font-semibold text-sky-900 dark:text-cyan-300 flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5" />
                       <span>{isEn ? 'Control Point 2' : 'Titik Kontrol 2'}</span>

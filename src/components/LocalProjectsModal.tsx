@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   FileCode2,
   FolderOpen,
@@ -46,6 +46,16 @@ export const LocalProjectsModal: React.FC<LocalProjectsModalProps> = ({
   onImportInpClick,
 }) => {
   const { lang } = useI18n();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const isId = lang === 'id';
@@ -55,10 +65,13 @@ export const LocalProjectsModal: React.FC<LocalProjectsModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={isId ? 'Manajer Proyek Lokal Indopanet' : 'Indopanet Local Project Manager'}
-      className="fixed inset-0 z-[1000] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-[1000] bg-slate-950/55 flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-sky-50/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800/80 rounded-xl shadow-2xl w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-sky-200/80 dark:border-sky-900/60 bg-gradient-to-r from-sky-100/90 to-cyan-50/90 dark:from-slate-950/90 dark:to-sky-950/40 flex items-center justify-between gap-2 shrink-0">
+      <div className="bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-[#F3F6FA] dark:bg-[#0B1422] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <IndopanetLogo className="w-6 h-7 shrink-0" />
             <div className="min-w-0">
@@ -84,7 +97,7 @@ export const LocalProjectsModal: React.FC<LocalProjectsModalProps> = ({
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5 bg-white/80 dark:bg-slate-900/80">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="border border-sky-200/80 dark:border-sky-800/60 bg-sky-50/50 dark:bg-slate-950/50 rounded-lg p-3.5 space-y-2.5">
+            <div className="border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-950/50 rounded-lg p-3.5 space-y-2.5">
               <div className="flex items-center justify-between text-xs font-semibold text-slate-800 dark:text-slate-200">
                 <span>{isId ? 'Proyek Aktif Saat Ini' : 'Current Active Project'}</span>
                 {activeLocalFileName && (
@@ -98,7 +111,7 @@ export const LocalProjectsModal: React.FC<LocalProjectsModalProps> = ({
                 value={currentProjectName}
                 onChange={(e) => onRenameCurrentProject(e.target.value)}
                 aria-label={isId ? 'Nama Proyek Aktif' : 'Active Project Name'}
-                className="w-full px-3 py-1.5 text-sm font-medium bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700 rounded-md"
+                className="w-full px-3 py-1.5 text-sm font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md"
               />
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -112,14 +125,14 @@ export const LocalProjectsModal: React.FC<LocalProjectsModalProps> = ({
                 <button
                   type="button"
                   onClick={onSaveAsLocalFile}
-                  className="px-3 py-1.5 text-xs font-medium bg-white dark:bg-slate-800 border border-sky-200 dark:border-slate-700 hover:bg-sky-50 dark:hover:bg-slate-700 rounded-md"
+                  className="px-3 py-1.5 text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100/80 dark:hover:bg-slate-700 rounded-md"
                 >
                   {isId ? 'Simpan Sebagai...' : 'Save As...'}
                 </button>
               </div>
             </div>
 
-            <div className="border border-sky-200/80 dark:border-sky-800/60 bg-sky-50/50 dark:bg-slate-950/50 rounded-lg p-3.5 flex flex-col justify-between gap-3">
+            <div className="border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-950/50 rounded-lg p-3.5 flex flex-col justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
                   <HardDrive className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400" />
@@ -168,7 +181,7 @@ export const LocalProjectsModal: React.FC<LocalProjectsModalProps> = ({
                     onImportInpClick();
                     onClose();
                   }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white dark:bg-slate-800 border border-sky-200 dark:border-slate-700 hover:bg-sky-50 dark:hover:bg-slate-700 rounded-md"
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100/80 dark:hover:bg-slate-700 rounded-md"
                 >
                   <FileCode2 className="w-3.5 h-3.5" />
                   <span>{isId ? 'Impor .INP' : 'Import .INP'}</span>
@@ -184,17 +197,17 @@ export const LocalProjectsModal: React.FC<LocalProjectsModalProps> = ({
                 : `Saved Local Drafts (${localProjects.length})`}
             </h3>
             {localProjects.length === 0 ? (
-              <div className="text-xs text-slate-500 py-6 border border-dashed border-sky-200 dark:border-slate-700 rounded-lg text-center">
+              <div className="text-xs text-slate-500 py-6 border border-dashed border-slate-200 dark:border-slate-700 rounded-lg text-center">
                 {isId
                   ? 'Belum ada draf proyek tersimpan. Klik Simpan Lokal atau buat proyek baru langsung di peta Indonesia.'
                   : 'No saved local drafts yet. Click Save Local or start drawing directly on the Indonesia map.'}
               </div>
             ) : (
-              <div className="divide-y divide-sky-100 dark:divide-slate-800 border border-sky-200/80 dark:border-slate-800 rounded-lg overflow-hidden">
+              <div className="divide-y divide-sky-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
                 {localProjects.map((proj) => (
                   <div
                     key={proj.id}
-                    className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-sky-50/70 dark:hover:bg-slate-800/50"
+                    className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-slate-50/80 dark:hover:bg-slate-800/50"
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
@@ -236,7 +249,7 @@ export const LocalProjectsModal: React.FC<LocalProjectsModalProps> = ({
           </div>
         </div>
 
-        <div className="px-4 sm:px-5 py-2.5 border-t border-sky-100 dark:border-slate-800 bg-sky-50/60 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 shrink-0">
+        <div className="px-4 sm:px-5 py-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 shrink-0">
           <span>Copyright © ZeecDev · MIT Open Source Edition</span>
           <span>
             {isId ? 'Data proyek tersimpan penuh di perangkat Anda' : 'Project data stored 100% locally on your device'}

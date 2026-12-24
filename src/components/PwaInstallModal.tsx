@@ -38,9 +38,9 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
       aria-modal="true"
       aria-label={isEn ? 'Install Indopanet App (PWA)' : 'Instal Aplikasi Indopanet (PWA)'}
       data-testid="pwa-install-modal"
-      className="fixed inset-0 z-[950] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-[950] bg-slate-950/55 flex items-center justify-center p-3 sm:p-4"
     >
-      <div className="bg-white dark:bg-[#0D131F] border border-slate-200 dark:border-slate-800 rounded-xl shadow-[0_24px_56px_-16px_rgba(15,23,42,0.35)] w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden text-xs">
+      <div className="bg-white dark:bg-[#0D131F] border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden text-xs">
         <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#090E17] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <IndopanetLogo className="w-5 h-5 shrink-0" />
@@ -66,7 +66,7 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
           </p>
 
           {isInstallable ? (
-            <div className="p-3 rounded-lg border border-sky-200 dark:border-cyan-900/60 bg-sky-50/70 dark:bg-cyan-950/25 space-y-2">
+            <div className="p-3 rounded-lg border border-slate-200 dark:border-cyan-900/60 bg-slate-50/80 dark:bg-cyan-950/25 space-y-2">
               <div className="font-semibold text-slate-900 dark:text-slate-100">
                 {isEn ? 'Browser install prompt is ready' : 'Dialog instalasi browser siap'}
               </div>
@@ -79,7 +79,7 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
           ) : isIOS ? (
             <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 space-y-2">
               <div className="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
-                <Share className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400" />
+                <Share className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400" />
                 <span>{isEn ? 'Safari on iPhone / iPad' : 'Safari di iPhone / iPad'}</span>
               </div>
               <ol className="list-decimal list-inside space-y-1 text-[11px]">
@@ -102,7 +102,7 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
             <div className="space-y-2.5">
               <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 space-y-1.5">
                 <div className="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
-                  <MonitorDown className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400" />
+                  <MonitorDown className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400" />
                   <span>{isEn ? 'Desktop (Chrome / Edge)' : 'Desktop (Chrome / Edge)'}</span>
                 </div>
                 <p className="text-[11px] leading-relaxed">
@@ -113,7 +113,7 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
               </div>
               <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 space-y-1.5">
                 <div className="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
-                  <Smartphone className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400" />
+                  <Smartphone className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400" />
                   <span>{isEn ? 'Mobile (Android / iOS)' : 'Ponsel (Android / iOS)'}</span>
                 </div>
                 <p className="text-[11px] leading-relaxed">
@@ -138,7 +138,7 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
             <button
               type="button"
               onClick={onTriggerNativeInstall}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0E7490] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0B6E8C] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold"
             >
               <MonitorDown className="w-3.5 h-3.5" />
               <span>{isEn ? 'Install Now' : 'Instal Sekarang'}</span>

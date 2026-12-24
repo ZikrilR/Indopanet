@@ -394,7 +394,7 @@ export const ScadaControlPanel: React.FC<ScadaControlPanelProps> = ({
       {showTagMapper && onChangeTagMappings && (
         <div
           data-testid="scada-tag-mapper"
-          className="rounded border border-sky-200 dark:border-sky-900 bg-white dark:bg-slate-950/60 p-2 space-y-1.5"
+          className="rounded border border-slate-200 dark:border-sky-900 bg-white dark:bg-slate-950/60 p-2 space-y-1.5"
         >
           <div className="flex items-center justify-between text-[10.5px]">
             <span className="font-semibold text-slate-700 dark:text-slate-200">
@@ -405,7 +405,7 @@ export const ScadaControlPanel: React.FC<ScadaControlPanelProps> = ({
             <button
               type="button"
               onClick={handleAddMapping}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-300 dark:border-sky-800 text-sky-700 dark:text-cyan-300 hover:bg-sky-50 dark:hover:bg-sky-950/50 font-medium"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-300 dark:border-sky-800 text-sky-700 dark:text-cyan-300 hover:bg-slate-100/80 dark:hover:bg-sky-950/50 font-medium"
             >
               <Plus className="w-3 h-3" />
               <span>{isEn ? 'Add Tag' : 'Tambah Tag'}</span>

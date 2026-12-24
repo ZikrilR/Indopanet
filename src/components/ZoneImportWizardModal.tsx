@@ -228,9 +228,9 @@ export const ZoneImportWizardModal: React.FC<ZoneImportWizardModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={isId ? 'Impor zona' : 'Import zones'}
-      className="fixed inset-0 z-[920] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
+      className="fixed inset-0 z-[920] bg-slate-950/60 flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden text-xs">
+      <div className="bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden text-xs">
         {/* Header */}
         <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -338,7 +338,7 @@ export const ZoneImportWizardModal: React.FC<ZoneImportWizardModalProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className={`w-full py-8 sm:py-12 px-4 sm:px-6 border-2 border-dashed rounded-xl flex flex-col items-center justify-center gap-2 text-center transition-colors ${
+                    className={`w-full py-8 sm:py-12 px-4 sm:px-6 border-2 border-dashed rounded-[8px] flex flex-col items-center justify-center gap-2 text-center transition-colors ${
                       isDragging
                         ? 'border-sky-600 bg-sky-50 dark:bg-sky-950/40'
                         : 'border-slate-300 dark:border-slate-700 hover:border-sky-500 bg-slate-50/50 dark:bg-slate-900/50'
@@ -361,7 +361,7 @@ export const ZoneImportWizardModal: React.FC<ZoneImportWizardModalProps> = ({
                     </div>
                   </button>
 
-                  <div className="p-3 rounded-lg border border-sky-200/80 dark:border-slate-800 bg-sky-50/40 dark:bg-slate-950/40 space-y-1">
+                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/40 space-y-1">
                     <label
                       htmlFor="zone-default-utm-select"
                       className="block text-[11px] font-semibold text-sky-800 dark:text-cyan-300"
@@ -375,7 +375,7 @@ export const ZoneImportWizardModal: React.FC<ZoneImportWizardModalProps> = ({
                       aria-label={isId ? 'Zona UTM Bawaan Impor Zona' : 'Default Zone Import UTM Zone'}
                       value={selectedDefaultUtm}
                       onChange={(e) => handleChangeDefaultUtm(e.target.value)}
-                      className="w-full px-2.5 py-1.5 text-[11px] rounded border border-sky-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                      className="w-full px-2.5 py-1.5 text-[11px] rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                     >
                       {INDONESIAN_UTM_ZONES.map((z) => (
                         <option key={z.id} value={z.id}>
@@ -460,7 +460,7 @@ export const ZoneImportWizardModal: React.FC<ZoneImportWizardModalProps> = ({
                                 onChange={(e) =>
                                   handleChangeFileUtm(matchedSummary.fileName, e.target.value)
                                 }
-                                className="w-full px-2 py-1.5 text-[11px] rounded border border-sky-200 dark:border-slate-700 bg-sky-50/70 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                                className="w-full px-2 py-1.5 text-[11px] rounded border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                               >
                                 {INDONESIAN_UTM_ZONES.map((z) => (
                                   <option key={z.id} value={z.id}>
@@ -500,7 +500,7 @@ export const ZoneImportWizardModal: React.FC<ZoneImportWizardModalProps> = ({
                             }
                             value={s.utmZoneId}
                             onChange={(e) => handleChangeFileUtm(s.fileName, e.target.value)}
-                            className="w-full px-2 py-1.5 text-[11px] rounded border border-sky-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                            className="w-full px-2 py-1.5 text-[11px] rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                           >
                             {INDONESIAN_UTM_ZONES.map((z) => (
                               <option key={z.id} value={z.id}>
@@ -587,7 +587,7 @@ export const ZoneImportWizardModal: React.FC<ZoneImportWizardModalProps> = ({
                           return (
                             <label
                               key={field}
-                              className="px-3 py-1.5 flex items-center gap-2 hover:bg-sky-50 dark:hover:bg-slate-800 cursor-pointer text-slate-700 dark:text-slate-200"
+                              className="px-3 py-1.5 flex items-center gap-2 hover:bg-slate-100/80 dark:hover:bg-slate-800 cursor-pointer text-slate-700 dark:text-slate-200"
                             >
                               <input
                                 type="checkbox"
@@ -631,7 +631,7 @@ export const ZoneImportWizardModal: React.FC<ZoneImportWizardModalProps> = ({
                         return (
                           <tr
                             key={pz.id}
-                            className="hover:bg-sky-50/40 dark:hover:bg-slate-800/40 text-slate-800 dark:text-slate-200"
+                            className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 text-slate-800 dark:text-slate-200"
                           >
                             <td className="px-3 py-2 font-medium">{pz.name}</td>
                             {customAttrFields.map((col) => (

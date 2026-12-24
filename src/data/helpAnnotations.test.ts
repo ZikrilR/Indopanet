@@ -19,8 +19,21 @@ function readPngIhdrDimensions(filePath: string): { width: number; height: numbe
   return { width, height };
 }
 
-test('HELP_SCREENSHOT_ANNOTATIONS contains 40 unique verified specs', () => {
-  assert.equal(HELP_SCREENSHOT_ANNOTATIONS.length, 40);
+function listPngsRecursively(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...listPngsRecursively(full));
+    } else if (entry.name.endsWith('.png')) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+test('HELP_SCREENSHOT_ANNOTATIONS contains 110 unique verified specs', () => {
+  assert.equal(HELP_SCREENSHOT_ANNOTATIONS.length, 110);
 
   const ids = new Set<string>();
   const srcs = new Set<string>();
@@ -34,7 +47,7 @@ test('HELP_SCREENSHOT_ANNOTATIONS contains 40 unique verified specs', () => {
   }
 });
 
-test('all 40 annotation specs pass bounds validation with zero badge collisions or warnings', () => {
+test('all 110 annotation specs pass bounds validation with zero badge collisions or warnings', () => {
   for (const spec of HELP_SCREENSHOT_ANNOTATIONS) {
     const result = validateScreenshotSpec(spec);
     assert.equal(
@@ -73,7 +86,7 @@ test('all 40 annotation specs pass bounds validation with zero badge collisions 
 test('every annotation src exists in public/assets/help and matches real PNG IHDR dimensions', () => {
   const publicDir = path.resolve(process.cwd(), 'public');
   const expectedFiles = new Set(
-    HELP_SCREENSHOT_ANNOTATIONS.map((s) => path.basename(s.src))
+    HELP_SCREENSHOT_ANNOTATIONS.map((s) => path.resolve(publicDir, s.src.replace(/^\.\//, '')))
   );
 
   for (const spec of HELP_SCREENSHOT_ANNOTATIONS) {
@@ -93,21 +106,28 @@ test('every annotation src exists in public/assets/help and matches real PNG IHD
     );
   }
 
-  const diskPngs = fs
-    .readdirSync(path.join(publicDir, 'assets', 'help'))
-    .filter((f) => f.endsWith('.png'));
+  const diskPngs = listPngsRecursively(path.join(publicDir, 'assets', 'help'));
   assert.equal(
     diskPngs.length,
     expectedFiles.size,
     `Disk PNG count (${diskPngs.length}) should match annotation catalog (${expectedFiles.size})`
   );
+  for (const diskPath of diskPngs) {
+    assert.ok(expectedFiles.has(diskPath), `Orphan PNG on disk: ${diskPath}`);
+  }
 });
 
 test('every slide in all 11 HELP_INDOPANET_MODULES resolves to a verified spec matching its src', () => {
   assert.equal(HELP_INDOPANET_MODULES.length, 11);
 
+  let totalSlides = 0;
+  const uniqueSrcs = new Set<string>();
   for (const mod of HELP_INDOPANET_MODULES) {
+    assert.equal(mod.carousel.slides.length, 10, `Module ${mod.id} must have exactly 10 slides`);
     for (const slide of mod.carousel.slides) {
+      totalSlides += 1;
+      assert.ok(!uniqueSrcs.has(slide.src), `Duplicate slide src across modules: ${slide.src}`);
+      uniqueSrcs.add(slide.src);
       const resolved = resolveSlideAnnotationSpec(slide);
       assert.equal(
         resolved.src,
@@ -122,4 +142,5 @@ test('every slide in all 11 HELP_INDOPANET_MODULES resolves to a verified spec m
       assert.ok(resolved.callouts.length > 0, `Slide ${slide.id} has no callouts`);
     }
   }
+  assert.equal(totalSlides, 110);
 });

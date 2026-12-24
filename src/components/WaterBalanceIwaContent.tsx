@@ -349,7 +349,7 @@ export const WaterBalanceIwaContent: React.FC<WaterBalanceIwaContentProps> = ({
             type="button"
             data-testid="iwa-export-csv-btn"
             onClick={handleExportCsv}
-            className="px-2.5 py-1 rounded bg-[#0E7490] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold flex items-center gap-1 text-[11px]"
+            className="px-2.5 py-1 rounded bg-[#0B6E8C] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold flex items-center gap-1 text-[11px]"
           >
             <Download className="w-3 h-3" />
             <span>CSV</span>
@@ -361,7 +361,7 @@ export const WaterBalanceIwaContent: React.FC<WaterBalanceIwaContentProps> = ({
       {showEmitterPanel && (
         <div
           data-testid="emitter-leakage-panel"
-          className="rounded-md border border-sky-200 dark:border-cyan-900/70 bg-sky-50/40 dark:bg-slate-900/60 p-2.5 space-y-2 text-[11px]"
+          className="rounded-md border border-slate-200 dark:border-cyan-900/70 bg-slate-50/80 dark:bg-slate-900/60 p-2.5 space-y-2 text-[11px]"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -387,7 +387,7 @@ export const WaterBalanceIwaContent: React.FC<WaterBalanceIwaContentProps> = ({
                 data-testid="sync-emitter-to-iwa-btn"
                 disabled={emitterReport.activeNodeCount === 0 || emitterReport.sivM3Day <= 0}
                 onClick={handleSyncEmitterToRealLoss}
-                className="px-2 py-1 rounded bg-[#0E7490] hover:bg-[#0B5E75] disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:text-slate-500 text-white font-sans font-semibold text-[10.5px] cursor-pointer"
+                className="px-2 py-1 rounded bg-[#0B6E8C] hover:bg-[#0B5E75] disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:text-slate-500 text-white font-sans font-semibold text-[10.5px] cursor-pointer"
               >
                 {isEn ? 'Sync → Real Losses' : 'Sinkronkan ke Fisik (%)'}
               </button>
@@ -404,7 +404,7 @@ export const WaterBalanceIwaContent: React.FC<WaterBalanceIwaContentProps> = ({
           </div>
 
           {onUpdateNetwork && junctionIds.length > 0 && (
-            <div className="flex flex-wrap items-end gap-2 pt-1 border-t border-sky-200/70 dark:border-slate-800">
+            <div className="flex flex-wrap items-end gap-2 pt-1 border-t border-slate-200 dark:border-slate-800">
               <label className="flex flex-col gap-0.5 text-[10px] text-slate-500">
                 <span>{isEn ? 'Junction' : 'Simpul (Junction)'}</span>
                 <select
@@ -523,7 +523,7 @@ export const WaterBalanceIwaContent: React.FC<WaterBalanceIwaContentProps> = ({
       <div className="rounded-md border border-slate-200 dark:border-slate-800 overflow-x-auto">
         <div className="px-3 py-1.5 bg-[#F4F7FA] dark:bg-[#090E17] border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <span className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-            <Droplets className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400" />
+            <Droplets className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400" />
             {isEn ? 'IWA Standard Water Balance Matrix' : 'Matriks Standar Neraca Air IWA'}
           </span>
           <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
@@ -544,12 +544,12 @@ export const WaterBalanceIwaContent: React.FC<WaterBalanceIwaContentProps> = ({
             <tr>
               <td
                 rowSpan={4}
-                className="p-2 align-middle font-semibold bg-sky-50/70 dark:bg-sky-950/35 border-r border-slate-200 dark:border-slate-800 w-[18%]"
+                className="p-2 align-middle font-semibold bg-slate-50/80 dark:bg-sky-950/35 border-r border-slate-200 dark:border-slate-800 w-[18%]"
               >
                 <div className="text-slate-900 dark:text-slate-100">
                   {isEn ? 'System Input Volume' : 'Volume Input Sistem (SIV)'}
                 </div>
-                <div className="font-mono text-[#0E7490] dark:text-cyan-300 mt-0.5">
+                <div className="font-mono text-[#0B6E8C] dark:text-cyan-300 mt-0.5">
                   {formatNum(siv, 1, lang)} {dayUnit}
                 </div>
                 <div className="text-[10px] font-mono text-slate-500">100,0%</div>

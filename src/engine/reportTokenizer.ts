@@ -1,4 +1,4 @@
-import { HydraulicNetwork } from './types';
+import type { HydraulicNetwork } from './types.ts';
 
 export type ReportOperationalTab = 'controls' | 'rules' | 'curves' | 'patterns';
 

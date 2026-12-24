@@ -41,7 +41,7 @@ const CATEGORY_META: Record<
     labelId: 'Pompa',
     labelEn: 'Pump',
     badgeClass:
-      'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-cyan-300 dark:border-sky-800/70',
+      'bg-sky-50 text-sky-700 border-slate-200 dark:bg-sky-950/50 dark:text-cyan-300 dark:border-sky-800/70',
   },
   valve: {
     labelId: 'Katup',
@@ -53,7 +53,7 @@ const CATEGORY_META: Record<
     labelId: 'Kualitas Air',
     labelEn: 'Water Quality',
     badgeClass:
-      'bg-cyan-50 text-[#0E7490] border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800/70',
+      'bg-cyan-50 text-[#0B6E8C] border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800/70',
   },
   hybrid: {
     labelId: 'Terpadu',
@@ -77,7 +77,7 @@ const DIFFICULTY_META: Record<
     labelId: 'Menengah',
     labelEn: 'Intermediate',
     badgeClass:
-      'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800/70',
+      'bg-sky-50 text-sky-700 border-slate-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800/70',
   },
   advanced: {
     labelId: 'Lanjutan',
@@ -150,13 +150,13 @@ export const DemoSimulationModal: React.FC<DemoSimulationModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-[950] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
+      className="fixed inset-0 z-[950] bg-slate-950/60 flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-white dark:bg-[#0D131F] border border-slate-200 dark:border-slate-800 rounded-xl shadow-[0_28px_64px_-20px_rgba(15,23,42,0.45)] w-full max-w-2xl max-h-[92dvh] overflow-hidden text-xs flex flex-col">
+      <div className="bg-white dark:bg-[#0D131F] border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] w-full max-w-2xl max-h-[92dvh] overflow-hidden text-xs flex flex-col">
         {/* Header */}
         <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-[#F4F7FA] dark:bg-[#090E17] indopanet-blueprint-grid border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-white dark:bg-[#111929] border border-slate-200 dark:border-slate-700/80 flex items-center justify-center text-[#0E7490] dark:text-cyan-400 shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-white dark:bg-[#111929] border border-slate-200 dark:border-slate-700/80 flex items-center justify-center text-[#0B6E8C] dark:text-cyan-400 shrink-0">
               <GraduationCap className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -201,7 +201,7 @@ export const DemoSimulationModal: React.FC<DemoSimulationModalProps> = ({
                   onClick={() => handleStep(-1)}
                   aria-label={isId ? 'Demo sebelumnya' : 'Previous demo'}
                   title={isId ? 'Demo sebelumnya' : 'Previous demo'}
-                  className="p-1 rounded-md border border-sky-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-slate-700 transition-colors"
+                  className="p-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-700 transition-colors"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
@@ -210,7 +210,7 @@ export const DemoSimulationModal: React.FC<DemoSimulationModalProps> = ({
                   onClick={() => handleStep(1)}
                   aria-label={isId ? 'Demo berikutnya' : 'Next demo'}
                   title={isId ? 'Demo berikutnya' : 'Next demo'}
-                  className="p-1 rounded-md border border-sky-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-slate-700 transition-colors"
+                  className="p-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-700 transition-colors"
                 >
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
@@ -222,7 +222,7 @@ export const DemoSimulationModal: React.FC<DemoSimulationModalProps> = ({
               data-testid="demo-simulation-select"
               value={scenario.id}
               onChange={(e) => setSelectedId(e.target.value)}
-              className="w-full px-3 py-2.5 text-xs sm:text-[13px] font-medium rounded-xl bg-sky-50/70 dark:bg-slate-950 border border-sky-300/90 dark:border-sky-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500/50 cursor-pointer"
+              className="w-full px-3 py-2.5 text-xs sm:text-[13px] font-medium rounded-[8px] bg-slate-50/80 dark:bg-slate-950 border border-sky-300/90 dark:border-sky-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500/50 cursor-pointer"
             >
               {DEMO_SIMULATION_SCENARIOS.map((item) => {
                 const cm = CATEGORY_META[item.category];
@@ -239,7 +239,7 @@ export const DemoSimulationModal: React.FC<DemoSimulationModalProps> = ({
           </div>
 
           {/* Selected Demo Educational Details Card */}
-          <div className="rounded-xl border border-sky-200/85 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4 space-y-3.5">
+          <div className="rounded-[8px] border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4 space-y-3.5">
             {/* Title + Badges */}
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -256,7 +256,7 @@ export const DemoSimulationModal: React.FC<DemoSimulationModalProps> = ({
                   <MapPin className="w-3 h-3 text-sky-600 dark:text-cyan-400" />
                   {scenario.location}
                 </span>
-                <span className="px-2 py-0.5 text-[10px] font-mono font-semibold rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[#0E7490] dark:text-cyan-300">
+                <span className="px-2 py-0.5 text-[10px] font-mono font-semibold rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[#0B6E8C] dark:text-cyan-300">
                   EPSG:{scenario.epsg}
                 </span>
               </div>
@@ -308,7 +308,7 @@ export const DemoSimulationModal: React.FC<DemoSimulationModalProps> = ({
             </div>
 
             {/* Beginner Learning Guide */}
-            <div className="rounded-lg bg-white dark:bg-slate-900 border border-sky-200/70 dark:border-slate-800 p-3 space-y-2">
+            <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-sky-800 dark:text-cyan-300">
                 <Lightbulb className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 <span>{isId ? 'Yang Bisa Dipelajari Pemula:' : 'What Beginners Will Learn:'}</span>
@@ -329,7 +329,7 @@ export const DemoSimulationModal: React.FC<DemoSimulationModalProps> = ({
             </div>
 
             {/* Highlight Tip */}
-            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-sky-50/90 dark:bg-sky-950/40 border border-sky-200/70 dark:border-sky-900/60 text-[11px] text-sky-900 dark:text-cyan-200">
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50/80 dark:bg-sky-950/40 border border-slate-200 dark:border-sky-900/60 text-[11px] text-sky-900 dark:text-cyan-200">
               <Sparkles className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400 shrink-0" />
               <span>{isId ? scenario.recommendedHighlightId : scenario.recommendedHighlightEn}</span>
             </div>
@@ -353,9 +353,9 @@ export const DemoSimulationModal: React.FC<DemoSimulationModalProps> = ({
                 onSelectDemo(scenario, false);
                 onClose();
               }}
-              className="px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-[#111929] hover:border-[#0E7490] dark:hover:border-cyan-500/70 border border-slate-200 dark:border-slate-700 rounded-md flex items-center gap-1.5 transition-colors"
+              className="px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-[#111929] hover:border-[#0B6E8C] dark:hover:border-cyan-500/70 border border-slate-200 dark:border-slate-700 rounded-md flex items-center gap-1.5 transition-colors"
             >
-              <Play className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400" />
+              <Play className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400" />
               <span>{isId ? 'Muat Jaringan Saja' : 'Load Network Only'}</span>
             </button>
 
@@ -366,7 +366,7 @@ export const DemoSimulationModal: React.FC<DemoSimulationModalProps> = ({
                 onSelectDemo(scenario, true);
                 onClose();
               }}
-              className="px-4 py-2 text-xs font-semibold text-white dark:text-slate-950 bg-[#0E7490] hover:bg-[#155E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 rounded-md shadow-xs flex items-center gap-1.5 transition-colors"
+              className="px-4 py-2 text-xs font-semibold text-white dark:text-slate-950 bg-[#0B6E8C] hover:bg-[#155E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 rounded-md shadow-xs flex items-center gap-1.5 transition-colors"
             >
               <Zap className="w-3.5 h-3.5 fill-current" />
               <span>{isId ? 'Muat & Simulasikan' : 'Load & Simulate'}</span>

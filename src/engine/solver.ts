@@ -12,14 +12,18 @@ import {
 import { Language } from '../i18n/translations';
 import {
   getSolverPoolDiagnostics,
-  runEpanetWasmSimulationAsync,
   runSandboxBatchAsync,
   runSandboxSimulationAsync,
 } from './wasmSolver';
+import {
+  runSimulationWithComputePolicyAsync,
+  SimulationComputeMode,
+} from './remoteSolver';
 import { cloneNetworkForSandbox, runFireFlowViaEpanetWasm } from './epanetRunnerCore';
 
 /**
  * Official OWA EPANET 2.2+ WebAssembly simulation entry point.
+ * Supports local Web Worker (default/offline) and optional server-side `/api/simulate` offloading.
  * Zero manual JS hydraulic solver equations are used anywhere in Indopanet.
  */
 export async function runHydraulicSimulationAsync(
@@ -28,9 +32,10 @@ export async function runHydraulicSimulationAsync(
     signal?: AbortSignal;
     onProgress?: (pct: number, label: string) => void;
     lang?: Language;
+    computeMode?: SimulationComputeMode;
   }
 ): Promise<SimulationResult> {
-  return runEpanetWasmSimulationAsync(network, opts);
+  return runSimulationWithComputePolicyAsync(network, opts);
 }
 
 export {
@@ -300,8 +305,9 @@ export function computeCalibrationProposals(
 
   let correlationR2 = 1;
   if (comparisons.length >= 2) {
-    const meanObs = comparisons.reduce((s, c) => s + c.observed, 0) / comparisons.length;
-    const ssTot = comparisons.reduce((s, c) => s + Math.pow(c.observed - meanObs, 2), 0);
+    const obsValues = comparisons.map((c) => (c.metric === 'flow' ? Math.abs(c.observed) : c.observed));
+    const meanObs = obsValues.reduce((s, v) => s + v, 0) / obsValues.length;
+    const ssTot = obsValues.reduce((s, v) => s + Math.pow(v - meanObs, 2), 0);
     const ssRes = comparisons.reduce((s, c) => s + Math.pow(c.residual, 2), 0);
     correlationR2 = ssTot > 1e-6 ? Math.max(0, Math.round((1 - ssRes / ssTot) * 1000) / 1000) : 1;
   }

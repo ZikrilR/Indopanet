@@ -192,6 +192,7 @@ export async function parseZipArchive(input: ArrayBuffer | Uint8Array): Promise<
     const commentLen = view.getUint16(ptr + 32, true);
     const localOffset = view.getUint32(ptr + 42, true);
 
+    if (ptr + 46 + nameLen > bytes.byteLength) break;
     const entryName = decoder.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
     ptr += 46 + nameLen + extraLen + commentLen;
 
@@ -203,6 +204,7 @@ export async function parseZipArchive(input: ArrayBuffer | Uint8Array): Promise<
     const lNameLen = view.getUint16(localOffset + 26, true);
     const lExtraLen = view.getUint16(localOffset + 28, true);
     const dataStart = localOffset + 30 + lNameLen + lExtraLen;
+    if (dataStart < 0 || dataStart + compSize > bytes.byteLength) continue;
     const rawSlice = bytes.subarray(dataStart, dataStart + compSize);
 
     if (method === 0) {

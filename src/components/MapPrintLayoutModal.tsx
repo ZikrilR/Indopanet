@@ -306,7 +306,7 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
         : 'Portrait';
 
   const inputClass =
-    'w-full px-2.5 py-1.5 text-xs bg-white dark:bg-[#0B1220] border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0E7490] dark:focus:ring-cyan-400';
+    'w-full px-2.5 py-1.5 text-xs bg-white dark:bg-[#0B1220] border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0B6E8C] dark:focus:ring-cyan-400';
 
   const labelClass = 'block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1';
 
@@ -319,11 +319,11 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
       data-rendering={isRendering ? 'true' : 'false'}
       className="fixed inset-0 z-[940] bg-slate-950/70 flex items-center justify-center p-2 sm:p-4"
     >
-      <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-800 rounded-xl shadow-[0_28px_64px_-20px_rgba(15,23,42,0.45)] w-full max-w-[1320px] h-[94dvh] max-h-[880px] flex flex-col overflow-hidden text-xs">
+      <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] w-full max-w-[1320px] h-[94dvh] max-h-[880px] flex flex-col overflow-hidden text-xs">
         {/* Top Modal Header */}
         <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-[#09101C] flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0 flex items-center gap-2.5">
-            <Printer className="w-4 h-4 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+            <Printer className="w-4 h-4 text-[#0B6E8C] dark:text-cyan-400 shrink-0" />
             <div className="min-w-0">
               <h2 className="font-display text-sm sm:text-[15px] font-bold text-slate-900 dark:text-slate-50 tracking-tight truncate">
                 {lang === 'id' ? 'Layout Cetak Peta' : 'Map Print Layout'}
@@ -358,7 +358,7 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
               {isExporting === 'png' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <FileImage className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400" />
+                <FileImage className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400" />
               )}
               <span className="hidden sm:inline">{lang === 'id' ? 'Unduh PNG' : 'Export PNG'}</span>
               <span className="sm:hidden">PNG</span>
@@ -368,7 +368,7 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
               type="button"
               onClick={() => handleExport('pdf')}
               disabled={isExporting !== null}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-950 bg-[#0E7490] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 rounded-md transition-colors disabled:opacity-50 whitespace-nowrap"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-950 bg-[#0B6E8C] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 rounded-md transition-colors disabled:opacity-50 whitespace-nowrap"
             >
               {isExporting === 'pdf' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -452,7 +452,7 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
                           onClick={() => updateConfig('paperSize', sz)}
                           className={`py-1.5 text-xs font-semibold rounded-md border transition-colors ${
                             config.paperSize === sz
-                              ? 'bg-[#0E7490]/10 dark:bg-cyan-500/15 border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
+                              ? 'bg-[#0B6E8C]/10 dark:bg-cyan-500/15 border-[#0B6E8C] dark:border-cyan-400 text-[#0B6E8C] dark:text-cyan-300'
                               : 'bg-white dark:bg-[#0B1220] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70'
                           }`}
                         >
@@ -478,7 +478,7 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
                           onClick={() => updateConfig('orientation', opt.id)}
                           className={`py-1.5 text-xs font-medium rounded-md border transition-colors ${
                             config.orientation === opt.id
-                              ? 'bg-[#0E7490]/10 dark:bg-cyan-500/15 border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
+                              ? 'bg-[#0B6E8C]/10 dark:bg-cyan-500/15 border-[#0B6E8C] dark:border-cyan-400 text-[#0B6E8C] dark:text-cyan-300'
                               : 'bg-white dark:bg-[#0B1220] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70'
                           }`}
                         >
@@ -504,7 +504,7 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
                           onClick={() => updateConfig('titleBlockStyle', opt.id)}
                           className={`py-1.5 text-xs font-medium rounded-md border transition-colors ${
                             config.titleBlockStyle === opt.id
-                              ? 'bg-[#0E7490]/10 dark:bg-cyan-500/15 border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
+                              ? 'bg-[#0B6E8C]/10 dark:bg-cyan-500/15 border-[#0B6E8C] dark:border-cyan-400 text-[#0B6E8C] dark:text-cyan-300'
                               : 'bg-white dark:bg-[#0B1220] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70'
                           }`}
                         >
@@ -770,7 +770,7 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
                           type="checkbox"
                           checked={config[key]}
                           onChange={(e) => updateConfig(key, e.target.checked)}
-                          className="rounded border-slate-300 text-[#0E7490] focus:ring-[#0E7490]"
+                          className="rounded border-slate-300 text-[#0B6E8C] focus:ring-[#0B6E8C]"
                         />
                         <span>{text}</span>
                       </label>
@@ -795,7 +795,7 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
                           type="checkbox"
                           checked={config[key]}
                           onChange={(e) => updateConfig(key, e.target.checked)}
-                          className="rounded border-slate-300 text-[#0E7490] focus:ring-[#0E7490]"
+                          className="rounded border-slate-300 text-[#0B6E8C] focus:ring-[#0B6E8C]"
                         />
                         <span>{text}</span>
                       </label>
@@ -806,7 +806,7 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
                           type="checkbox"
                           checked={config.useCurrentTimestep}
                           onChange={(e) => updateConfig('useCurrentTimestep', e.target.checked)}
-                          className="rounded border-slate-300 text-[#0E7490] focus:ring-[#0E7490]"
+                          className="rounded border-slate-300 text-[#0B6E8C] focus:ring-[#0B6E8C]"
                         />
                         <span>
                           {lang === 'id'
@@ -854,7 +854,7 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
                   {lang === 'id' ? 'Pratinjau Cetak (WYSIWYG)' : 'Print Preview (WYSIWYG)'}
                 </span>
                 {isRendering && (
-                  <span className="inline-flex items-center gap-1 text-[#0E7490] dark:text-cyan-400 shrink-0">
+                  <span className="inline-flex items-center gap-1 text-[#0B6E8C] dark:text-cyan-400 shrink-0">
                     <Loader2 className="w-3 h-3 animate-spin" />
                     <span>{lang === 'id' ? 'Merender…' : 'Rendering…'}</span>
                   </span>

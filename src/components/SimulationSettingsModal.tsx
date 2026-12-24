@@ -8,6 +8,12 @@ import {
 } from '../engine/types';
 import { isSIUnits } from '../engine/units';
 import { formatHoursToClock, parseClockToHours } from '../utils/timeFormat';
+import {
+  AUTO_SERVER_OFFLOAD_ASSET_THRESHOLD,
+  getSavedComputeMode,
+  saveComputeMode,
+  SimulationComputeMode,
+} from '../engine/remoteSolver';
 
 export interface SimulationSettingsModalProps {
   isOpen: boolean;
@@ -73,7 +79,7 @@ const FLOW_UNIT_OPTIONS: Array<{ value: FlowUnits; labelId: string; labelEn: str
 ];
 
 const CONTROL_CLS =
-  'w-full h-9 px-3 text-xs bg-white dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0E7490]/30 dark:focus:ring-cyan-400/30 focus:border-[#0E7490] dark:focus:border-cyan-400 transition-colors';
+  'w-full h-9 px-3 text-xs bg-white dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0B6E8C]/30 dark:focus:ring-cyan-400/30 focus:border-[#0B6E8C] dark:focus:border-cyan-400 transition-colors';
 
 function parseFiniteOpt(
   raw: string,
@@ -228,6 +234,7 @@ export const SimulationSettingsModal: React.FC<SimulationSettingsModalProps> = (
 }) => {
   const isEn = lang === 'en';
   const [draft, setDraft] = useState<SimulationOptions>(options);
+  const [computeMode, setComputeMode] = useState<SimulationComputeMode>(() => getSavedComputeMode());
   const [activeSection, setActiveSection] = useState<SectionId>('general');
   const scrollPaneRef = useRef<HTMLDivElement | null>(null);
   const sectionRefs = useRef<Partial<Record<SectionId, HTMLElement | null>>>({});
@@ -244,6 +251,7 @@ export const SimulationSettingsModal: React.FC<SimulationSettingsModalProps> = (
         backflowAllowed: options.backflowAllowed ?? true,
         reportEnergy: options.reportEnergy ?? true,
       });
+      setComputeMode(getSavedComputeMode());
       setActiveSection('general');
     }
   }, [options, isOpen]);
@@ -317,9 +325,9 @@ export const SimulationSettingsModal: React.FC<SimulationSettingsModalProps> = (
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'Simulation settings' : 'Pengaturan simulasi'}
-      className="fixed inset-0 z-[900] bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-[900] bg-slate-950/45 flex items-center justify-center p-2 sm:p-4"
     >
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-2xl w-full max-w-[740px] h-[min(90dvh,680px)] flex flex-col overflow-hidden text-xs">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-[740px] h-[min(90dvh,680px)] flex flex-col overflow-hidden text-xs">
         {/* Modal Header */}
         <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white dark:bg-slate-900">
           <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -353,7 +361,7 @@ export const SimulationSettingsModal: React.FC<SimulationSettingsModalProps> = (
                     item.indent ? 'px-2.5 sm:pl-6 sm:pr-2.5' : 'px-2.5 sm:pl-3 sm:pr-2.5'
                   } ${
                     isActive
-                      ? 'border-[#0E7490] dark:border-cyan-400 bg-cyan-50/90 dark:bg-cyan-950/45 text-[#0E7490] dark:text-cyan-200 font-semibold rounded-t-md sm:rounded-t-none sm:rounded-r-md'
+                      ? 'border-[#0B6E8C] dark:border-cyan-400 bg-cyan-50/90 dark:bg-cyan-950/45 text-[#0B6E8C] dark:text-cyan-200 font-semibold rounded-t-md sm:rounded-t-none sm:rounded-r-md'
                       : 'border-transparent text-slate-600 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100 rounded-md'
                   }`}
                 >
@@ -435,6 +443,35 @@ export const SimulationSettingsModal: React.FC<SimulationSettingsModalProps> = (
                   <option value="m">{isEn ? 'Meters (m)' : 'Meter (m)'}</option>
                   <option value="kPa">Kilopascal (kPa)</option>
                   <option value="psi">PSI (psi)</option>
+                </select>
+              </SettingField>
+
+              <SettingField
+                id="sim-compute-mode"
+                title={isEn ? 'Simulation compute engine' : 'Mesin komputasi simulasi'}
+                description={
+                  isEn
+                    ? `Choose local Web Worker execution or automatic offloading to /api/simulate for networks with >= ${AUTO_SERVER_OFFLOAD_ASSET_THRESHOLD.toLocaleString()} assets (auto-falls back offline).`
+                    : `Pilih eksekusi Web Worker lokal atau pengalihan otomatis ke /api/simulate untuk jaringan >= ${AUTO_SERVER_OFFLOAD_ASSET_THRESHOLD.toLocaleString()} aset (otomatis kembali ke lokal saat offline).`
+                }
+              >
+                <select
+                  id="sim-compute-mode"
+                  value={computeMode}
+                  onChange={(e) => setComputeMode(e.target.value as SimulationComputeMode)}
+                  className={CONTROL_CLS}
+                >
+                  <option value="auto">
+                    {isEn
+                      ? `Auto (Local, Server if >= ${AUTO_SERVER_OFFLOAD_ASSET_THRESHOLD.toLocaleString()} assets)`
+                      : `Otomatis (Lokal, Server jika >= ${AUTO_SERVER_OFFLOAD_ASSET_THRESHOLD.toLocaleString()} aset)`}
+                  </option>
+                  <option value="local">
+                    {isEn ? 'Local Web Worker (Offline-first)' : 'Web Worker Lokal (Utamakan Offline)'}
+                  </option>
+                  <option value="server">
+                    {isEn ? 'Server-Side (/api/simulate with fallback)' : 'Server-Side (/api/simulate + cadangan lokal)'}
+                  </option>
                 </select>
               </SettingField>
 
@@ -1613,10 +1650,11 @@ export const SimulationSettingsModal: React.FC<SimulationSettingsModalProps> = (
           <button
             type="button"
             onClick={() => {
+              saveComputeMode(computeMode);
               onSave(draft);
               onClose();
             }}
-            className="px-4 py-1.5 text-xs font-semibold text-white dark:text-slate-950 bg-[#0E7490] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 rounded-md shadow-xs transition-colors"
+            className="px-4 py-1.5 text-xs font-semibold text-white dark:text-slate-950 bg-[#0B6E8C] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 rounded-md shadow-xs transition-colors"
           >
             {isEn ? 'Save settings' : 'Simpan pengaturan'}
           </button>

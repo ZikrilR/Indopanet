@@ -102,7 +102,7 @@ const ParetoTradeoffSvg: React.FC<{
           {formatIdr(maxCost, true)}
         </text>
 
-        <polyline fill="none" stroke="#0e7490" strokeWidth="1.6" points={poly} />
+        <polyline fill="none" stroke="#0B6E8C" strokeWidth="1.6" points={poly} />
         {pts.map((p) => (
           <circle
             key={p.step}
@@ -116,7 +116,7 @@ const ParetoTradeoffSvg: React.FC<{
                   : '#f59e0b'
                 : p.step === first.step
                   ? '#64748b'
-                  : '#0e7490'
+                  : '#0B6E8C'
             }
           />
         ))}
@@ -328,7 +328,7 @@ export const PipeOptimizerPanel: React.FC<PipeOptimizerPanelProps> = ({
               type="checkbox"
               checked={useSelectedOnly}
               onChange={(e) => setUseSelectedOnly(e.target.checked)}
-              className="accent-[#0E7490]"
+              className="accent-[#0B6E8C]"
             />
             <span>
               {isEn
@@ -353,7 +353,7 @@ export const PipeOptimizerPanel: React.FC<PipeOptimizerPanelProps> = ({
               type="button"
               data-testid="opt-run-btn"
               onClick={() => void handleRun()}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded text-[11px] font-semibold bg-[#0E7490] hover:bg-[#0c627a] text-white"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded text-[11px] font-semibold bg-[#0B6E8C] hover:bg-[#0c627a] text-white"
             >
               <Play className="w-3 h-3" />
               <span>{isEn ? 'Run Optimizer' : 'Jalankan Optimasi'}</span>
@@ -363,7 +363,7 @@ export const PipeOptimizerPanel: React.FC<PipeOptimizerPanelProps> = ({
       </div>
 
       {running && (
-        <div className="flex items-center gap-2 px-2.5 py-1.5 rounded border border-sky-200 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/30 text-[11px] text-sky-900 dark:text-sky-200">
+        <div className="flex items-center gap-2 px-2.5 py-1.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-sky-950/30 text-[11px] text-sky-900 dark:text-sky-200">
           <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
           <span className="font-mono tabular-nums">{progressPct}%</span>
           <span className="truncate">{progressLabel}</span>
@@ -495,9 +495,9 @@ export const PipeOptimizerPanel: React.FC<PipeOptimizerPanelProps> = ({
                       <tr
                         key={c.pipeId}
                         onClick={() => onSelectPipe?.(c.pipeId)}
-                        className="hover:bg-sky-50/70 dark:hover:bg-slate-800/60 cursor-pointer"
+                        className="hover:bg-slate-50/80 dark:hover:bg-slate-800/60 cursor-pointer"
                       >
-                        <td className="px-2 py-1 font-semibold text-[#0E7490] dark:text-cyan-400">
+                        <td className="px-2 py-1 font-semibold text-[#0B6E8C] dark:text-cyan-400">
                           {c.pipeId}
                         </td>
                         <td className="px-2 py-1 font-sans text-slate-600 dark:text-slate-300">

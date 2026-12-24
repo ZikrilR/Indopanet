@@ -19,6 +19,10 @@ import {
   resolveCustomerAllocationSplits,
   runSpatialDemandAllocation,
 } from './spatialDemandAllocator';
+import {
+  buildNetworkSpatialIndex,
+  computeLinkGeoBBox,
+} from './rbushSpatialIndex';
 
 export function getLinkPolyline(network: HydraulicNetwork, link: NetworkLink) {
   const from = network.nodes[link.fromNode];
@@ -163,7 +167,7 @@ export function runNetworkReview(
     }
   });
 
-  // 2. Proximity checks (nearby nodes not directly connected or very close nodes)
+  // 2. Proximity checks (RBush R-Tree accelerated — O(N log N) instead of O(N^2))
   const nodesArr = Object.values(network.nodes);
   const directPairs = new Set<string>();
   links.forEach((l) => {
@@ -171,12 +175,29 @@ export function runNetworkReview(
     directPairs.add(`${l.toNode}::${l.fromNode}`);
   });
 
+  const spatialIdx = buildNetworkSpatialIndex(network);
+  const latPad = proximityToleranceMeters / 110_540;
+  const seenProxPairs = new Set<string>();
+
   for (let i = 0; i < nodesArr.length; i++) {
-    for (let j = i + 1; j < nodesArr.length; j++) {
-      const a = nodesArr[i];
-      const b = nodesArr[j];
+    const a = nodesArr[i];
+    if (!Number.isFinite(a.lat) || !Number.isFinite(a.lng)) continue;
+    const cosLat = Math.max(0.15, Math.cos((a.lat * Math.PI) / 180));
+    const lngPad = proximityToleranceMeters / (111_320 * cosLat);
+    const neighbors = spatialIdx.queryNodes(
+      a.lat - latPad,
+      a.lng - lngPad,
+      a.lat + latPad,
+      a.lng + lngPad
+    );
+    for (let j = 0; j < neighbors.length; j++) {
+      const b = neighbors[j];
+      if (a.id >= b.id) continue;
+      const pairKey = `${a.id}::${b.id}`;
+      if (seenProxPairs.has(pairKey) || directPairs.has(pairKey)) continue;
+      seenProxPairs.add(pairKey);
       const dist = calculatePolylineLengthMeters([a, b]);
-      if (dist < proximityToleranceMeters && !directPairs.has(`${a.id}::${b.id}`)) {
+      if (dist < proximityToleranceMeters) {
         proximity.push({
           id: `prox-${a.id}-${b.id}`,
           category: 'proximity',
@@ -197,14 +218,29 @@ export function runNetworkReview(
     }
   }
 
-  // 3. Crossing pipes without intersection node
+  // 3. Crossing pipes without intersection node (RBush R-Tree accelerated)
+  const polyCache = new Map<string, LatLngPoint[]>();
+  const getCachedPolyline = (link: NetworkLink): LatLngPoint[] => {
+    let cached = polyCache.get(link.id);
+    if (!cached) {
+      cached = getLinkPolyline(network, link);
+      polyCache.set(link.id, cached);
+    }
+    return cached;
+  };
+  const seenCrossPairs = new Set<string>();
+
   for (let i = 0; i < links.length; i++) {
     const la = links[i];
-    const polyA = getLinkPolyline(network, la);
+    const bboxA = computeLinkGeoBBox(network, la);
+    if (!bboxA) continue;
+    const polyA = getCachedPolyline(la);
     if (polyA.length < 2) continue;
 
-    for (let j = i + 1; j < links.length; j++) {
-      const lb = links[j];
+    const candidates = spatialIdx.queryLinks(bboxA.minY, bboxA.minX, bboxA.maxY, bboxA.maxX);
+    for (let j = 0; j < candidates.length; j++) {
+      const lb = candidates[j];
+      if (la.id >= lb.id) continue;
       if (
         la.fromNode === lb.fromNode ||
         la.fromNode === lb.toNode ||
@@ -213,7 +249,11 @@ export function runNetworkReview(
       ) {
         continue;
       }
-      const polyB = getLinkPolyline(network, lb);
+      const pairKey = `${la.id}::${lb.id}`;
+      if (seenCrossPairs.has(pairKey)) continue;
+      seenCrossPairs.add(pairKey);
+
+      const polyB = getCachedPolyline(lb);
       if (polyB.length < 2) continue;
 
       let hit: { lat: number; lng: number } | null = null;

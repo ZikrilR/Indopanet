@@ -1,4 +1,4 @@
-import { ElevationUnit, FlowUnits, LatLngPoint } from './types';
+import type { ElevationUnit, FlowUnits, LatLngPoint } from './types.ts';
 
 export const FEET_PER_METER = 3.28084;
 export const METERS_PER_FOOT = 1 / FEET_PER_METER;
@@ -124,13 +124,15 @@ export function calculatePolylineLengthMeters(points: LatLngPoint[]): number {
     const a =
       Math.sin(dLat / 2) * Math.sin(dLat / 2) +
       Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    const safeA = Math.min(1, Math.max(0, a));
+    const c = 2 * Math.atan2(Math.sqrt(safeA), Math.sqrt(1 - safeA));
     total += R * c;
   }
   return Math.max(1, Math.round(total * 10) / 10);
 }
 
 export function formatHourLabel(hours: number): string {
+  if (!Number.isFinite(hours) || hours < 0) return '00:00';
   const totalMinutes = Math.round(hours * 60);
   const hh = Math.floor(totalMinutes / 60);
   const mm = totalMinutes % 60;

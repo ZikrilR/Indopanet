@@ -27,6 +27,7 @@ import {
 } from '../ai/freeAiRouter';
 import { getTranslations } from '../i18n/translations';
 import { IndopanetMascot } from './IndopanetMascot';
+import { pickRandomQuickPrompts } from '../data/agentQuickPrompts';
 
 interface AgentChatMessage {
   id: string;
@@ -129,6 +130,9 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
   const [lastError, setLastError] = useState<string | null>(null);
   const [activeModelLabel, setActiveModelLabel] = useState(() => getActiveFreeAiModelLabel());
   const [serverModelLabel, setServerModelLabel] = useState<string | null>(null);
+  const [quickPrompts, setQuickPrompts] = useState<string[]>(() =>
+    pickRandomQuickPrompts(lang, 4)
+  );
   const conversationContentsRef = useRef<RawGeminiContent[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
   const msgSeqRef = useRef(0);
@@ -157,6 +161,7 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setActiveModelLabel(getActiveFreeAiModelLabel());
+    setQuickPrompts((prev) => pickRandomQuickPrompts(lang, 4, prev));
     let cancelled = false;
     fetch('/api/health')
       .then((res) => (res.ok ? res.json() : null))
@@ -177,13 +182,6 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
   }, [isOpen]);
 
   if (!isOpen) return null;
-
-  const quickPrompts = [
-    aiText.quickPrompt1,
-    aiText.quickPrompt2,
-    aiText.quickPrompt3,
-    aiText.quickPrompt4,
-  ];
 
   const handleStop = () => {
     abortControllerRef.current?.abort();
@@ -347,7 +345,7 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
       data-testid="indopanet-agent-drawer"
       data-agent-status={agentStatus}
       aria-label={aiText.ariaLabel}
-      className="ipn-drawer-right-enter fixed right-2 sm:right-3 bottom-7 sm:bottom-8 top-[136px] sm:top-[86px] w-[calc(100vw-1rem)] sm:w-[410px] max-h-[calc(100dvh-10rem)] sm:max-h-[calc(100dvh-7.5rem)] z-[640] bg-white/98 dark:bg-[#0D131F]/98 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-xl shadow-[0_24px_56px_-16px_rgba(15,23,42,0.35)] dark:shadow-[0_28px_64px_-16px_rgba(0,0,0,0.8)] flex flex-col overflow-hidden"
+      className="ipn-drawer-right-enter fixed right-2 sm:right-3 bottom-8 top-[88px] xl:top-[52px] w-[calc(100vw-1rem)] sm:w-[410px] max-h-[calc(100dvh-7.5rem)] xl:max-h-[calc(100dvh-5.25rem)] z-[640] bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] flex flex-col overflow-hidden"
     >
       {/* Header */}
       <div className="px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#090E17] indopanet-blueprint-grid flex items-center justify-between gap-2 shrink-0">
@@ -373,7 +371,7 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
               onClick={handleClear}
               title={aiText.clearChat}
               aria-label={aiText.clearChat}
-              className="ipn-icon-btn p-1.5 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-md hover:bg-sky-100/60 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
+              className="ipn-icon-btn p-1.5 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-md hover:bg-slate-200/70 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -382,7 +380,7 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label={aiText.closeAgent}
-            className="ipn-icon-btn p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 rounded-md hover:bg-sky-100/60 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
+            className="ipn-icon-btn p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 rounded-md hover:bg-slate-200/70 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
           >
             <X className="w-4 h-4" />
           </button>
@@ -409,7 +407,7 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
                   key={qp}
                   type="button"
                   onClick={() => void handleSend(qp)}
-                  className="w-full text-left px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111929] hover:border-[#0E7490] dark:hover:border-cyan-500/70 hover:bg-slate-50 dark:hover:bg-[#152035] text-slate-700 dark:text-slate-200 transition-colors"
+                  className="w-full text-left px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111929] hover:border-[#0B6E8C] dark:hover:border-cyan-500/70 hover:bg-slate-50 dark:hover:bg-[#152035] text-slate-700 dark:text-slate-200 transition-colors"
                 >
                   {qp}
                 </button>
@@ -425,7 +423,7 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
               <div
                 className={`max-w-[92%] rounded-lg px-3 py-2 leading-relaxed ${
                   m.role === 'user'
-                    ? 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950 font-medium whitespace-pre-wrap'
+                    ? 'bg-[#0B6E8C] dark:bg-cyan-500 text-white dark:text-slate-950 font-medium whitespace-pre-wrap'
                     : m.isError
                       ? 'bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 whitespace-pre-wrap'
                       : 'bg-[#F4F7FA] dark:bg-[#111929] text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-800'
@@ -506,7 +504,7 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
         )}
 
         {isLoading && (
-          <div className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-300 bg-sky-50/80 dark:bg-slate-800/70 border border-sky-100 dark:border-slate-700 rounded-lg px-3 py-2">
+          <div className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-300 bg-slate-50/80 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-700 rounded-lg px-3 py-2">
             <div className="flex items-center gap-2 min-w-0">
               <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 dark:text-cyan-400 shrink-0" />
               <span className="truncate">{statusLabel || aiText.statusProcessing}</span>
@@ -557,13 +555,13 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
             }}
             aria-label={aiText.inputAria}
             placeholder={aiText.inputPlaceholder}
-            className="flex-1 min-w-0 resize-none rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0E7490]/35 dark:focus:ring-cyan-500/35"
+            className="flex-1 min-w-0 resize-none rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0B6E8C]/35 dark:focus:ring-cyan-500/35"
           />
           <button
             type="submit"
             disabled={isLoading || !input.trim()}
             aria-label={aiText.sendAria}
-            className="min-h-[44px] min-w-[44px] sm:min-h-[40px] px-3 bg-[#0E7490] hover:bg-[#155E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 disabled:opacity-45 text-white dark:text-slate-950 rounded-lg flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors shrink-0"
+            className="min-h-[44px] min-w-[44px] sm:min-h-[40px] px-3 bg-[#0B6E8C] hover:bg-[#155E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 disabled:opacity-45 text-white dark:text-slate-950 rounded-lg flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors shrink-0"
           >
             <Send className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">{aiText.sendLabel}</span>

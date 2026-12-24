@@ -141,15 +141,15 @@ export function useInputMode(): { inputMode: InputMode; isTouchMode: boolean } {
 
   useEffect(() => {
     ensureGlobalListeners();
-    if (currentSharedMode !== null && currentSharedMode !== mode) {
-      setMode(currentSharedMode);
+    if (currentSharedMode !== null) {
+      setMode((prev) => (prev === currentSharedMode ? prev : currentSharedMode!));
     }
     const listener = (next: InputMode) => setMode(next);
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
     };
-  }, [mode]);
+  }, []);
 
   return { inputMode: mode, isTouchMode: mode === 'touch' };
 }

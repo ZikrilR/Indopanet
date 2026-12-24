@@ -89,7 +89,7 @@ export const MapLabelsSection: React.FC<MapLabelsSectionProps> = ({
           onClick={() => setExpanded((v) => !v)}
           className="flex-1 flex items-center gap-1.5 text-left text-[11px] font-semibold text-slate-800 dark:text-slate-100 cursor-pointer"
         >
-          <Tag className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+          <Tag className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400 shrink-0" />
           <span>{isEn ? 'Map Labels [LABELS]' : 'Label Peta [LABELS]'}</span>
           <span className="ml-1 font-mono tabular-nums text-[10px] text-slate-500 dark:text-slate-400">
             ({labels.length})
@@ -111,7 +111,7 @@ export const MapLabelsSection: React.FC<MapLabelsSectionProps> = ({
             }
             className={`p-1 rounded transition-colors cursor-pointer ${
               showMapLabels
-                ? 'text-[#0E7490] dark:text-cyan-400 hover:bg-cyan-50 dark:hover:bg-cyan-950/40'
+                ? 'text-[#0B6E8C] dark:text-cyan-400 hover:bg-cyan-50 dark:hover:bg-cyan-950/40'
                 : 'text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
@@ -170,7 +170,7 @@ export const MapLabelsSection: React.FC<MapLabelsSectionProps> = ({
                 data-testid="map-label-add-btn"
                 onClick={handleAdd}
                 disabled={!newText.trim()}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0E7490] hover:bg-[#0c627a] disabled:opacity-45 text-white font-semibold text-[10.5px] shrink-0 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0B6E8C] hover:bg-[#0c627a] disabled:opacity-45 text-white font-semibold text-[10.5px] shrink-0 transition-colors cursor-pointer disabled:cursor-not-allowed"
               >
                 <Plus className="w-3 h-3" />
                 <span>{isEn ? 'Add' : 'Tambah'}</span>
@@ -200,7 +200,7 @@ export const MapLabelsSection: React.FC<MapLabelsSectionProps> = ({
                     value={lbl.text}
                     aria-label={isEn ? `Edit label ${lbl.id}` : `Ubah label ${lbl.id}`}
                     onChange={(e) => onUpdateMapLabel(lbl.id, { text: e.target.value })}
-                    className="flex-1 min-w-0 px-1.5 py-0.5 rounded border border-transparent focus:border-[#0E7490] bg-transparent focus:bg-white dark:focus:bg-slate-900 text-[10.5px] text-slate-800 dark:text-slate-100 outline-none"
+                    className="flex-1 min-w-0 px-1.5 py-0.5 rounded border border-transparent focus:border-[#0B6E8C] bg-transparent focus:bg-white dark:focus:bg-slate-900 text-[10.5px] text-slate-800 dark:text-slate-100 outline-none"
                   />
                   {lbl.anchorNodeId && (
                     <span
@@ -215,7 +215,7 @@ export const MapLabelsSection: React.FC<MapLabelsSectionProps> = ({
                       type="button"
                       onClick={() => onZoomToCoords(lbl.lat, lbl.lng, 17)}
                       title={isEn ? 'Focus on map' : 'Fokus di peta'}
-                      className="p-0.5 text-slate-400 hover:text-[#0E7490] dark:hover:text-cyan-400 cursor-pointer shrink-0"
+                      className="p-0.5 text-slate-400 hover:text-[#0B6E8C] dark:hover:text-cyan-400 cursor-pointer shrink-0"
                     >
                       <MapPin className="w-3 h-3" />
                     </button>

@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   GitMerge,
   Home,
   LocateFixed,
@@ -100,6 +101,7 @@ import { getTranslations } from '../i18n/translations';
 import { useInputMode } from '../hooks/useInputMode';
 import { hitTestSpatialCommentPin } from '../engine/cloudCollabSync';
 import { escapeLabelHtml, resolveMapLabelCoords } from '../engine/mapLabels';
+import { buildNetworkSpatialIndex } from '../engine/rbushSpatialIndex';
 
 export type LinkEditMode =
   | { kind: 'redraw'; linkId: string }
@@ -153,6 +155,7 @@ export interface GisNetworkCanvasProps {
   defaultZoneColor?: string;
   showCustomerPoints: boolean;
   showFlowArrows: boolean;
+  showMapLegends?: boolean;
   elevationSource: ElevationSourceId;
   datumOffsetM: number;
   userDem: UserDemLayerConfig | null;
@@ -490,7 +493,7 @@ const CursorDemReadout: React.FC<CursorDemReadoutProps> = React.memo(
         data-testid="cursor-dem-elevation"
         className="indopanet-hud flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-1 rounded-md text-[10.5px] sm:text-[11px] font-mono text-slate-700 dark:text-slate-200 tabular-nums max-w-[calc(100vw-7rem)] sm:max-w-none overflow-hidden"
       >
-        <Mountain className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+        <Mountain className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400 shrink-0" />
         <span className="font-medium truncate">
           {cursorDemInfo.displayVal !== null
             ? `${cursorDemInfo.displayVal} ${cursorDemInfo.unit}`
@@ -511,7 +514,7 @@ const CursorDemReadout: React.FC<CursorDemReadoutProps> = React.memo(
                 ? 'Toggle elevation & length display unit (m / ft)'
                 : 'Ganti satuan elevasi & panjang (m / ft)'
             }
-            className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[#0E7490] dark:text-cyan-300 text-[10px] font-semibold hover:border-[#0E7490]/50 dark:hover:border-cyan-500/50 transition-colors"
+            className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[#0B6E8C] dark:text-cyan-300 text-[10px] font-semibold hover:border-[#0B6E8C]/50 dark:hover:border-cyan-500/50 transition-colors"
           >
             {cursorDemInfo.unit}
           </button>
@@ -524,7 +527,7 @@ const CursorDemReadout: React.FC<CursorDemReadoutProps> = React.memo(
               ? 'Click to toggle WGS84 ↔ UTM display'
               : 'Klik untuk beralih tampilan WGS84 ↔ UTM'
           }
-          className="text-[10px] text-slate-500 dark:text-slate-400 hover:text-[#0E7490] dark:hover:text-cyan-300 hidden sm:inline border-l border-slate-200 dark:border-slate-700 pl-2 transition-colors"
+          className="text-[10px] text-slate-500 dark:text-slate-400 hover:text-[#0B6E8C] dark:hover:text-cyan-300 hidden sm:inline border-l border-slate-200 dark:border-slate-700 pl-2 transition-colors"
         >
           {displayCrs === 'UTM'
             ? `UTM ${utm.zoneId} · E ${Math.round(utm.easting)} · N ${Math.round(utm.northing)}`
@@ -583,6 +586,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
   defaultZoneColor = '#8b5cf6',
   showCustomerPoints,
   showFlowArrows,
+  showMapLegends = false,
   elevationSource,
   datumOffsetM,
   userDem,
@@ -734,6 +738,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
   const citySearchBoxRef = useRef<HTMLDivElement | null>(null);
   const pipeContextMenuRef = useRef<HTMLDivElement | null>(null);
   const vertexContextMenuRef = useRef<HTMLDivElement | null>(null);
+  const mapContextMenuRef = useRef<HTMLDivElement | null>(null);
   const searchSeqRef = useRef(0);
   const searchTimerRef = useRef<number | null>(null);
 
@@ -795,6 +800,12 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     y: number;
     latLng: LatLngPoint;
     vertexIndex: number | null;
+  } | null>(null);
+  const [mapContextMenu, setMapContextMenu] = useState<{
+    lat: number;
+    lng: number;
+    x: number;
+    y: number;
   } | null>(null);
   const draggingVertexRef = useRef<{
     linkId: string;
@@ -1183,6 +1194,10 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
   const symbologyScalesRef = useRef(memoizedSymbologyScales);
   symbologyScalesRef.current = memoizedSymbologyScales;
 
+  const memoizedSpatialIndex = useMemo(() => buildNetworkSpatialIndex(network), [network]);
+  const spatialIndexRef = useRef(memoizedSpatialIndex);
+  spatialIndexRef.current = memoizedSpatialIndex;
+
   const drawCanvas = useCallback(() => {
     const map = mapRef.current;
     const canvas = canvasRef.current;
@@ -1432,11 +1447,18 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     const modelLenUnit: ElevationUnit = conv.isSI ? 'm' : 'ft';
     const activeLenUnit: ElevationUnit = curDispLenUnit ?? modelLenUnit;
 
-    // Customer Point allocation lines & markers (viewport-culled)
+    // Customer Point allocation lines & markers (RBush R-Tree viewport-culled)
     const activeConnectCpId = propsRef.current.connectingCustomerId;
-    if (cpsOn) {
-      for (const cp of Object.values(net.customerPoints ?? {})) {
-        if (!inViewLatLng(cp.lat, cp.lng)) continue;
+    const spatialIndex = spatialIndexRef.current;
+    if (cpsOn && spatialIndex.customerCount > 0) {
+      const visibleCustomers = spatialIndex.queryCustomers(
+        viewMinLat,
+        viewMinLng,
+        viewMaxLat,
+        viewMaxLng
+      );
+      for (let ci = 0; ci < visibleCustomers.length; ci++) {
+        const cp = visibleCustomers[ci];
         const pCp = project(cp.lat, cp.lng);
         const allocPipe = cp.allocatedPipeId ? net.links[cp.allocatedPipeId] : undefined;
         let connLatLng: LatLngPoint | null = null;
@@ -1498,7 +1520,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       }
     }
 
-    // Links (viewport-culled + reusable projected segments for rotated labels)
+    // Links (RBush R-Tree viewport-culled + batched LOD fast-path for >2,500 visible links)
     let visibleLinkCount = 0;
     const labelableLinks: Array<{
       link: (typeof net.links)[string];
@@ -1506,13 +1528,22 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       b: L.Point;
       segLen: number;
     }> = [];
-    const wantLinkLabels = lLblBy !== 'none' && zoom >= 12;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
     const activeDragNode = draggingNodeRef.current?.moved ? draggingNodeRef.current : null;
+    const culledLinks = spatialIndex.queryLinks(viewMinLat, viewMinLng, viewMaxLat, viewMaxLng);
+    if (dragEp && net.links[dragEp.linkId] && !culledLinks.some((l) => l.id === dragEp.linkId)) {
+      culledLinks.push(net.links[dragEp.linkId]);
+    }
+    const denseLodMode = culledLinks.length >= 2500;
+    const wantLinkLabels = !denseLodMode && lLblBy !== 'none' && zoom >= 12;
+    const batchedPipePaths = denseLodMode
+      ? new Map<string, { color: string; width: number; segs: Array<Array<{ x: number; y: number }>> }>()
+      : null;
 
-    for (const link of Object.values(net.links)) {
+    for (let li = 0; li < culledLinks.length; li++) {
+      const link = culledLinks[li];
       const n1 = net.nodes[link.fromNode];
       const n2 = net.nodes[link.toNode];
       if (!n1 || !n2) continue;
@@ -1643,6 +1674,30 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
         ctx.stroke();
       }
 
+      // Batched Canvas2D LOD fast-path: group standard unhighlighted pipes into one stroke call per style
+      if (
+        batchedPipePaths &&
+        link.type === 'pipe' &&
+        !isClosed &&
+        !isDragSnapPipe &&
+        !isSelected &&
+        !isCritTarget &&
+        !isCritIsolated &&
+        !isProfiledLink &&
+        !isVertexEditTarget &&
+        link.status !== 'CV'
+      ) {
+        const wBucket = Math.max(1, Math.round(widthPx * 2) / 2);
+        const batchKey = `${strokeColor}|${wBucket}`;
+        let group = batchedPipePaths.get(batchKey);
+        if (!group) {
+          group = { color: strokeColor, width: wBucket, segs: [] };
+          batchedPipePaths.set(batchKey, group);
+        }
+        group.segs.push(pts);
+        continue;
+      }
+
       ctx.strokeStyle = strokeColor;
       ctx.lineWidth = isDragSnapPipe ? Math.max(widthPx + 1.2, 3.2) : widthPx;
       if (isClosed) ctx.setLineDash([6 * zoomFactor, 5 * zoomFactor]);
@@ -1709,7 +1764,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
         labelableLinks.push({ link, a, b, segLen });
       }
 
-      if (showArrows && lr && !isClosed && Math.abs(lr.flow) > 1e-4 && segLen > 24) {
+      if (!denseLodMode && showArrows && lr && !isClosed && Math.abs(lr.flow) > 1e-4 && segLen > 24) {
         const flowForward = lr.flow >= 0;
         const dirAngle = flowForward ? angle : angle + Math.PI;
         const arrowCount = segLen > 170 ? 3 : segLen > 95 ? 2 : 1;
@@ -1824,6 +1879,21 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
           ctx.fillText(link.valveType, mx, tagY);
           ctx.restore();
         }
+      }
+    }
+    if (batchedPipePaths && batchedPipePaths.size > 0) {
+      for (const group of batchedPipePaths.values()) {
+        ctx.strokeStyle = group.color;
+        ctx.lineWidth = group.width;
+        ctx.beginPath();
+        for (let si = 0; si < group.segs.length; si++) {
+          const seg = group.segs[si];
+          ctx.moveTo(seg[0].x, seg[0].y);
+          for (let pi = 1; pi < seg.length; pi++) {
+            ctx.lineTo(seg[pi].x, seg[pi].y);
+          }
+        }
+        ctx.stroke();
       }
     }
     visibleLinkCountRef.current = visibleLinkCount;
@@ -1950,9 +2020,15 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     const nodeStrokeBase = isDark ? '#0f172a' : '#0c4a6e';
     const fUnit = conv.flowLabel === 'LPS' ? 'l/s' : conv.flowLabel.toLowerCase();
 
-    for (const node of Object.values(net.nodes)) {
+    const visibleNodes = spatialIndex.queryNodes(
+      viewMinLat,
+      viewMinLng,
+      viewMaxLat,
+      viewMaxLng
+    );
+    for (let ni = 0; ni < visibleNodes.length; ni++) {
+      const node = visibleNodes[ni];
       if (activeDragNode && node.id === activeDragNode.id) continue;
-      if (!inViewLatLng(node.lat, node.lng)) continue;
       const p = project(node.lat, node.lng);
       if (p.x < -40 || p.y < -40 || p.x > rect.width + 40 || p.y > rect.height + 40) continue;
 
@@ -2783,14 +2859,15 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
 
       let bestNode: string | null = null;
       let bestNodeDist = isTouchModeRef.current ? 28 : 16;
-      for (const node of Object.values(net.nodes)) {
+      const nearNodes = spatialIndexRef.current.queryNodes(
+        ll.lat - latTol,
+        ll.lng - lngTol,
+        ll.lat + latTol,
+        ll.lng + lngTol
+      );
+      for (let i = 0; i < nearNodes.length; i++) {
+        const node = nearNodes[i];
         if (excludeNodeId && node.id === excludeNodeId) continue;
-        if (
-          Math.abs(node.lat - ll.lat) > latTol ||
-          Math.abs(node.lng - ll.lng) > lngTol
-        ) {
-          continue;
-        }
         const p = map.latLngToContainerPoint([node.lat, node.lng]);
         const d = Math.hypot(containerPt.x - p.x, containerPt.y - p.y);
         if (d < bestNodeDist) {
@@ -2880,13 +2957,14 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
 
     let bestNode: string | null = null;
     let bestNodeDist = isTouchModeRef.current ? 28 : 16;
-    for (const node of Object.values(net.nodes)) {
-      if (
-        Math.abs(node.lat - cursorLL.lat) > latTol ||
-        Math.abs(node.lng - cursorLL.lng) > lngTol
-      ) {
-        continue;
-      }
+    const hitNodes = spatialIndexRef.current.queryNodes(
+      cursorLL.lat - latTol,
+      cursorLL.lng - lngTol,
+      cursorLL.lat + latTol,
+      cursorLL.lng + lngTol
+    );
+    for (let i = 0; i < hitNodes.length; i++) {
+      const node = hitNodes[i];
       const p = map.latLngToContainerPoint([node.lat, node.lng]);
       const d = Math.hypot(containerPt.x - p.x, containerPt.y - p.y);
       if (d < bestNodeDist) {
@@ -2899,13 +2977,14 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     if (propsRef.current.showCustomerPoints) {
       let bestCp: string | null = null;
       let bestCpDist = isTouchModeRef.current ? 24 : 13;
-      for (const cp of Object.values(net.customerPoints ?? {})) {
-        if (
-          Math.abs(cp.lat - cursorLL.lat) > latTol ||
-          Math.abs(cp.lng - cursorLL.lng) > lngTol
-        ) {
-          continue;
-        }
+      const hitCps = spatialIndexRef.current.queryCustomers(
+        cursorLL.lat - latTol,
+        cursorLL.lng - lngTol,
+        cursorLL.lat + latTol,
+        cursorLL.lng + lngTol
+      );
+      for (let i = 0; i < hitCps.length; i++) {
+        const cp = hitCps[i];
         const p = map.latLngToContainerPoint([cp.lat, cp.lng]);
         const d = Math.hypot(containerPt.x - p.x, containerPt.y - p.y);
         if (d < bestCpDist) {
@@ -2918,30 +2997,17 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
 
     let bestLink: string | null = null;
     let bestLinkDist = isTouchModeRef.current ? 22 : 11;
-    for (const link of Object.values(net.links)) {
+    const hitLinks = spatialIndexRef.current.queryLinks(
+      cursorLL.lat - latTol,
+      cursorLL.lng - lngTol,
+      cursorLL.lat + latTol,
+      cursorLL.lng + lngTol
+    );
+    for (let li = 0; li < hitLinks.length; li++) {
+      const link = hitLinks[li];
       const n1 = net.nodes[link.fromNode];
       const n2 = net.nodes[link.toNode];
       if (!n1 || !n2) continue;
-
-      let lMinLat = n1.lat < n2.lat ? n1.lat : n2.lat;
-      let lMaxLat = n1.lat > n2.lat ? n1.lat : n2.lat;
-      let lMinLng = n1.lng < n2.lng ? n1.lng : n2.lng;
-      let lMaxLng = n1.lng > n2.lng ? n1.lng : n2.lng;
-      for (let vi = 0; vi < link.vertices.length; vi++) {
-        const v = link.vertices[vi];
-        if (v.lat < lMinLat) lMinLat = v.lat;
-        if (v.lat > lMaxLat) lMaxLat = v.lat;
-        if (v.lng < lMinLng) lMinLng = v.lng;
-        if (v.lng > lMaxLng) lMaxLng = v.lng;
-      }
-      if (
-        cursorLL.lat < lMinLat - latTol ||
-        cursorLL.lat > lMaxLat + latTol ||
-        cursorLL.lng < lMinLng - lngTol ||
-        cursorLL.lng > lMaxLng + lngTol
-      ) {
-        continue;
-      }
 
       const pts =
         link.vertices.length === 0
@@ -3010,7 +3076,14 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       let bestScore = Infinity;
       let bestProjLatLng: LatLngPoint | null = null;
 
-      for (const link of Object.values(net.links)) {
+      const snapCandidates = spatialIndexRef.current.queryLinks(
+        cursorLatLng.lat - latTol,
+        cursorLatLng.lng - lngTol,
+        cursorLatLng.lat + latTol,
+        cursorLatLng.lng + lngTol
+      );
+      for (let li = 0; li < snapCandidates.length; li++) {
+        const link = snapCandidates[li];
         if (link.type !== 'pipe') continue;
         if (excludeNodeId && (link.fromNode === excludeNodeId || link.toNode === excludeNodeId)) {
           continue;
@@ -3018,26 +3091,6 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
         const n1 = net.nodes[link.fromNode];
         const n2 = net.nodes[link.toNode];
         if (!n1 || !n2) continue;
-
-        let lMinLat = n1.lat < n2.lat ? n1.lat : n2.lat;
-        let lMaxLat = n1.lat > n2.lat ? n1.lat : n2.lat;
-        let lMinLng = n1.lng < n2.lng ? n1.lng : n2.lng;
-        let lMaxLng = n1.lng > n2.lng ? n1.lng : n2.lng;
-        for (let vi = 0; vi < link.vertices.length; vi++) {
-          const v = link.vertices[vi];
-          if (v.lat < lMinLat) lMinLat = v.lat;
-          if (v.lat > lMaxLat) lMaxLat = v.lat;
-          if (v.lng < lMinLng) lMinLng = v.lng;
-          if (v.lng > lMaxLng) lMaxLng = v.lng;
-        }
-        if (
-          cursorLatLng.lat < lMinLat - latTol ||
-          cursorLatLng.lat > lMaxLat + latTol ||
-          cursorLatLng.lng < lMinLng - lngTol ||
-          cursorLatLng.lng > lMaxLng + lngTol
-        ) {
-          continue;
-        }
 
         const geoPts: LatLngPoint[] = [
           { lat: n1.lat, lng: n1.lng },
@@ -3572,6 +3625,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
           snap?.linkId === curEdit.linkId;
         if (hitsEditedPipe) {
           setPipeContextMenu(null);
+          setMapContextMenu(null);
           if (vIdx !== null) {
             setSelectedVertexIdx(vIdx);
           }
@@ -3602,9 +3656,21 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
 
       if (!targetPipeId) {
         setPipeContextMenu(null);
-        return false;
+        const boxRect = containerRef.current?.getBoundingClientRect();
+        const menuW = 248;
+        const menuH = 148;
+        const maxX = boxRect ? Math.max(8, boxRect.width - menuW - 8) : containerPoint.x;
+        const maxY = boxRect ? Math.max(8, boxRect.height - menuH - 8) : containerPoint.y;
+        setMapContextMenu({
+          lat: ll.lat,
+          lng: ll.lng,
+          x: Math.min(Math.max(8, containerPoint.x + 4), maxX),
+          y: Math.min(Math.max(8, containerPoint.y + 4), maxY),
+        });
+        return true;
       }
 
+      setMapContextMenu(null);
       const boxRect = containerRef.current?.getBoundingClientRect();
       const maxX = boxRect ? Math.max(12, boxRect.width - 236) : containerPoint.x;
       const maxY = boxRect ? Math.max(12, boxRect.height - 175) : containerPoint.y;
@@ -3724,11 +3790,13 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     map.on('movestart zoomstart', () => {
       setPipeContextMenu(null);
       setVertexContextMenu(null);
+      setMapContextMenu(null);
     });
 
     map.on('mousedown', (e: L.LeafletMouseEvent) => {
       setPipeContextMenu(null);
       setVertexContextMenu(null);
+      setMapContextMenu(null);
       if (propsRef.current.linkEditMode?.kind === 'vertices' && e.originalEvent.button === 2) {
         return;
       }
@@ -4558,6 +4626,12 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       ) {
         setVertexContextMenu(null);
       }
+      if (
+        mapContextMenuRef.current &&
+        !mapContextMenuRef.current.contains(ev.target as Node)
+      ) {
+        setMapContextMenu(null);
+      }
     };
     document.addEventListener('pointerdown', onDocDown);
     return () => {
@@ -4587,6 +4661,56 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       maxZoom: 17.5,
     });
   }, [network.nodes]);
+
+  const handleCopyWgs84 = useCallback(
+    async (lat: number, lng: number, order: 'latlng' | 'lnglat') => {
+      const value =
+        order === 'latlng'
+          ? `${lat.toFixed(6)}, ${lng.toFixed(6)}`
+          : `${lng.toFixed(6)}, ${lat.toFixed(6)}`;
+      let copied = false;
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(value);
+          copied = true;
+        }
+      } catch {
+        copied = false;
+      }
+      if (!copied) {
+        try {
+          const textarea = document.createElement('textarea');
+          textarea.value = value;
+          textarea.setAttribute('readonly', '');
+          textarea.style.position = 'fixed';
+          textarea.style.top = '-9999px';
+          textarea.style.left = '-9999px';
+          document.body.appendChild(textarea);
+          textarea.select();
+          copied = document.execCommand('copy');
+          document.body.removeChild(textarea);
+        } catch {
+          copied = false;
+        }
+      }
+      setMapContextMenu(null);
+      if (copied) {
+        const label = order === 'latlng' ? 'WGS84' : 'WGS84 GeoJSON';
+        onStatusToast(
+          lang === 'id'
+            ? `Koordinat ${label} disalin: ${value}`
+            : `Copied ${label} coordinates: ${value}`
+        );
+      } else {
+        onStatusToast(
+          lang === 'id'
+            ? `Gagal menyalin koordinat: ${value}`
+            : `Failed to copy coordinates: ${value}`
+        );
+      }
+    },
+    [lang, onStatusToast]
+  );
 
   useEffect(() => {
     fitToNetwork();
@@ -4631,6 +4755,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
         setDragEndpointState(null);
         setPipeContextMenu(null);
         setVertexContextMenu(null);
+        setMapContextMenu(null);
         setVertexToolMode('move');
         setSelectedVertexIdx(null);
         setPipeSnapPreview(null);
@@ -4719,6 +4844,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     setVertexToolMode('move');
     setSelectedVertexIdx(null);
     setVertexContextMenu(null);
+    setMapContextMenu(null);
     draggingVertexRef.current = null;
   }, [linkEditMode?.kind, linkEditMode?.linkId]);
 
@@ -5002,6 +5128,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       }
     }
     setVertexContextMenu(null);
+    setMapContextMenu(null);
     setPipeContextMenu({ linkId: selectedSinglePipeId, x, y });
   }, [selectedSinglePipeId, network.links, network.nodes]);
 
@@ -5090,7 +5217,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
         <div
           role="radiogroup"
           aria-label={lang === 'id' ? 'Alat Gambar dan Seleksi Peta' : 'Map Drawing and Selection Tools'}
-          className="indopanet-hud flex flex-wrap sm:flex-nowrap items-center justify-center gap-0.5 rounded-lg px-1.5 py-1 max-w-[196px] sm:max-w-none shrink-0"
+          className="indopanet-hud flex flex-wrap sm:flex-nowrap items-center justify-center gap-0.5 rounded-[8px] px-1 py-1 max-w-[196px] sm:max-w-none shrink-0"
         >
           {mapTools.map((tool) => {
             const Icon = tool.icon;
@@ -5108,10 +5235,10 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                 aria-label={tool.label}
                 title={titleText}
                 onClick={() => onChangeTool(tool.id)}
-                className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors duration-150 shrink-0 ${
+                className={`ipn-icon-btn w-8 h-8 flex items-center justify-center rounded-[6px] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
                   active
-                    ? 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-[#0B6E8C] dark:bg-cyan-500 text-white dark:text-slate-950'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -5122,8 +5249,8 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
 
         {/* Dedicated Indonesian BPS Village/Region Search Box (Right of Floating Toolbar) */}
         <div ref={citySearchBoxRef} className="relative flex w-full sm:w-[352px] sm:shrink sm:min-w-[160px] min-w-0">
-          <div className="indopanet-hud flex items-center gap-1.5 rounded-lg px-2 py-1.5 sm:px-3 sm:py-0 w-full h-9 sm:h-full focus-within:border-[#0E7490] dark:focus-within:border-cyan-500/80 transition-colors">
-            <Search className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+          <div className="indopanet-hud flex items-center gap-1.5 rounded-lg px-2 py-1.5 sm:px-3 sm:py-0 w-full h-9 sm:h-full focus-within:border-[#0B6E8C] dark:focus-within:border-cyan-500/80 transition-colors">
+            <Search className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400 shrink-0" />
             <input
               type="text"
               data-testid="bps-location-search-input"
@@ -5246,7 +5373,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                         searchSeqRef.current += 1;
                       }}
                       onClick={() => flyToCity(city)}
-                      className="w-full text-left px-3 py-2 text-xs hover:bg-sky-50 dark:hover:bg-sky-950/60 flex items-start justify-between gap-2 border-b border-slate-100 dark:border-slate-800/70 last:border-b-0"
+                      className="w-full text-left px-3 py-2 text-xs hover:bg-slate-100/80 dark:hover:bg-sky-950/60 flex items-start justify-between gap-2 border-b border-slate-100 dark:border-slate-800/70 last:border-b-0"
                     >
                       <div className="flex items-start gap-2 min-w-0">
                         <MapPin className="w-3.5 h-3.5 text-sky-600 shrink-0 mt-0.5" />
@@ -5345,7 +5472,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                   }}
                   className={`px-2 py-0.5 rounded font-medium transition-colors ${
                     areaSelectionMode === m
-                      ? 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950'
+                      ? 'bg-[#0B6E8C] dark:bg-cyan-500 text-white dark:text-slate-950'
                       : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
@@ -5354,7 +5481,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
               ))}
               {areaSelectionMode === 'polygon' && areaPolyPoints.length > 0 && (
                 <div className="flex items-center gap-1 pl-1">
-                  <span className="text-[#0E7490] dark:text-cyan-300 font-mono tabular-nums">
+                  <span className="text-[#0B6E8C] dark:text-cyan-300 font-mono tabular-nums">
                     ({areaPolyPoints.length} pt)
                   </span>
                   <button
@@ -5362,7 +5489,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                     data-testid="polygon-finish-btn"
                     disabled={areaPolyPoints.length < 3}
                     onClick={finishPolygonSelection}
-                    className="px-2 py-0.5 rounded bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950 font-semibold disabled:opacity-45 disabled:cursor-not-allowed flex items-center gap-1"
+                    className="px-2 py-0.5 rounded bg-[#0B6E8C] dark:bg-cyan-500 text-white dark:text-slate-950 font-semibold disabled:opacity-45 disabled:cursor-not-allowed flex items-center gap-1"
                   >
                     <Check className="w-3 h-3" />
                     <span>{lang === 'id' ? 'Selesai' : 'Done'}</span>
@@ -5395,7 +5522,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                   onClick={() => onChangeTraceMode(m)}
                   className={`px-2 py-0.5 rounded font-medium transition-colors ${
                     traceMode === m
-                      ? 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950'
+                      ? 'bg-[#0B6E8C] dark:bg-cyan-500 text-white dark:text-slate-950'
                       : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
@@ -5413,7 +5540,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
           data-testid="vertex-editing-hud"
           className="indopanet-hud absolute top-[132px] sm:top-14 left-1/2 -translate-x-1/2 z-[500] flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 px-2.5 py-1.5 rounded-lg text-xs max-w-[calc(100%-1rem)]"
         >
-          <span className="font-mono font-bold text-[11px] text-[#0E7490] dark:text-cyan-400 px-1.5 tabular-nums">
+          <span className="font-mono font-bold text-[11px] text-[#0B6E8C] dark:text-cyan-400 px-1.5 tabular-nums">
             {lang === 'id' ? 'Simpul' : 'Vertices'} · {linkEditMode.linkId} ({network.links[linkEditMode.linkId]?.vertices.length ?? 0})
           </span>
           <span className="h-4 w-px bg-slate-200 dark:bg-slate-700 hidden sm:inline" />
@@ -5423,7 +5550,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
             onClick={() => setVertexToolMode((prev) => (prev === 'add' ? 'move' : 'add'))}
             className={`px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5 transition-colors ${
               vertexToolMode === 'add'
-                ? 'bg-[#0E7490] dark:bg-cyan-500 text-white dark:text-slate-950 shadow-xs'
+                ? 'bg-[#0B6E8C] dark:bg-cyan-500 text-white dark:text-slate-950 shadow-xs'
                 : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
@@ -5538,7 +5665,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
               data-testid="touch-action-bar"
               data-visible={isBarVisible ? 'true' : 'false'}
               aria-hidden={!isBarVisible}
-              className={`absolute ${positionClass} left-1/2 -translate-x-1/2 z-[500] flex flex-wrap justify-center items-center gap-0.5 rounded-xl bg-white/82 dark:bg-slate-900/78 backdrop-blur-md border border-slate-900/[0.08] dark:border-white/[0.1] shadow-[0_8px_24px_-14px_rgba(15,23,42,0.28)] dark:shadow-[0_10px_28px_-14px_rgba(0,0,0,0.65)] p-1 text-[12px] tracking-[-0.01em] max-w-[calc(100%-1.5rem)] transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+              className={`absolute ${positionClass} left-1/2 -translate-x-1/2 z-[500] flex flex-wrap justify-center items-center gap-0.5 rounded-[8px] bg-white/98 dark:bg-[#0D1524]/98 border border-slate-200 dark:border-slate-700 shadow-[0_4px_12px_-2px_rgba(15,23,42,0.14)] dark:shadow-[0_6px_16px_-2px_rgba(0,0,0,0.55)] p-1 text-[12px] tracking-[-0.01em] max-w-[calc(100%-1.5rem)] transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${
                 isBarVisible
                   ? 'opacity-100 translate-y-0 pointer-events-auto'
                   : 'opacity-0 translate-y-2 pointer-events-none'
@@ -5556,7 +5683,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                   }}
                   className={`min-h-[38px] px-3.5 rounded-lg font-medium whitespace-nowrap select-none transition-colors duration-150 flex items-center gap-1.5 ${
                     touchConnectToNode
-                      ? 'bg-[#0E7490]/12 dark:bg-cyan-400/15 text-[#0E7490] dark:text-cyan-200'
+                      ? 'bg-[#0B6E8C]/12 dark:bg-cyan-400/15 text-[#0B6E8C] dark:text-cyan-200'
                       : 'text-slate-700 dark:text-slate-200 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.06] active:bg-slate-900/[0.08] dark:active:bg-white/[0.1]'
                   }`}
                 >
@@ -5581,7 +5708,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                   }}
                   className={`min-h-[38px] px-3.5 rounded-lg font-medium whitespace-nowrap select-none transition-colors duration-150 flex items-center gap-1.5 ${
                     touchMultiSelect
-                      ? 'bg-[#0E7490]/12 dark:bg-cyan-400/15 text-[#0E7490] dark:text-cyan-200'
+                      ? 'bg-[#0B6E8C]/12 dark:bg-cyan-400/15 text-[#0B6E8C] dark:text-cyan-200'
                       : 'text-slate-700 dark:text-slate-200 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.06] active:bg-slate-900/[0.08] dark:active:bg-white/[0.1]'
                   }`}
                 >
@@ -5624,7 +5751,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                   }}
                   className={`min-h-[38px] px-3.5 rounded-lg font-medium whitespace-nowrap select-none transition-colors duration-150 flex items-center gap-1.5 ${
                     touchChainedDraw
-                      ? 'bg-[#0E7490]/12 dark:bg-cyan-400/15 text-[#0E7490] dark:text-cyan-200'
+                      ? 'bg-[#0B6E8C]/12 dark:bg-cyan-400/15 text-[#0B6E8C] dark:text-cyan-200'
                       : 'text-slate-700 dark:text-slate-200 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.06] active:bg-slate-900/[0.08] dark:active:bg-white/[0.1]'
                   }`}
                 >
@@ -5677,7 +5804,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                       wakeTouchBar();
                       finishDraftLink();
                     }}
-                    className="min-h-[38px] px-3.5 rounded-lg font-medium whitespace-nowrap select-none bg-[#0E7490]/12 dark:bg-cyan-400/15 text-[#0E7490] dark:text-cyan-200 disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 transition-colors duration-150"
+                    className="min-h-[38px] px-3.5 rounded-lg font-medium whitespace-nowrap select-none bg-[#0B6E8C]/12 dark:bg-cyan-400/15 text-[#0B6E8C] dark:text-cyan-200 disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 transition-colors duration-150"
                   >
                     <Check className="w-3.5 h-3.5 shrink-0" />
                     <span>{lang === 'id' ? 'Selesai' : 'Done'}</span>
@@ -5741,7 +5868,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       )}
 
       {/* Mobile Legend Toggle & Popover (<sm) */}
-      {(nodeColorBy !== 'none' || (linkColorBy !== 'none' && linkColorBy !== 'status')) && (
+      {showMapLegends && (nodeColorBy !== 'none' || (linkColorBy !== 'none' && linkColorBy !== 'status')) && (
         <div className="sm:hidden absolute top-[132px] left-2 z-[500] pointer-events-auto">
           <button
             type="button"
@@ -5750,7 +5877,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
             aria-label={lang === 'id' ? 'Tampilkan legenda peta' : 'Toggle map legend'}
             className="indopanet-hud px-2 py-1 rounded-md text-[10.5px] font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1"
           >
-            <SlidersHorizontal className="w-3 h-3 text-[#0E7490] dark:text-cyan-400" />
+            <SlidersHorizontal className="w-3 h-3 text-[#0B6E8C] dark:text-cyan-400" />
             <span>{lang === 'id' ? 'Legenda' : 'Legend'}</span>
           </button>
           {mobileLegendOpen && (
@@ -5821,7 +5948,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       )}
 
       {/* Top-Left Horizontal Stacked Collapsible Legend Cards (Supports 3..7 classes cleanly) */}
-      {(nodeColorBy !== 'none' || (linkColorBy !== 'none' && linkColorBy !== 'status')) && (
+      {showMapLegends && (nodeColorBy !== 'none' || (linkColorBy !== 'none' && linkColorBy !== 'status')) && (
         <div
           data-testid="map-floating-legends"
           className="hidden sm:flex flex-col gap-2 absolute top-16 left-3 z-[500] w-[200px] md:w-[220px] max-w-[calc(100%-1.5rem)] pointer-events-auto"
@@ -5955,7 +6082,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                     }}
                     className={`w-full text-left px-2.5 py-1.5 text-xs flex items-center gap-2.5 transition-colors ${
                       basemap === key
-                        ? 'bg-[#0E7490]/10 dark:bg-cyan-500/15 text-[#0E7490] dark:text-cyan-300 font-semibold'
+                        ? 'bg-[#0B6E8C]/10 dark:bg-cyan-500/15 text-[#0B6E8C] dark:text-cyan-300 font-semibold'
                         : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80'
                     }`}
                   >
@@ -6069,7 +6196,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                 ? 'Fokus Indonesia'
                 : 'Fit Indonesia'
           }
-          className="indopanet-hud p-2 text-[#0E7490] dark:text-cyan-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          className="indopanet-hud p-2 text-[#0B6E8C] dark:text-cyan-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
         >
           <LocateFixed className="w-4 h-4" />
         </button>
@@ -6127,7 +6254,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
           className="indopanet-hud absolute z-[650] w-56 rounded-lg py-1 text-xs overflow-hidden"
         >
           <div className="px-3 py-1.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
-            <span className="font-mono font-bold text-[11px] text-[#0E7490] dark:text-cyan-400">
+            <span className="font-mono font-bold text-[11px] text-[#0B6E8C] dark:text-cyan-400">
               {lang === 'id' ? 'Pipa' : 'Pipe'} {pipeContextMenu.linkId}
             </span>
             <button
@@ -6167,7 +6294,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
               onSelectAssets([{ kind: 'link', id: targetId }]);
               onUpdateLinkEditMode({ kind: 'vertices', linkId: targetId });
             }}
-            className="w-full text-left px-3 py-2 flex items-center gap-2 text-slate-800 dark:text-slate-100 hover:bg-sky-50 dark:hover:bg-sky-950/50 hover:text-sky-800 dark:hover:text-cyan-200 font-medium transition-colors"
+            className="w-full text-left px-3 py-2 flex items-center gap-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-sky-950/50 hover:text-sky-800 dark:hover:text-cyan-200 font-medium transition-colors"
           >
             <svg
               width="14"
@@ -6191,7 +6318,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
               setPipeContextMenu(null);
               onSelectAssets([{ kind: 'link', id: targetId }]);
             }}
-            className="w-full text-left px-3 py-1.5 flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-slate-800 transition-colors"
+            className="w-full text-left px-3 py-1.5 flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors"
           >
             <MousePointer2 className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400 shrink-0" />
             <span>{lang === 'id' ? 'Pilih Pipa di Inspector' : 'Select Pipe in Inspector'}</span>
@@ -6226,7 +6353,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
               }
               setVertexToolMode('move');
             }}
-            className="w-full text-left px-4 py-1.5 hover:bg-sky-50 dark:hover:bg-slate-800 transition-colors"
+            className="w-full text-left px-4 py-1.5 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors"
           >
             {lang === 'id' ? 'Tambah Simpul' : 'Add Vertex'}
           </button>
@@ -6261,6 +6388,72 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
             className="w-full text-left px-4 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
             {lang === 'id' ? 'Selesai Ubah' : 'Quit Editing'}
+          </button>
+        </div>
+      )}
+
+      {/* Right-Click Floating Context Menu to Copy WGS84 Coordinates */}
+      {mapContextMenu && (
+        <div
+          ref={mapContextMenuRef}
+          role="menu"
+          data-testid="map-context-menu"
+          aria-label={
+            lang === 'id'
+              ? 'Menu Koordinat WGS84 Peta'
+              : 'Map WGS84 Coordinates Menu'
+          }
+          style={{ left: mapContextMenu.x, top: mapContextMenu.y }}
+          className="indopanet-hud absolute z-[720] w-[248px] rounded-[8px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1524] shadow-[0_6px_18px_-4px_rgba(15,23,42,0.16)] py-1 text-xs overflow-hidden"
+        >
+          <div className="px-3 py-1.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+            <span className="font-semibold text-[11px] tracking-wide text-[#0B6E8C] dark:text-cyan-400">
+              WGS84 (EPSG:4326)
+            </span>
+            <button
+              type="button"
+              onClick={() => setMapContextMenu(null)}
+              aria-label={lang === 'id' ? 'Tutup menu' : 'Close menu'}
+              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div
+            data-testid="map-ctx-coord-preview"
+            className="px-3 py-1.5 bg-slate-50/90 dark:bg-slate-900/70 border-b border-slate-200/70 dark:border-slate-800 font-mono text-[11px] text-slate-700 dark:text-slate-200 tabular-nums select-all"
+          >
+            {mapContextMenu.lat.toFixed(6)}, {mapContextMenu.lng.toFixed(6)}
+          </div>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="map-ctx-copy-latlng"
+            onClick={() => {
+              void handleCopyWgs84(mapContextMenu.lat, mapContextMenu.lng, 'latlng');
+            }}
+            className="w-full text-left px-3 py-2 flex items-center gap-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-[#0B6E8C] dark:hover:text-cyan-300 font-medium transition-colors"
+          >
+            <Copy className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400 shrink-0" />
+            <span>
+              {lang === 'id' ? 'Salin Koordinat (Lat, Lng)' : 'Copy Coordinates (Lat, Lng)'}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="map-ctx-copy-lnglat"
+            onClick={() => {
+              void handleCopyWgs84(mapContextMenu.lat, mapContextMenu.lng, 'lnglat');
+            }}
+            className="w-full text-left px-3 py-1.5 flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-[#0B6E8C] dark:hover:text-cyan-300 transition-colors"
+          >
+            <Copy className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+            <span>
+              {lang === 'id'
+                ? 'Salin (Lng, Lat / GeoJSON)'
+                : 'Copy (Lng, Lat / GeoJSON)'}
+            </span>
           </button>
         </div>
       )}

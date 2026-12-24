@@ -11,11 +11,20 @@ import {
   MissingAgentApiKeyError,
   runIndopanetAgentServerChat,
 } from './src/services/indopanetAgentServer.ts';
+import {
+  getServerSimulationStats,
+  runServerSideSimulation,
+  ServerSimulationBusyError,
+  ServerSimulationTimeoutError,
+  ServerSimulationValidationError,
+} from './src/services/simulationServer.ts';
+import { EpanetSimulationError } from './src/engine/epanetRunnerCore.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT || 3000);
+const rawPort = Number(process.env.PORT || 3000);
+const PORT = Number.isFinite(rawPort) && rawPort > 0 && rawPort <= 65535 ? rawPort : 3000;
 const MODEL_ID = 'gemini-4-hydrogen';
 
 // Tool definitions, official Indopanet system prompt, and multi-model free API fallback
@@ -29,6 +38,8 @@ async function startServer() {
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     next();
   });
+  // Dedicated larger body limit only for large hydraulic networks on /api/simulate
+  app.use('/api/simulate', express.json({ limit: '16mb' }));
   app.use(express.json({ limit: '4mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -38,7 +49,93 @@ async function startServer() {
       model: candidates[0]?.model ?? MODEL_ID,
       configured: candidates.length > 0,
       candidates,
+      simulation: getServerSimulationStats(),
     });
+  });
+
+  app.get('/api/simulate/health', (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      ...getServerSimulationStats(),
+    });
+  });
+
+  const simRateWindowMs = 60_000;
+  const simRateLimitMax = 10;
+  const simRateBuckets = new Map<string, number[]>();
+
+  app.post('/api/simulate', async (req: Request, res: Response) => {
+    // Reject obvious cross-site form posts without custom client header
+    const requestedWith = req.headers['x-requested-with'];
+    if (requestedWith !== 'Indopanet') {
+      res.status(403).json({ error: 'Missing required client header.' });
+      return;
+    }
+
+    const now = Date.now();
+    const clientIp =
+      (typeof req.headers['x-forwarded-for'] === 'string'
+        ? req.headers['x-forwarded-for'].split(',')[0].trim()
+        : '') ||
+      req.socket.remoteAddress ||
+      'unknown';
+    const recent = (simRateBuckets.get(clientIp) || []).filter(
+      (ts) => now - ts < simRateWindowMs
+    );
+    if (recent.length >= simRateLimitMax) {
+      const retryAfterSec = Math.max(
+        1,
+        Math.ceil((simRateWindowMs - (now - recent[0])) / 1000)
+      );
+      res.setHeader('Retry-After', String(retryAfterSec));
+      res.status(429).json({
+        error: `Too many simulation requests. Please retry in ${retryAfterSec}s.`,
+      });
+      return;
+    }
+    recent.push(now);
+    simRateBuckets.set(clientIp, recent);
+    if (simRateBuckets.size > 500) {
+      for (const [ip, hits] of simRateBuckets.entries()) {
+        if (hits.every((ts) => now - ts >= simRateWindowMs)) {
+          simRateBuckets.delete(ip);
+        }
+      }
+    }
+
+    const body = (req.body || {}) as {
+      network?: unknown;
+      lang?: unknown;
+    };
+    const lang: 'id' | 'en' = body.lang === 'en' ? 'en' : 'id';
+
+    try {
+      const result = await runServerSideSimulation(body.network, lang);
+      res.json(result);
+    } catch (err: unknown) {
+      if (err instanceof ServerSimulationValidationError) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
+      if (err instanceof ServerSimulationBusyError) {
+        res.status(err.status).json({ error: err.message, code: 'SERVER_BUSY' });
+        return;
+      }
+      if (err instanceof ServerSimulationTimeoutError) {
+        res.status(err.status).json({ error: err.message, code: 'SERVER_TIMEOUT' });
+        return;
+      }
+      if (err instanceof EpanetSimulationError) {
+        res.status(422).json({
+          error: err.message.slice(0, 480),
+          code: 'EPANET_SIM_ERROR',
+          reportText: err.reportText ? err.reportText.slice(0, 40_000) : undefined,
+        });
+        return;
+      }
+      const msg = (err instanceof Error ? err.message : String(err)).slice(0, 320);
+      res.status(500).json({ error: msg });
+    }
   });
 
   const chatRateWindowMs = 60_000;
@@ -125,14 +222,67 @@ async function startServer() {
     }
   });
 
+  // Dynamic SEO endpoints (robots.txt & sitemap.xml)
+  const resolvePublicBaseUrl = (req: Request): string => {
+    const envUrl = process.env.APP_URL?.trim().replace(/\/+$/, '');
+    if (envUrl && /^https?:\/\//i.test(envUrl)) return envUrl;
+    const rawProto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim();
+    const proto = rawProto === 'https' || rawProto === 'http' ? rawProto : req.protocol || 'https';
+    const rawHost =
+      (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() ||
+      req.get('host')?.trim() ||
+      '';
+    const host = /^[a-zA-Z0-9.\-:[\]]+$/.test(rawHost) ? rawHost : '';
+    return host ? `${proto}://${host}` : '';
+  };
+
+  app.get('/robots.txt', (req: Request, res: Response) => {
+    const baseUrl = resolvePublicBaseUrl(req);
+    const lines = [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /api/',
+    ];
+    if (baseUrl) {
+      lines.push('', `Sitemap: ${baseUrl}/sitemap.xml`);
+    }
+    res.type('text/plain').setHeader('Cache-Control', 'public, max-age=3600').send(lines.join('\n') + '\n');
+  });
+
+  app.get('/sitemap.xml', (req: Request, res: Response) => {
+    const baseUrl = resolvePublicBaseUrl(req);
+    const loc = baseUrl ? `${baseUrl}/` : '/';
+    const lastmod = new Date().toISOString().slice(0, 10);
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>${loc.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</loc>
+    <xhtml:link rel="alternate" hreflang="id-ID" href="${loc.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}" />
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>
+`;
+    res.type('application/xml').setHeader('Cache-Control', 'public, max-age=3600').send(xml);
+  });
+
   const httpServer = http.createServer(app);
 
   const distDir = path.resolve(__dirname, 'dist');
   const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(distDir);
 
   if (isProd) {
+    app.use((req: Request, res: Response, next) => {
+      if (req.path === '/' || req.path.endsWith('.html')) {
+        res.setHeader('Content-Language', 'id-ID');
+      }
+      next();
+    });
     app.use(express.static(distDir));
     app.get('*', (_req: Request, res: Response) => {
+      res.setHeader('Content-Language', 'id-ID');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {

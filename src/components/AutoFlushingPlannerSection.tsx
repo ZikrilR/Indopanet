@@ -102,11 +102,11 @@ export const AutoFlushingPlannerSection: React.FC<AutoFlushingPlannerSectionProp
   return (
     <section
       data-testid="auto-flushing-section"
-      className="rounded-lg border border-sky-200/90 dark:border-cyan-900/70 bg-sky-50/30 dark:bg-slate-900/50 p-3 space-y-2.5 text-[11.5px]"
+      className="rounded-lg border border-slate-200 dark:border-cyan-900/70 bg-sky-50/30 dark:bg-slate-900/50 p-3 space-y-2.5 text-[11.5px]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
-          <Waves className="w-4 h-4 text-[#0E7490] dark:text-cyan-400" />
+          <Waves className="w-4 h-4 text-[#0B6E8C] dark:text-cyan-400" />
           <span>
             {isEn
               ? 'Automated Flushing Planner & Blow-Off Schedule'
@@ -119,7 +119,7 @@ export const AutoFlushingPlannerSection: React.FC<AutoFlushingPlannerSectionProp
               type="button"
               data-testid="flush-apply-tags-btn"
               onClick={handleTagNodes}
-              className="px-2.5 py-1 rounded bg-[#0E7490] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 rounded bg-[#0B6E8C] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
             >
               <Droplets className="w-3 h-3" />
               <span>{isEn ? 'Tag Flushing Nodes' : 'Tandai Titik Kuras'}</span>
@@ -140,7 +140,7 @@ export const AutoFlushingPlannerSection: React.FC<AutoFlushingPlannerSectionProp
       </div>
 
       {/* Controls */}
-      <div className="flex flex-wrap items-end gap-2.5 pt-1 border-t border-sky-200/60 dark:border-slate-800">
+      <div className="flex flex-wrap items-end gap-2.5 pt-1 border-t border-slate-200 dark:border-slate-800">
         <label className="flex flex-col gap-0.5 text-[10px] text-slate-500 dark:text-slate-400">
           <span>{isEn ? 'Min Scour V (m/s)' : 'V Pembersihan (m/s)'}</span>
           <input
@@ -201,9 +201,9 @@ export const AutoFlushingPlannerSection: React.FC<AutoFlushingPlannerSectionProp
             {plan.points.length} ({plan.deadEndCount} {isEn ? 'dead-end' : 'buntu'})
           </div>
         </div>
-        <div className="rounded border border-sky-200/80 dark:border-cyan-900/60 bg-white dark:bg-slate-950/60 px-2.5 py-1.5">
-          <div className="text-[10px] text-[#0E7490] dark:text-cyan-300">{isEn ? 'Total Volume' : 'Total Volume Kuras'}</div>
-          <div data-testid="flush-volume-kpi" className="font-mono font-bold text-[#0E7490] dark:text-cyan-200 tabular-nums text-[12.5px]">
+        <div className="rounded border border-slate-200 dark:border-cyan-900/60 bg-white dark:bg-slate-950/60 px-2.5 py-1.5">
+          <div className="text-[10px] text-[#0B6E8C] dark:text-cyan-300">{isEn ? 'Total Volume' : 'Total Volume Kuras'}</div>
+          <div data-testid="flush-volume-kpi" className="font-mono font-bold text-[#0B6E8C] dark:text-cyan-200 tabular-nums text-[12.5px]">
             {fmtNum(plan.totalFlushVolumeM3, 1, isEn)} m³
           </div>
         </div>
@@ -276,7 +276,7 @@ export const AutoFlushingPlannerSection: React.FC<AutoFlushingPlannerSectionProp
                         <button
                           type="button"
                           onClick={() => onJumpToNode(p.nodeId)}
-                          className="inline-flex items-center gap-0.5 text-[#0E7490] dark:text-cyan-400 underline hover:opacity-80 cursor-pointer"
+                          className="inline-flex items-center gap-0.5 text-[#0B6E8C] dark:text-cyan-400 underline hover:opacity-80 cursor-pointer"
                         >
                           <MapPin className="w-3 h-3" />
                           <span>{p.nodeId}</span>

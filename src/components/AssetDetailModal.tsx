@@ -386,14 +386,14 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={info.title}
-      className="fixed inset-0 z-[940] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
+      className="fixed inset-0 z-[940] bg-slate-950/55 flex items-center justify-center p-2.5 sm:p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl max-h-[92dvh] flex flex-col bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl overflow-hidden text-xs"
+        className="w-full max-w-xl max-h-[92dvh] flex flex-col bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] overflow-hidden text-xs"
       >
-        <div className="px-4 py-3 border-b border-sky-100 dark:border-sky-900/60 bg-sky-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 py-3 border-b border-slate-100 dark:border-sky-900/60 bg-slate-50/80 dark:bg-slate-950/60 flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
               {info.title}
@@ -412,9 +412,9 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
 
         <div className="p-4 space-y-3 flex-1 overflow-y-auto">
           {/* Embedded Mini-Map */}
-          <div className="relative rounded-lg overflow-hidden border border-sky-200 dark:border-sky-800/80 h-40 sm:h-44 bg-sky-50 dark:bg-slate-950">
+          <div className="relative rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 h-40 sm:h-44 bg-sky-50 dark:bg-slate-950">
             <div ref={miniMapDivRef} className="w-full h-full" />
-            <div className="absolute bottom-2 left-2 z-[400] px-2 py-1 rounded bg-white/90 dark:bg-slate-900/90 border border-sky-200 dark:border-sky-800 text-[10px] font-mono tabular-nums text-slate-700 dark:text-slate-300 flex items-center gap-1">
+            <div className="absolute bottom-2 left-2 z-[400] px-2 py-1 rounded bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-[10px] font-mono tabular-nums text-slate-700 dark:text-slate-300 flex items-center gap-1">
               <MapPin className="w-3 h-3 text-sky-600 dark:text-cyan-400" />
               <span>
                 {info.center.lat.toFixed(5)}, {info.center.lng.toFixed(5)}
@@ -432,7 +432,7 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
                 {info.simMetrics.map(([k, v]) => (
                   <div
                     key={k}
-                    className="px-2.5 py-1.5 rounded-lg bg-sky-50/70 dark:bg-sky-950/40 border border-sky-200/80 dark:border-sky-800/70"
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-50/80 dark:bg-sky-950/40 border border-slate-200 dark:border-slate-700"
                   >
                     <div className="text-[10px] text-slate-500 dark:text-slate-400">{k}</div>
                     <div className="font-mono font-bold tabular-nums text-slate-900 dark:text-slate-100">
@@ -462,7 +462,7 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
           </div>
         </div>
 
-        <div className="px-4 py-2.5 border-t border-sky-100 dark:border-sky-900/60 bg-sky-50/50 dark:bg-slate-950/60 flex flex-wrap items-center justify-end gap-2 shrink-0">
+        <div className="px-4 py-2.5 border-t border-slate-100 dark:border-sky-900/60 bg-slate-50/80 dark:bg-slate-950/60 flex flex-wrap items-center justify-end gap-2 shrink-0">
           <button
             type="button"
             onClick={() => {

@@ -117,8 +117,10 @@ test('aiAgent, mascot, helpChrome, and mapTools hydraulic tooltips are properly 
   assert.equal(EN_TRANSLATIONS.mascot.statusIdleTag, 'Tips');
   assert.equal(ID_TRANSLATIONS.helpChrome.moduleBadgePlural, 'MODUL');
   assert.equal(EN_TRANSLATIONS.helpChrome.moduleBadgePlural, 'MODULES');
-  assert.ok(ID_TRANSLATIONS.aiAgent.localKeyGuide.includes('localStorage'));
-  assert.ok(EN_TRANSLATIONS.aiAgent.localKeyGuide.includes('localStorage'));
+  assert.ok(ID_TRANSLATIONS.aiAgent.localKeyGuide.includes('/api/agent/chat'));
+  assert.ok(ID_TRANSLATIONS.aiAgent.localKeyGuide.includes('indopanet-local-core'));
+  assert.ok(EN_TRANSLATIONS.aiAgent.localKeyGuide.includes('/api/agent/chat'));
+  assert.ok(EN_TRANSLATIONS.aiAgent.localKeyGuide.includes('indopanet-local-core'));
   assert.notEqual(ID_TRANSLATIONS.mapTools.pipeTip, EN_TRANSLATIONS.mapTools.pipeTip);
   assert.notEqual(ID_TRANSLATIONS.mapTools.valveTip, EN_TRANSLATIONS.mapTools.valveTip);
 });

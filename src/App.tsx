@@ -235,7 +235,8 @@ import {
   saveToLocalDisk,
   upsertLocalRecentProject,
 } from './services/localFileService';
-import { MenuBar } from './components/MenuBar';
+import { HeaderBrandCluster, HeaderUtilityCluster } from './components/MenuBar';
+import { FloatingEpsTimeline } from './components/FloatingEpsTimeline';
 import { ActionToolbar, OperationalTab } from './components/ActionToolbar';
 import { ActivityLeftPanel, LeftActivityTab } from './components/ActivityLeftPanel';
 import { GisNetworkCanvas, LinkEditMode } from './components/GisNetworkCanvas';
@@ -520,6 +521,7 @@ export default function App() {
   const [showCustomerPoints, setShowCustomerPoints] = useState(true);
   const [showMapLabels, setShowMapLabels] = useState(true);
   const [showFlowArrows, setShowFlowArrows] = useState(true);
+  const [showMapLegends, setShowMapLegends] = useState(false);
   const [gisOverlay, setGisOverlay] = useState<GeoJSON.FeatureCollection | null>(null);
   const [gisOverlayRaw, setGisOverlayRaw] = useState<string | undefined>(undefined);
   const [customMapLayers, setCustomMapLayers] = useState<CustomMapLayer[]>([]);
@@ -558,11 +560,22 @@ export default function App() {
 
   // Panels visibility & active tabs
   const [leftPanelOpen, setLeftPanelOpen] = useState(false);
-  const [leftTab, setLeftTab] = useState<LeftActivityTab>('review');
+  const [leftTab, setLeftTab] = useState<LeftActivityTab>('map');
   const [reviewRefreshNonce, setReviewRefreshNonce] = useState(0);
   const [rightPanelOpen, setRightPanelOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
+  const [isXlDesktop, setIsXlDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 1280px)');
+    const sync = () => setIsXlDesktop(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
   const [rightTab, setRightTab] = useState<'asset' | 'map'>('asset');
   const [bottomPanelOpen, setBottomPanelOpen] = useState(false);
   const [bottomTab, setBottomTab] = useState<BottomPanelTab>('tables');
@@ -709,6 +722,7 @@ export default function App() {
   const cloudBaseNetworkRef = useRef<HydraulicNetwork | null>(null);
   const cloudVersionRef = useRef(0);
   const cloudApplyingRemoteRef = useRef(false);
+  const cloudRemoteFlagTimerRef = useRef<number | null>(null);
   const cloudSeenPatchIdsRef = useRef<Set<string>>(new Set());
   const cloudLastPresenceAtRef = useRef(0);
   const cloudSyncTimerRef = useRef<number | null>(null);
@@ -1222,7 +1236,11 @@ export default function App() {
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
-        handleUndo();
+        if (e.shiftKey) {
+          handleRedo();
+        } else {
+          handleUndo();
+        }
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
@@ -4367,8 +4385,12 @@ export default function App() {
         });
         setCloudLastSynced(new Date().toLocaleTimeString());
         setCloudSyncState((prev) => (prev === 'offline' ? prev : 'synced'));
-        window.setTimeout(() => {
+        if (cloudRemoteFlagTimerRef.current !== null) {
+          window.clearTimeout(cloudRemoteFlagTimerRef.current);
+        }
+        cloudRemoteFlagTimerRef.current = window.setTimeout(() => {
           cloudApplyingRemoteRef.current = false;
+          cloudRemoteFlagTimerRef.current = null;
         }, 80);
       },
       (err) => {
@@ -4380,6 +4402,11 @@ export default function App() {
       .catch(() => setCloudRevisions([]));
 
     return () => {
+      if (cloudRemoteFlagTimerRef.current !== null) {
+        window.clearTimeout(cloudRemoteFlagTimerRef.current);
+        cloudRemoteFlagTimerRef.current = null;
+        cloudApplyingRemoteRef.current = false;
+      }
       unsubMembers();
       unsubConnected();
       unsubPresence();
@@ -4652,8 +4679,12 @@ export default function App() {
         setCloudPendingJoinId(null);
         setCloudSyncState('synced');
         setCloudLastSynced(new Date().toLocaleTimeString());
-        window.setTimeout(() => {
+        if (cloudRemoteFlagTimerRef.current !== null) {
+          window.clearTimeout(cloudRemoteFlagTimerRef.current);
+        }
+        cloudRemoteFlagTimerRef.current = window.setTimeout(() => {
           cloudApplyingRemoteRef.current = false;
+          cloudRemoteFlagTimerRef.current = null;
         }, 120);
         showToast(lang === 'en' ? `Opened cloud project: ${proj.name}` : `Membuka proyek cloud: ${proj.name}`);
       } catch (err) {
@@ -5434,6 +5465,203 @@ export default function App() {
     };
   }, [currentViewport.lat, currentViewport.lng, currentViewport.zoom]);
 
+  const sharedRightPanelProps = {
+    lang,
+    onChangeTab: setRightTab,
+    network,
+    timestep: currentTimestep,
+    allTimesteps: simResult?.timesteps,
+    selectedAssets,
+    onSelectAssets: handleSelectAssets,
+    onUpdateNode: handleUpdateNode,
+    onUpdateLink: handleUpdateLink,
+    onUpdateCustomer: handleUpdateCustomer,
+    onDeleteSelected: handleDeleteSelected,
+    onBatchUpdateSelected: handleBatchUpdateSelected,
+    onZoomToAsset: handleFocusAsset,
+    onOpenGraphForAsset: handleOpenGraphForAsset,
+    onReverseLink: handleReverseLink,
+    onSplitPipe: handleSplitPipe,
+    onMergeTwoJunctions: handleMergeTwoJunctions,
+    onConnectCustomerPoint: handleConnectCustomerPoint,
+    onDisconnectCustomerPoint: handleDisconnectCustomerPoint,
+    connectingCustomerId,
+    onStartCustomerConnect: (cpId: string) => {
+      setActiveTool('select');
+      setLinkEditMode(null);
+      setConnectingCustomerId(cpId);
+    },
+    onCancelCustomerConnect: () => setConnectingCustomerId(null),
+    onRedrawPipe: (pipeId: string) => {
+      setActiveTool('select');
+      setLinkEditMode({ kind: 'redraw', linkId: pipeId });
+    },
+    onReconnectLink: (linkId: string) => {
+      setActiveTool('select');
+      setLinkEditMode({ kind: 'reconnect', linkId });
+    },
+    basemap,
+    basemapVisible,
+    onToggleBasemapVisible: () => setBasemapVisible((v) => !v),
+    onChangeBasemap: setBasemap,
+    nodeColorBy,
+    onChangeNodeColorBy: setNodeColorBy,
+    nodeRangeMode,
+    onChangeNodeRangeMode: setNodeRangeMode,
+    nodeRamp,
+    onChangeNodeRamp: setNodeRamp,
+    nodeClasses,
+    onChangeNodeClasses: setNodeClasses,
+    nodePaletteMode,
+    onChangeNodePaletteMode: setNodePaletteMode,
+    nodeReversed,
+    onToggleNodeReversed: () => setNodeReversed((v) => !v),
+    nodeManualBreaks,
+    onChangeNodeManualBreaks: setNodeManualBreaks,
+    nodeManualColors,
+    onChangeNodeManualColors: setNodeManualColors,
+    nodeSizeMode,
+    onChangeNodeSizeMode: setNodeSizeMode,
+    linkColorBy,
+    onChangeLinkColorBy: setLinkColorBy,
+    linkRangeMode,
+    onChangeLinkRangeMode: setLinkRangeMode,
+    linkRamp,
+    onChangeLinkRamp: setLinkRamp,
+    linkClasses,
+    onChangeLinkClasses: setLinkClasses,
+    linkPaletteMode,
+    onChangeLinkPaletteMode: setLinkPaletteMode,
+    linkReversed,
+    onToggleLinkReversed: () => setLinkReversed((v) => !v),
+    linkManualBreaks,
+    onChangeLinkManualBreaks: setLinkManualBreaks,
+    linkManualColors,
+    onChangeLinkManualColors: setLinkManualColors,
+    nodeLabelBy,
+    onChangeNodeLabelBy: setNodeLabelBy,
+    linkLabelBy,
+    onChangeLinkLabelBy: setLinkLabelBy,
+    defaultNodeColor,
+    onChangeDefaultNodeColor: setDefaultNodeColor,
+    defaultLinkColor,
+    onChangeDefaultLinkColor: setDefaultLinkColor,
+    symScaleScope,
+    onChangeSymScaleScope: setSymScaleScope,
+    savedThemes,
+    activeThemeId,
+    onSelectTheme: handleSelectSymbologyTheme,
+    onSaveTheme: handleSaveSymbologyTheme,
+    onClearTheme: handleClearSymbologyTheme,
+    showZones,
+    onToggleShowZones: () => setShowZones((v) => !v),
+    zoneColorBy,
+    onChangeZoneColorBy: setZoneColorBy,
+    zonePalette,
+    onChangeZonePalette: setZonePalette,
+    zoneLabelBy,
+    onChangeZoneLabelBy: setZoneLabelBy,
+    defaultZoneColor,
+    onChangeDefaultZoneColor: setDefaultZoneColor,
+    showCustomerPoints,
+    onToggleShowCustomerPoints: () => setShowCustomerPoints((v) => !v),
+    showMapLabels,
+    onToggleShowMapLabels: () => setShowMapLabels((v) => !v),
+    onAddMapLabel: handleAddMapLabel,
+    onUpdateMapLabel: handleUpdateMapLabel,
+    onRemoveMapLabel: handleRemoveMapLabel,
+    onZoomToCoords: handleZoomToCoords,
+    showFlowArrows,
+    onToggleShowFlowArrows: () => setShowFlowArrows((v) => !v),
+    showMapLegends,
+    onToggleShowMapLegends: () => setShowMapLegends((v) => !v),
+    heatmapConfig,
+    onChangeHeatmapConfig: setHeatmapConfig,
+    heatmapDeltaReport: scenarioDeltaReport,
+    onClearHeatmapDelta: handleClearScenarioDelta,
+    onFetchDemSingle: (nodeId: string) => handleFetchDemElevation(nodeId),
+    onFetchDemAll: () => handleFetchDemElevation(),
+    onFetchDemNodes: (nodeIds: string[]) => handleFetchDemElevation(nodeIds),
+    onShowElevationProfile: (linkId: string) => {
+      setElevationProfileScrubPoint(null);
+      setElevationProfileLinkIds([linkId]);
+    },
+    isFetchingDem,
+    elevationSource,
+    visibleDemSourceIds,
+    onChangeElevationSource: handleChangeElevationSource,
+    onDeleteDemSource: handleDeleteDemSource,
+    onRestoreDemSources: handleRestoreDemSources,
+    autoSrtmElevation,
+    onToggleAutoSrtmElevation: () => {
+      setAutoSrtmElevation((v) => {
+        const next = !v;
+        if (next) {
+          void syncNodesToActiveDem(elevationSource, datumOffsetM, userDem, {
+            showSyncToast: true,
+          });
+        }
+        return next;
+      });
+    },
+    datumOffsetM,
+    onChangeDatumOffsetM: handleChangeDatumOffsetM,
+    userDem,
+    onUploadUserDemFile: handleUploadUserDemFile,
+    onUpdateUserDem: handleUpdateUserDem,
+    onClearUserDem: () => {
+      setUserDem(null);
+      if (elevationSource === 'user-dem') {
+        handleChangeElevationSource(
+          visibleDemSourceIds.find((id) => id !== 'user-dem') ?? 'srtm-regional'
+        );
+      }
+      showToast(lang === 'en' ? 'User DEM layer removed.' : 'Layer DEM pengguna dihapus.');
+    },
+    onImportGeoJsonFile: handleImportGeoJsonFile,
+    hasGeoOverlay:
+      gisOverlay !== null || customMapLayers.some((l) => l.kind === 'geojson'),
+    onClearGeoOverlay: () => {
+      setGisOverlay(null);
+      setGisOverlayRaw(undefined);
+      setCustomMapLayers((prev) => prev.filter((l) => l.kind !== 'geojson'));
+      showToast(lang === 'en' ? 'GeoJSON layer removed.' : 'Layer GeoJSON dihapus.');
+    },
+    customMapLayers,
+    onAddCustomXyzLayer: (name: string, url: string) => {
+      setCustomMapLayers((prev) => [
+        ...prev,
+        {
+          id: `xyz_${Date.now()}`,
+          name,
+          kind: 'xyz',
+          url,
+          opacity: 0.75,
+          visible: true,
+        },
+      ]);
+      showToast(
+        lang === 'en' ? `XYZ layer "${name}" added.` : `Layer XYZ "${name}" ditambahkan.`
+      );
+    },
+    onToggleCustomLayer: (layerId: string) =>
+      setCustomMapLayers((prev) =>
+        prev.map((l) => (l.id === layerId ? { ...l, visible: !l.visible } : l))
+      ),
+    onRemoveCustomLayer: (layerId: string) => {
+      setCustomMapLayers((prev) => prev.filter((l) => l.id !== layerId));
+      showToast(lang === 'en' ? 'Custom layer removed.' : 'Layer kustom dihapus.');
+    },
+    currentViewport,
+    onChangeCoordinateSettings: handleChangeCoordinateSettings,
+    onConvertRawProjectedToUtm: handleConvertRawProjectedToUtm,
+    onSyncProjectionUtm: handleSyncProjectionUtm,
+    onSyncDisplayCrs: handleSyncDisplayCrs,
+    onSyncUtmZone: handleSyncUtmZoneOnly,
+    displayLengthUnit,
+    onToggleDisplayLengthUnit: handleToggleDisplayLengthUnit,
+  };
+
   return (
     <I18nProvider lang={lang} onChangeLang={setLang}>
       {showBootSplash && <AppLoadingScreen lang={lang} onComplete={handleBootSplashComplete} />}
@@ -5467,48 +5695,81 @@ export default function App() {
         }}
       />
 
-      {/* Row 1: Indopanet Futuristic Light-Blue Header (No Cloud/Login) */}
-      <MenuBar
-        projectName={network.name}
-        activeLocalFileName={activeLocalFileName}
-        isDirty={isDirty}
-        lang={lang}
-        darkMode={darkMode}
-        onToggleLang={() => setLang((l) => (l === 'id' ? 'en' : 'id'))}
-        onToggleDarkMode={() => setDarkMode((d) => !d)}
-        onOpenWelcome={() => setWelcomeOpen(true)}
-        onOpenLocalProjects={() => setProjectsModalOpen(true)}
-        isPwaInstalled={isPwaInstalled}
-        onInstallPwa={() => {
-          if (isPwaInstallable) {
-            void triggerPwaInstall().then((outcome) => {
-              if (outcome === 'unavailable') {
-                setPwaInstallModalOpen(true);
-              } else if (outcome === 'accepted') {
-                showToast(
-                  lang === 'en'
-                    ? 'Indopanet installed as a desktop/mobile app.'
-                    : 'Indopanet berhasil diinstal sebagai aplikasi PWA.'
-                );
-              }
-            });
-          } else {
-            setPwaInstallModalOpen(true);
-          }
-        }}
-        onOpenHelpIndopanet={() => setHelpIndopanetOpen(true)}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
-        onOpenAbout={() => setAboutModalOpen(true)}
-        onOpenScripts={() => {
-          setLeftTab('scripts');
-          setLeftPanelOpen(true);
-        }}
-        onOpenDonateModal={() => setDonateModalOpen(true)}
-        onOpenFeedbackModal={() => setFeedbackModalOpen(true)}
-      />
-
-      {/* Row 2: Action Toolbar + Inline EPS Player */}
+      {/* Unified Single-Row Studio Header */}
       <ActionToolbar
+        brandSlot={
+          <HeaderBrandCluster
+            projectName={network.name}
+            activeLocalFileName={activeLocalFileName}
+            isDirty={isDirty}
+            lang={lang}
+            onOpenWelcome={() => setWelcomeOpen(true)}
+            onOpenLocalProjects={() => setProjectsModalOpen(true)}
+            scenariosEnabled={scenariosEnabled}
+            scenarios={scenarios}
+            activeScenarioId={activeScenarioId}
+            onToggleScenarios={() => {
+              setScenariosEnabled((v) => {
+                const next = !v;
+                if (next && scenarios.length === 0) {
+                  setBottomTab('scenarios');
+                  setBottomPanelOpen(true);
+                }
+                return next;
+              });
+            }}
+            onSelectScenario={handleSelectScenarioFromBar}
+            onCreateScenario={() => {
+              setScenariosEnabled(true);
+              setBottomTab('scenarios');
+              setBottomPanelOpen(true);
+            }}
+            onOpenBottomComparison={() => {
+              setBottomTab('scenarios');
+              setBottomPanelOpen(true);
+            }}
+          />
+        }
+        utilitySlot={
+          <HeaderUtilityCluster
+            projectName={network.name}
+            activeLocalFileName={activeLocalFileName}
+            isDirty={isDirty}
+            lang={lang}
+            darkMode={darkMode}
+            onToggleLang={() => setLang((l) => (l === 'id' ? 'en' : 'id'))}
+            onToggleDarkMode={() => setDarkMode((d) => !d)}
+            onOpenWelcome={() => setWelcomeOpen(true)}
+            onOpenLocalProjects={() => setProjectsModalOpen(true)}
+            isPwaInstalled={isPwaInstalled}
+            onInstallPwa={() => {
+              if (isPwaInstallable) {
+                void triggerPwaInstall().then((outcome) => {
+                  if (outcome === 'unavailable') {
+                    setPwaInstallModalOpen(true);
+                  } else if (outcome === 'accepted') {
+                    showToast(
+                      lang === 'en'
+                        ? 'Indopanet installed as a desktop/mobile app.'
+                        : 'Indopanet berhasil diinstal sebagai aplikasi PWA.'
+                    );
+                  }
+                });
+              } else {
+                setPwaInstallModalOpen(true);
+              }
+            }}
+            onOpenHelpIndopanet={() => setHelpIndopanetOpen(true)}
+            onOpenShortcuts={() => setShortcutsOpen(true)}
+            onOpenAbout={() => setAboutModalOpen(true)}
+            onOpenScripts={() => {
+              setLeftTab('scripts');
+              setLeftPanelOpen(true);
+            }}
+            onOpenDonateModal={() => setDonateModalOpen(true)}
+            onOpenFeedbackModal={() => setFeedbackModalOpen(true)}
+          />
+        }
         lang={lang}
         canUndo={past.length > 0}
         canRedo={future.length > 0}
@@ -5693,7 +5954,7 @@ export default function App() {
       />
 
       {/* Main Workspace */}
-      <div className="flex-1 flex min-h-0 overflow-hidden relative">
+      <div className="flex-1 flex min-h-0 overflow-hidden relative bg-[var(--surface-canvas)] lg:p-1.5 lg:gap-1.5">
         <ActivityLeftPanel
           lang={lang}
           isOpen={leftPanelOpen}
@@ -5748,11 +6009,20 @@ export default function App() {
             setTableCatRequest({ cat: 'pipes', nonce: Date.now() });
             setBottomPanelOpen(true);
           }}
+          mapPanelContent={
+            <RightSidePanel
+              {...sharedRightPanelProps}
+              panelMode="map-only"
+              activeTab="map"
+              isOpen={leftPanelOpen && leftTab === 'map'}
+              onClose={() => setLeftPanelOpen(false)}
+            />
+          }
         />
 
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 relative">
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 relative lg:gap-1.5">
           <div className="flex-1 relative min-h-0 flex">
-            <div className="relative flex-1 h-full min-w-0 flex">
+            <div className="relative flex-1 h-full min-w-0 flex lg:rounded-[8px] lg:border lg:border-slate-300/80 lg:dark:border-slate-800 lg:overflow-hidden">
               <GisNetworkCanvas
                 lang={lang}
                 network={network}
@@ -5802,6 +6072,7 @@ export default function App() {
                 showMapLabels={showMapLabels}
                 onMoveMapLabel={handleMoveMapLabel}
                 showFlowArrows={showFlowArrows}
+                showMapLegends={showMapLegends}
                 elevationSource={elevationSource}
                 datumOffsetM={datumOffsetM}
                 userDem={userDem}
@@ -5862,6 +6133,23 @@ export default function App() {
                 onDismiss={handleDismissNotification}
               />
 
+              {/* Floating EPS Timeline Scrubber — Desktop (>=1280px) only; docked below map on mobile/iPad */}
+              {isXlDesktop && elevationProfileLinkIds.length === 0 && (simResult?.timesteps.length ?? 0) > 1 && (
+                <FloatingEpsTimeline
+                  variant="floating"
+                  lang={lang}
+                  timesteps={simResult?.timesteps ?? []}
+                  timestepIndex={timestepIndex}
+                  isPlayingEps={isPlayingEps}
+                  playSpeed={playSpeed}
+                  onTogglePlayEps={() => setIsPlayingEps((p) => !p)}
+                  onCyclePlaySpeed={() =>
+                    setPlaySpeed((s) => (s === 1 ? 2 : s === 2 ? 5 : 1))
+                  }
+                  onChangeTimestepIndex={setTimestepIndex}
+                />
+              )}
+
               {elevationProfileLinkIds.length > 0 && (
                 <Suspense fallback={null}>
                   <ElevationProfileModal
@@ -5903,6 +6191,23 @@ export default function App() {
               )}
             </div>
           </div>
+
+          {/* Docked EPS Timeline Strip — Mobile & iPad (<1280px), zero overlap with map controls */}
+          {!isXlDesktop && elevationProfileLinkIds.length === 0 && (simResult?.timesteps.length ?? 0) > 1 && (
+            <FloatingEpsTimeline
+              variant="docked"
+              lang={lang}
+              timesteps={simResult?.timesteps ?? []}
+              timestepIndex={timestepIndex}
+              isPlayingEps={isPlayingEps}
+              playSpeed={playSpeed}
+              onTogglePlayEps={() => setIsPlayingEps((p) => !p)}
+              onCyclePlaySpeed={() =>
+                setPlaySpeed((s) => (s === 1 ? 2 : s === 2 ? 5 : 1))
+              }
+              onChangeTimestepIndex={setTimestepIndex}
+            />
+          )}
 
           {bottomPanelOpen && (
             <Suspense fallback={null}>
@@ -6052,203 +6357,11 @@ export default function App() {
         </main>
 
         <RightSidePanel
-          lang={lang}
+          {...sharedRightPanelProps}
+          panelMode="asset-only"
+          activeTab="asset"
           isOpen={rightPanelOpen}
-          activeTab={rightTab}
-          onChangeTab={setRightTab}
           onClose={() => setRightPanelOpen(false)}
-          network={network}
-          timestep={currentTimestep}
-          allTimesteps={simResult?.timesteps}
-          selectedAssets={selectedAssets}
-          onSelectAssets={handleSelectAssets}
-          onUpdateNode={handleUpdateNode}
-          onUpdateLink={handleUpdateLink}
-          onUpdateCustomer={handleUpdateCustomer}
-          onDeleteSelected={handleDeleteSelected}
-          onBatchUpdateSelected={handleBatchUpdateSelected}
-          onZoomToAsset={handleFocusAsset}
-          onOpenGraphForAsset={handleOpenGraphForAsset}
-          onReverseLink={handleReverseLink}
-          onSplitPipe={handleSplitPipe}
-          onMergeTwoJunctions={handleMergeTwoJunctions}
-          onConnectCustomerPoint={handleConnectCustomerPoint}
-          onDisconnectCustomerPoint={handleDisconnectCustomerPoint}
-          connectingCustomerId={connectingCustomerId}
-          onStartCustomerConnect={(cpId) => {
-            setActiveTool('select');
-            setLinkEditMode(null);
-            setConnectingCustomerId(cpId);
-          }}
-          onCancelCustomerConnect={() => setConnectingCustomerId(null)}
-          onRedrawPipe={(pipeId) => {
-            setActiveTool('select');
-            setLinkEditMode({ kind: 'redraw', linkId: pipeId });
-          }}
-          onReconnectLink={(linkId) => {
-            setActiveTool('select');
-            setLinkEditMode({ kind: 'reconnect', linkId });
-          }}
-          basemap={basemap}
-          basemapVisible={basemapVisible}
-          onToggleBasemapVisible={() => setBasemapVisible((v) => !v)}
-          onChangeBasemap={setBasemap}
-          nodeColorBy={nodeColorBy}
-          onChangeNodeColorBy={setNodeColorBy}
-          nodeRangeMode={nodeRangeMode}
-          onChangeNodeRangeMode={setNodeRangeMode}
-          nodeRamp={nodeRamp}
-          onChangeNodeRamp={setNodeRamp}
-          nodeClasses={nodeClasses}
-          onChangeNodeClasses={setNodeClasses}
-          nodePaletteMode={nodePaletteMode}
-          onChangeNodePaletteMode={setNodePaletteMode}
-          nodeReversed={nodeReversed}
-          onToggleNodeReversed={() => setNodeReversed((v) => !v)}
-          nodeManualBreaks={nodeManualBreaks}
-          onChangeNodeManualBreaks={setNodeManualBreaks}
-          nodeManualColors={nodeManualColors}
-          onChangeNodeManualColors={setNodeManualColors}
-          nodeSizeMode={nodeSizeMode}
-          onChangeNodeSizeMode={setNodeSizeMode}
-          linkColorBy={linkColorBy}
-          onChangeLinkColorBy={setLinkColorBy}
-          linkRangeMode={linkRangeMode}
-          onChangeLinkRangeMode={setLinkRangeMode}
-          linkRamp={linkRamp}
-          onChangeLinkRamp={setLinkRamp}
-          linkClasses={linkClasses}
-          onChangeLinkClasses={setLinkClasses}
-          linkPaletteMode={linkPaletteMode}
-          onChangeLinkPaletteMode={setLinkPaletteMode}
-          linkReversed={linkReversed}
-          onToggleLinkReversed={() => setLinkReversed((v) => !v)}
-          linkManualBreaks={linkManualBreaks}
-          onChangeLinkManualBreaks={setLinkManualBreaks}
-          linkManualColors={linkManualColors}
-          onChangeLinkManualColors={setLinkManualColors}
-          nodeLabelBy={nodeLabelBy}
-          onChangeNodeLabelBy={setNodeLabelBy}
-          linkLabelBy={linkLabelBy}
-          onChangeLinkLabelBy={setLinkLabelBy}
-          defaultNodeColor={defaultNodeColor}
-          onChangeDefaultNodeColor={setDefaultNodeColor}
-          defaultLinkColor={defaultLinkColor}
-          onChangeDefaultLinkColor={setDefaultLinkColor}
-          symScaleScope={symScaleScope}
-          onChangeSymScaleScope={setSymScaleScope}
-          savedThemes={savedThemes}
-          activeThemeId={activeThemeId}
-          onSelectTheme={handleSelectSymbologyTheme}
-          onSaveTheme={handleSaveSymbologyTheme}
-          onClearTheme={handleClearSymbologyTheme}
-          showZones={showZones}
-          onToggleShowZones={() => setShowZones((v) => !v)}
-          zoneColorBy={zoneColorBy}
-          onChangeZoneColorBy={setZoneColorBy}
-          zonePalette={zonePalette}
-          onChangeZonePalette={setZonePalette}
-          zoneLabelBy={zoneLabelBy}
-          onChangeZoneLabelBy={setZoneLabelBy}
-          defaultZoneColor={defaultZoneColor}
-          onChangeDefaultZoneColor={setDefaultZoneColor}
-          showCustomerPoints={showCustomerPoints}
-          onToggleShowCustomerPoints={() => setShowCustomerPoints((v) => !v)}
-          showMapLabels={showMapLabels}
-          onToggleShowMapLabels={() => setShowMapLabels((v) => !v)}
-          onAddMapLabel={handleAddMapLabel}
-          onUpdateMapLabel={handleUpdateMapLabel}
-          onRemoveMapLabel={handleRemoveMapLabel}
-          onZoomToCoords={handleZoomToCoords}
-          showFlowArrows={showFlowArrows}
-          onToggleShowFlowArrows={() => setShowFlowArrows((v) => !v)}
-          heatmapConfig={heatmapConfig}
-          onChangeHeatmapConfig={setHeatmapConfig}
-          heatmapDeltaReport={scenarioDeltaReport}
-          onClearHeatmapDelta={handleClearScenarioDelta}
-          onFetchDemSingle={(nodeId) => handleFetchDemElevation(nodeId)}
-          onFetchDemAll={() => handleFetchDemElevation()}
-          onFetchDemNodes={(nodeIds) => handleFetchDemElevation(nodeIds)}
-          onShowElevationProfile={(linkId) => {
-            setElevationProfileScrubPoint(null);
-            setElevationProfileLinkIds([linkId]);
-          }}
-          isFetchingDem={isFetchingDem}
-          elevationSource={elevationSource}
-          visibleDemSourceIds={visibleDemSourceIds}
-          onChangeElevationSource={handleChangeElevationSource}
-          onDeleteDemSource={handleDeleteDemSource}
-          onRestoreDemSources={handleRestoreDemSources}
-          autoSrtmElevation={autoSrtmElevation}
-          onToggleAutoSrtmElevation={() => {
-            setAutoSrtmElevation((v) => {
-              const next = !v;
-              if (next) {
-                void syncNodesToActiveDem(elevationSource, datumOffsetM, userDem, {
-                  showSyncToast: true,
-                });
-              }
-              return next;
-            });
-          }}
-          datumOffsetM={datumOffsetM}
-          onChangeDatumOffsetM={handleChangeDatumOffsetM}
-          userDem={userDem}
-          onUploadUserDemFile={handleUploadUserDemFile}
-          onUpdateUserDem={handleUpdateUserDem}
-          onClearUserDem={() => {
-            setUserDem(null);
-            if (elevationSource === 'user-dem') {
-              handleChangeElevationSource(
-                visibleDemSourceIds.find((id) => id !== 'user-dem') ?? 'srtm-regional'
-              );
-            }
-            showToast(lang === 'en' ? 'User DEM layer removed.' : 'Layer DEM pengguna dihapus.');
-          }}
-          onImportGeoJsonFile={handleImportGeoJsonFile}
-          hasGeoOverlay={
-            gisOverlay !== null || customMapLayers.some((l) => l.kind === 'geojson')
-          }
-          onClearGeoOverlay={() => {
-            setGisOverlay(null);
-            setGisOverlayRaw(undefined);
-            setCustomMapLayers((prev) => prev.filter((l) => l.kind !== 'geojson'));
-            showToast(lang === 'en' ? 'GeoJSON layer removed.' : 'Layer GeoJSON dihapus.');
-          }}
-          customMapLayers={customMapLayers}
-          onAddCustomXyzLayer={(name, url) => {
-            setCustomMapLayers((prev) => [
-              ...prev,
-              {
-                id: `xyz_${Date.now()}`,
-                name,
-                kind: 'xyz',
-                url,
-                opacity: 0.75,
-                visible: true,
-              },
-            ]);
-            showToast(
-              lang === 'en' ? `XYZ layer "${name}" added.` : `Layer XYZ "${name}" ditambahkan.`
-            );
-          }}
-          onToggleCustomLayer={(layerId) =>
-            setCustomMapLayers((prev) =>
-              prev.map((l) => (l.id === layerId ? { ...l, visible: !l.visible } : l))
-            )
-          }
-          onRemoveCustomLayer={(layerId) => {
-            setCustomMapLayers((prev) => prev.filter((l) => l.id !== layerId));
-            showToast(lang === 'en' ? 'Custom layer removed.' : 'Layer kustom dihapus.');
-          }}
-          currentViewport={currentViewport}
-          onChangeCoordinateSettings={handleChangeCoordinateSettings}
-          onConvertRawProjectedToUtm={handleConvertRawProjectedToUtm}
-          onSyncProjectionUtm={handleSyncProjectionUtm}
-          onSyncDisplayCrs={handleSyncDisplayCrs}
-          onSyncUtmZone={handleSyncUtmZoneOnly}
-          displayLengthUnit={displayLengthUnit}
-          onToggleDisplayLengthUnit={handleToggleDisplayLengthUnit}
         />
       </div>
 
@@ -6282,8 +6395,8 @@ export default function App() {
         onOpenDemandsModal={() => setDemandsModalOpen(true)}
         onOpenSimReport={() => setReportModalOpen(true)}
         onOpenProjection={() => {
-          setRightTab('map');
-          setRightPanelOpen(true);
+          setLeftTab('map');
+          setLeftPanelOpen(true);
         }}
         onOpenBottomComparison={() => {
           setBottomTab('scenarios');
@@ -6292,6 +6405,8 @@ export default function App() {
         onOpenAbout={() => setAboutModalOpen(true)}
         displayLengthUnit={displayLengthUnit}
         onToggleDisplayLengthUnit={handleToggleDisplayLengthUnit}
+        nodeCount={Object.keys(network.nodes).length}
+        linkCount={Object.keys(network.links).length}
       />
 
       {/* Modals */}

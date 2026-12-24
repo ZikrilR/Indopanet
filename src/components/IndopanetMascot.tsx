@@ -82,10 +82,10 @@ export const IndopanetMascot: React.FC<IndopanetMascotProps> = ({
 }) => {
   const m = getTranslations(lang).mascot;
   const tips = getMascotTips(lang);
-  const [tipIdx, setTipIdx] = useState(0);
+  const [tipIdx, setTipIdx] = useState(() => Math.floor(Math.random() * getMascotTips(lang).length));
   const effectiveMood = resolveEffectiveMood(status, mood);
 
-  // Rotate through all 50 tips every 10 seconds when idle or after success
+  // Rotate through all 100 tips every 10 seconds when idle or after success
   useEffect(() => {
     if (effectiveMood !== 'idle' && effectiveMood !== 'success') return undefined;
     const timer = window.setInterval(() => {
@@ -112,7 +112,7 @@ export const IndopanetMascot: React.FC<IndopanetMascotProps> = ({
       : effectiveMood === 'success'
         ? 'border-emerald-300/90 dark:border-emerald-800/80 bg-emerald-50/90 dark:bg-emerald-950/35 text-emerald-900 dark:text-emerald-200'
         : effectiveMood === 'loading' || effectiveMood === 'thinking'
-          ? 'border-[#0E7490]/40 dark:border-cyan-500/45 bg-sky-50/90 dark:bg-[#102033] text-slate-800 dark:text-cyan-100'
+          ? 'border-[#0B6E8C]/40 dark:border-cyan-500/45 bg-slate-50/80 dark:bg-[#102033] text-slate-800 dark:text-cyan-100'
           : 'border-slate-200 dark:border-slate-700/90 bg-white dark:bg-[#111929] text-slate-700 dark:text-slate-200';
 
   const badgeText =
@@ -135,7 +135,7 @@ export const IndopanetMascot: React.FC<IndopanetMascotProps> = ({
           ? 'bg-amber-500'
           : effectiveMood === 'error'
             ? 'bg-rose-500'
-            : 'bg-[#0E7490] dark:bg-cyan-400';
+            : 'bg-[#0B6E8C] dark:bg-cyan-400';
 
   const handleTrigger = () => {
     setTipIdx((v) => (v + 1) % tips.length);
@@ -156,7 +156,7 @@ export const IndopanetMascot: React.FC<IndopanetMascotProps> = ({
         onClick={handleTrigger}
         title={m.widgetTitle}
         aria-label={m.widgetAria}
-        className="relative w-11 h-11 sm:w-10 sm:h-10 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] p-1 shrink-0 flex items-center justify-center transition-transform duration-150 hover:scale-[1.04] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
+        className="relative w-11 h-11 sm:w-10 sm:h-10 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D131F] p-1 shrink-0 flex items-center justify-center transition-transform duration-150 hover:scale-[1.04] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
       >
         <img
           key={effectiveMood}
@@ -180,7 +180,7 @@ export const IndopanetMascot: React.FC<IndopanetMascotProps> = ({
         className={`relative flex-1 min-w-0 text-left rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug transition-colors ${bubbleTone}`}
       >
         <div className="flex items-center justify-between gap-2 mb-0.5">
-          <span className="font-display font-semibold text-[10.5px] tracking-tight text-[#0E7490] dark:text-cyan-300 truncate">
+          <span className="font-display font-semibold text-[10.5px] tracking-tight text-[#0B6E8C] dark:text-cyan-300 truncate">
             {m.name}
           </span>
           <span

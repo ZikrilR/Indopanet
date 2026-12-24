@@ -96,7 +96,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={lang === 'id' ? 'Selamat datang di Indopanet' : 'Welcome to Indopanet'}
-      className="fixed inset-0 z-[900] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
+      className="fixed inset-0 z-[900] bg-slate-950/55 flex items-center justify-center p-2.5 sm:p-4"
     >
       <input
         ref={inpRef}
@@ -113,7 +113,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
         }}
       />
 
-      <div className="bg-white dark:bg-[#0D131F] border border-slate-200/95 dark:border-slate-800 rounded-xl shadow-[0_28px_64px_-20px_rgba(15,23,42,0.45)] dark:shadow-[0_32px_72px_-16px_rgba(0,0,0,0.85)] w-full max-w-[780px] max-h-[92dvh] overflow-y-auto sm:overflow-hidden flex flex-col sm:flex-row">
+      <div className="bg-white dark:bg-[#0D131F] border border-slate-200/95 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-[780px] max-h-[92dvh] overflow-y-auto sm:overflow-hidden flex flex-col sm:flex-row">
         {/* Left Architectural Navigation Rail */}
         <div className="sm:w-64 shrink-0 bg-[#F4F7FA] dark:bg-[#090E17] indopanet-blueprint-grid border-b sm:border-b-0 sm:border-r border-slate-200/90 dark:border-slate-800 p-4 sm:p-5 flex flex-col justify-between gap-4 sm:gap-5">
           <div className="space-y-5">
@@ -137,7 +137,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
                 }}
                 className="w-full text-left px-3 py-2 rounded-md text-slate-800 dark:text-slate-100 hover:bg-white dark:hover:bg-[#121B2C] border border-transparent hover:border-slate-200 dark:hover:border-slate-700/80 flex items-center gap-2.5 whitespace-nowrap transition-colors duration-150"
               >
-                <Sparkles className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+                <Sparkles className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400 shrink-0" />
                 <span>{lang === 'id' ? 'Mulai proyek kosong' : 'New blank project'}</span>
               </button>
               <button
@@ -215,9 +215,9 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
                   onStartNewProject();
                   onClose();
                 }}
-                className="group text-left p-4 rounded-lg bg-[#F8FAFC] dark:bg-[#111929] border border-slate-200 dark:border-slate-700/80 hover:border-[#0E7490] dark:hover:border-cyan-400/80 hover:bg-white dark:hover:bg-[#152035] transition-colors duration-150"
+                className="group text-left p-4 rounded-lg bg-[#F8FAFC] dark:bg-[#111929] border border-slate-200 dark:border-slate-700/80 hover:border-[#0B6E8C] dark:hover:border-cyan-400/80 hover:bg-white dark:hover:bg-[#152035] transition-colors duration-150"
               >
-                <div className="font-display font-semibold text-[13.5px] text-slate-900 dark:text-white group-hover:text-[#0E7490] dark:group-hover:text-cyan-300 transition-colors">
+                <div className="font-display font-semibold text-[13.5px] text-slate-900 dark:text-white group-hover:text-[#0B6E8C] dark:group-hover:text-cyan-300 transition-colors">
                   {lang === 'id' ? 'Gambar Jaringan Baru' : 'Draw Blank Network'}
                 </div>
                 <div className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
@@ -229,9 +229,9 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
               <button
                 type="button"
                 onClick={() => inpRef.current?.click()}
-                className="group text-left p-4 rounded-lg bg-[#F8FAFC] dark:bg-[#111929] border border-slate-200 dark:border-slate-700/80 hover:border-[#0E7490] dark:hover:border-cyan-400/80 hover:bg-white dark:hover:bg-[#152035] transition-colors duration-150"
+                className="group text-left p-4 rounded-lg bg-[#F8FAFC] dark:bg-[#111929] border border-slate-200 dark:border-slate-700/80 hover:border-[#0B6E8C] dark:hover:border-cyan-400/80 hover:bg-white dark:hover:bg-[#152035] transition-colors duration-150"
               >
-                <div className="font-display font-semibold text-[13.5px] text-slate-900 dark:text-white group-hover:text-[#0E7490] dark:group-hover:text-cyan-300 transition-colors">
+                <div className="font-display font-semibold text-[13.5px] text-slate-900 dark:text-white group-hover:text-[#0B6E8C] dark:group-hover:text-cyan-300 transition-colors">
                   {lang === 'id' ? 'Impor Berkas .INP' : 'Import .INP File'}
                 </div>
                 <div className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
@@ -250,7 +250,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-1.5 bg-[#0E7490] hover:bg-[#155E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold text-xs rounded-md transition-colors duration-150 shrink-0 ml-auto"
+              className="px-4 py-1.5 bg-[#0B6E8C] hover:bg-[#155E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold text-xs rounded-md transition-colors duration-150 shrink-0 ml-auto"
             >
               {lang === 'id' ? 'Lanjutkan ke Peta' : 'Continue to map'}
             </button>
@@ -316,10 +316,10 @@ export const ExportGeoJsonModal: React.FC<ExportGeoJsonModalProps> = ({
       aria-modal="true"
       aria-label={isEn ? 'Export GIS Asset Data' : 'Ekspor Data Aset GIS'}
       data-testid="export-gis-modal"
-      className="fixed inset-0 z-[910] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
+      className="fixed inset-0 z-[910] bg-slate-950/55 flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden text-xs">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-sky-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/70 flex items-center justify-between shrink-0">
+      <div className="bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden text-xs">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/70 flex items-center justify-between shrink-0">
           <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
             {isEn ? 'Export Asset Data (GIS)' : 'Ekspor Data Aset (GIS)'}
           </h2>
@@ -781,7 +781,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                       ? `Klik untuk langsung menuju ${kindLabel} ${tok.assetId} di peta`
                       : `Click to jump directly to ${kindLabel} ${tok.assetId} on the map`
                   }
-                  className="inline font-mono font-semibold text-[#0E7490] dark:text-cyan-400 underline decoration-[#0E7490]/80 dark:decoration-cyan-400/90 decoration-[1.5px] underline-offset-2 hover:bg-cyan-100/80 dark:hover:bg-cyan-950/80 rounded-xs px-0.5 cursor-pointer transition-colors"
+                  className="inline font-mono font-semibold text-[#0B6E8C] dark:text-cyan-400 underline decoration-[#0B6E8C]/80 dark:decoration-cyan-400/90 decoration-[1.5px] underline-offset-2 hover:bg-cyan-100/80 dark:hover:bg-cyan-950/80 rounded-xs px-0.5 cursor-pointer transition-colors"
                 >
                   {tok.text}
                 </button>
@@ -802,7 +802,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                       ? `Klik untuk membuka editor ${tok.text}`
                       : `Click to open ${tok.text} editor`
                   }
-                  className="inline font-mono font-semibold text-sky-700 dark:text-sky-300 underline decoration-sky-500/80 underline-offset-2 hover:bg-sky-100 dark:hover:bg-sky-950/80 rounded-xs px-0.5 cursor-pointer transition-colors"
+                  className="inline font-mono font-semibold text-sky-700 dark:text-sky-300 underline decoration-sky-500/80 underline-offset-2 hover:bg-slate-200/70 dark:hover:bg-sky-950/80 rounded-xs px-0.5 cursor-pointer transition-colors"
                 >
                   {tok.text}
                 </button>
@@ -831,17 +831,17 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={tr.reportTitle}
-      className="ipn-modal-backdrop-enter fixed inset-0 z-[900] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+      className="ipn-modal-backdrop-enter fixed inset-0 z-[900] bg-slate-950/55 flex items-center justify-center p-2 sm:p-4"
     >
       <div
         data-testid="simulation-report-dialog"
         style={effectiveStyle}
-        className="ipn-modal-enter relative min-w-0 bg-white dark:bg-[#0D131F] border border-sky-200/80 dark:border-slate-800 rounded-xl shadow-[0_24px_60px_-16px_rgba(15,23,42,0.35)] flex flex-col overflow-hidden text-xs"
+        className="ipn-modal-enter relative min-w-0 bg-white dark:bg-[#0D131F] border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] flex flex-col overflow-hidden text-xs"
       >
         {/* Sticky Top Modal Header */}
         <div
           data-testid="report-modal-header"
-          className="px-4 sm:px-5 py-3 border-b border-sky-100 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#090E17] flex items-center justify-between gap-2 shrink-0"
+          className="px-4 sm:px-5 py-3 border-b border-slate-100 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#090E17] flex items-center justify-between gap-2 shrink-0"
         >
           <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 min-w-0 truncate">
             {hasErrors ? (
@@ -905,7 +905,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                   {network.options.headlossFormula} · {network.options.demandModel || 'DDA'} ·{' '}
                   <span className="font-mono">{activeLenUnit}</span>).
                 </p>
-                <span className="px-2 py-0.5 rounded font-mono text-[10px] font-semibold border bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-cyan-300 border-sky-200 dark:border-sky-800">
+                <span className="px-2 py-0.5 rounded font-mono text-[10px] font-semibold border bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-cyan-300 border-slate-200 dark:border-slate-700">
                   {tr.engineLabel}
                 </span>
               </div>
@@ -921,7 +921,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                       <button
                         type="button"
                         onClick={() => jumpToAsset('node', simResult.summary.minPressureNodeId)}
-                        className="text-[#0E7490] dark:text-cyan-400 underline hover:opacity-80 cursor-pointer"
+                        className="text-[#0B6E8C] dark:text-cyan-400 underline hover:opacity-80 cursor-pointer"
                       >
                         ({simResult.summary.minPressureNodeId})
                       </button>
@@ -940,7 +940,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                       <button
                         type="button"
                         onClick={() => jumpToAsset('node', simResult.summary.maxPressureNodeId)}
-                        className="text-[#0E7490] dark:text-cyan-400 underline hover:opacity-80 cursor-pointer"
+                        className="text-[#0B6E8C] dark:text-cyan-400 underline hover:opacity-80 cursor-pointer"
                       >
                         ({simResult.summary.maxPressureNodeId})
                       </button>
@@ -959,7 +959,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                       <button
                         type="button"
                         onClick={() => jumpToAsset('link', simResult.summary.maxVelocityLinkId)}
-                        className="text-[#0E7490] dark:text-cyan-400 underline hover:opacity-80 cursor-pointer"
+                        className="text-[#0B6E8C] dark:text-cyan-400 underline hover:opacity-80 cursor-pointer"
                       >
                         ({simResult.summary.maxVelocityLinkId})
                       </button>
@@ -991,7 +991,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                   onClick={() => setReportViewTab('rpt')}
                   className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                     reportViewTab === 'rpt'
-                      ? 'border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
+                      ? 'border-[#0B6E8C] dark:border-cyan-400 text-[#0B6E8C] dark:text-cyan-300'
                       : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
@@ -1006,7 +1006,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                   onClick={() => setReportViewTab('iwa')}
                   className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                     reportViewTab === 'iwa'
-                      ? 'border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
+                      ? 'border-[#0B6E8C] dark:border-cyan-400 text-[#0B6E8C] dark:text-cyan-300'
                       : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
@@ -1021,7 +1021,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                   onClick={() => setReportViewTab('dma')}
                   className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                     reportViewTab === 'dma'
-                      ? 'border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
+                      ? 'border-[#0B6E8C] dark:border-cyan-400 text-[#0B6E8C] dark:text-cyan-300'
                       : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
@@ -1036,7 +1036,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                   onClick={() => setReportViewTab('energy')}
                   className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                     reportViewTab === 'energy'
-                      ? 'border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
+                      ? 'border-[#0B6E8C] dark:border-cyan-400 text-[#0B6E8C] dark:text-cyan-300'
                       : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
@@ -1051,7 +1051,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                   onClick={() => setReportViewTab('quality')}
                   className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                     reportViewTab === 'quality'
-                      ? 'border-[#0E7490] dark:border-cyan-400 text-[#0E7490] dark:text-cyan-300'
+                      ? 'border-[#0B6E8C] dark:border-cyan-400 text-[#0B6E8C] dark:text-cyan-300'
                       : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
@@ -1200,7 +1200,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                   type="button"
                   aria-expanded={rptExpanded}
                   onClick={() => setRptExpanded((v) => !v)}
-                  className="flex items-center gap-1.5 font-semibold text-[#0E7490] dark:text-cyan-300 hover:opacity-85 text-left"
+                  className="flex items-center gap-1.5 font-semibold text-[#0B6E8C] dark:text-cyan-300 hover:opacity-85 text-left"
                 >
                   {rptExpanded ? (
                     <ChevronDown className="w-3.5 h-3.5 shrink-0" />
@@ -1253,7 +1253,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                 onClick={handleDownloadRpt}
                 className="px-3 py-1.5 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 font-medium flex items-center gap-1.5 text-slate-700 dark:text-slate-200"
               >
-                <Download className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400" />
+                <Download className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400" />
                 <span>{isId ? 'Unduh .rpt' : 'Download .rpt'}</span>
               </button>
               {!isFailedRun && onExportDxf && (
@@ -1292,7 +1292,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                   onClose();
                   onOpenMapPrint();
                 }}
-                className="px-3.5 py-1.5 border border-[#0E7490]/40 dark:border-cyan-500/40 bg-[#0E7490]/5 dark:bg-cyan-500/10 rounded-md hover:bg-[#0E7490]/12 dark:hover:bg-cyan-500/20 font-medium text-[#0E7490] dark:text-cyan-300 flex items-center gap-1.5"
+                className="px-3.5 py-1.5 border border-[#0B6E8C]/40 dark:border-cyan-500/40 bg-[#0B6E8C]/5 dark:bg-cyan-500/10 rounded-md hover:bg-[#0B6E8C]/12 dark:hover:bg-cyan-500/20 font-medium text-[#0B6E8C] dark:text-cyan-300 flex items-center gap-1.5"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>{isId ? 'Cetak Layout Peta' : 'Print Map Layout'}</span>
@@ -1313,7 +1313,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-1.5 bg-[#0E7490] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold rounded-md"
+              className="px-4 py-1.5 bg-[#0B6E8C] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold rounded-md"
             >
               {isFailedRun ? (isId ? 'Dimengerti' : 'Got it') : 'OK'}
             </button>
@@ -1418,9 +1418,9 @@ export const AssetSearchModal: React.FC<AssetSearchModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'Search Assets' : 'Cari Aset'}
-      className="fixed inset-0 z-[920] bg-slate-950/50 backdrop-blur-xs flex items-start justify-center pt-10 sm:pt-20 p-2.5 sm:p-4"
+      className="fixed inset-0 z-[920] bg-slate-950/50 flex items-start justify-center pt-10 sm:pt-20 p-2.5 sm:p-4"
     >
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl w-full max-w-md max-h-[82dvh] flex flex-col overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-md max-h-[82dvh] flex flex-col overflow-hidden">
         <div className="flex items-center gap-2 px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
           <Search className="w-4 h-4 text-slate-400 shrink-0" />
           <input
@@ -1453,13 +1453,13 @@ export const AssetSearchModal: React.FC<AssetSearchModalProps> = ({
                   onSelectAsset(m.kind, m.id);
                   onClose();
                 }}
-                className="w-full text-left px-3 py-2 rounded-md hover:bg-sky-50 dark:hover:bg-sky-950/40 flex items-center justify-between text-xs"
+                className="w-full text-left px-3 py-2 rounded-md hover:bg-slate-100/80 dark:hover:bg-sky-950/40 flex items-center justify-between text-xs"
               >
                 <span className="inline-flex items-center gap-2 font-mono font-semibold text-slate-900 dark:text-slate-100">
                   {m.symbol && (
                     <HydraulicAssetIcon
                       assetType={m.symbol}
-                      className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0"
+                      className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400 shrink-0"
                     />
                   )}
                   <span>{m.id}</span>
@@ -1490,9 +1490,9 @@ export const AboutLicenseModal: React.FC<{
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'About Indopanet & MIT License' : 'Tentang Indopanet & Lisensi MIT'}
-      className="fixed inset-0 z-[920] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
+      className="fixed inset-0 z-[920] bg-slate-950/60 flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-white dark:bg-[#0D131F] border border-slate-200 dark:border-slate-800 rounded-xl shadow-[0_28px_64px_-20px_rgba(15,23,42,0.45)] w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden text-xs">
+      <div className="bg-white dark:bg-[#0D131F] border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden text-xs">
         <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#090E17] indopanet-blueprint-grid flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <IndopanetLogo className="w-5 h-6" />
@@ -1529,7 +1529,7 @@ export const AboutLicenseModal: React.FC<{
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px] p-3.5 rounded-lg bg-[#F4F7FA] dark:bg-[#090E17] border border-slate-200 dark:border-slate-800">
             <div>
               <div className="text-slate-500 dark:text-slate-400">{isEn ? 'Hydraulic Engine' : 'Mesin Hidrolik'}</div>
-              <div className="font-semibold text-[#0E7490] dark:text-cyan-300 mt-0.5">
+              <div className="font-semibold text-[#0B6E8C] dark:text-cyan-300 mt-0.5">
                 {isEn ? 'EPANET 2.2 WASM (Official OWA)' : 'EPANET 2.2 WASM (OWA Resmi)'}
               </div>
             </div>

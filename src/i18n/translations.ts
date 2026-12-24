@@ -907,7 +907,7 @@ export const ID_TRANSLATIONS: TranslationSchema = {
     welcomeTitle: 'Asisten Hidrolika & GIS Indopanet',
     welcomeDesc: 'Tanyakan apa saja seputar fitur & keunggulan Indopanet (bertenaga US EPA EPANET 2.2 WebAssembly), atau perintahkan saya membuat jaringan di peta, mengubah atribut pipa/node, menjalankan simulasi, atur Demand Scenarios, audit topologi, atur DEM/UTM/simbologi, hingga ekspor berkas.',
     suggestedCommands: 'Contoh perintah cepat',
-    quickPrompt1: 'Buat jaringan gravitasi di Bandung (1 reservoir + 3 junction) lalu simulasikan',
+    quickPrompt1: 'Buat jaringan gravitasi sederhana (1 reservoir + 3 junction) lalu simulasikan',
     quickPrompt2: 'Analisis masalah tekanan & kecepatan di jaringan saya saat ini',
     quickPrompt3: 'Jelaskan fitur lengkap dan keunggulan Indopanet',
     quickPrompt4: 'Jalankan Tinjauan Jaringan dan tampilkan label tekanan di peta',
@@ -936,9 +936,9 @@ export const ID_TRANSLATIONS: TranslationSchema = {
     errorDefault: 'Permintaan terkendala. Silakan coba ulangi atau cek detail di atas.',
     sadDefault: 'Maaf jawabanku belum pas. Aku sedang mencari alternatif lain dari semua tool Indopanet...',
     idleTip1: 'Siap bantu model pipa ikut jalan (vertices), DEM/UTM & simulasi EPANET 2.2.',
-    idleTip2: 'Tips: Coba "Buat jaringan gravitasi di Bandung (1 reservoir + 3 junction) lalu simulasikan".',
+    idleTip2: 'Tips: Coba "Buat jaringan gravitasi sederhana (1 reservoir + 3 junction) lalu simulasikan".',
     idleTip3: 'Tips: Tanyakan analisis tekanan, kecepatan, atau panduan fitur help.indopanet.',
-    idleTip4: 'Halo! Klik ikon pengaturan di header AI Agent jika ingin menambahkan key Gemini/Groq lokal.',
+    idleTip4: 'Halo! AI Agent memakai router otomatis /api/agent/chat dengan cadangan inti lokal tanpa perlu memasukkan API key di browser.',
   },
 };
 
@@ -1378,7 +1378,7 @@ export const EN_TRANSLATIONS: TranslationSchema = {
     welcomeTitle: 'Indopanet Hydraulic & GIS Assistant',
     welcomeDesc: 'Ask me anything about Indopanet features and strengths (powered by US EPA EPANET 2.2 WebAssembly), or ask me to build networks on the map, edit pipe/node attributes, run simulations, switch Demand Scenarios, audit topology, configure Indonesian DEM/UTM/symbology, and export files.',
     suggestedCommands: 'Suggested commands',
-    quickPrompt1: 'Build a gravity network in Bandung (1 reservoir + 3 junctions) and run simulation',
+    quickPrompt1: 'Build a simple gravity network (1 reservoir + 3 junctions) and run simulation',
     quickPrompt2: 'Analyze current network pressure & velocity issues',
     quickPrompt3: 'Explain Indopanet’s main features and advantages',
     quickPrompt4: 'Run Network Review and show pressure labels on map',
@@ -1407,9 +1407,9 @@ export const EN_TRANSLATIONS: TranslationSchema = {
     errorDefault: 'Could not complete that step. Retry or check details above.',
     sadDefault: 'Sorry that missed the mark. Checking all Indopanet tools for a better alternative...',
     idleTip1: 'Ready to model road-aligned pipes, DEM/UTM (46N–54S) & EPANET 2.2 runs.',
-    idleTip2: 'Tip: Try "Build a gravity network in Bandung (1 reservoir + 3 junctions) and run simulation".',
+    idleTip2: 'Tip: Try "Build a simple gravity network (1 reservoir + 3 junctions) and run simulation".',
     idleTip3: 'Tip: Ask me to analyze pressures, velocities, or explain help.indopanet tools.',
-    idleTip4: 'Hi! Open the settings icon in the AI Agent header anytime to add a local Gemini/Groq key.',
+    idleTip4: 'Hi! AI Agent uses the automatic /api/agent/chat router with local core fallback—no browser API key required.',
   },
 };
 

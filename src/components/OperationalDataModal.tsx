@@ -159,11 +159,11 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={t.toolbar.operationalData}
-      className="fixed inset-0 z-[900] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-[900] bg-slate-950/55 flex items-center justify-center p-2 sm:p-4"
     >
-      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200/80 dark:border-sky-800/70 rounded-xl shadow-2xl w-full max-w-4xl max-h-[90dvh] flex flex-col overflow-hidden text-xs">
+      <div className="bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-4xl max-h-[90dvh] flex flex-col overflow-hidden text-xs">
         {/* Top Tab Navigation */}
-        <div className="px-3 sm:px-4 pt-3 border-b border-sky-100 dark:border-slate-800 bg-sky-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-3 sm:px-4 pt-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-1 overflow-x-auto">
             {(
               [
@@ -272,7 +272,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                   return (
                     <div
                       key={pat.id}
-                      className="p-3 rounded-lg border border-sky-200/80 dark:border-slate-800 bg-sky-50/20 dark:bg-slate-950/40 space-y-2.5"
+                      className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-sky-50/20 dark:bg-slate-950/40 space-y-2.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
@@ -329,7 +329,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                                 },
                               }))
                             }
-                            className="px-2 py-0.5 text-[11px] border border-sky-300 dark:border-slate-700 rounded hover:bg-sky-50 dark:hover:bg-slate-800"
+                            className="px-2 py-0.5 text-[11px] border border-sky-300 dark:border-slate-700 rounded hover:bg-slate-100/80 dark:hover:bg-slate-800"
                           >
                             + {isId ? 'Langkah' : 'Step'}
                           </button>
@@ -370,7 +370,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                       </div>
 
                       {/* Live SVG Multiplier Bar Preview */}
-                      <div className="h-14 w-full bg-white dark:bg-slate-900 border border-sky-100 dark:border-slate-800 rounded p-1.5 flex items-end gap-0.5">
+                      <div className="h-14 w-full bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded p-1.5 flex items-end gap-0.5">
                         {pat.multipliers.map((val, i) => {
                           const hPct = Math.max(4, Math.min(100, (Math.max(0, val) / maxMult) * 100));
                           return (
@@ -470,7 +470,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                   return (
                     <div
                       key={c.id}
-                      className="p-3 rounded-lg border border-sky-200/80 dark:border-slate-800 space-y-2.5"
+                      className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 space-y-2.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
@@ -511,7 +511,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                                 curves: { ...n.curves, [c.id]: { ...c, points: nextPts } },
                               }));
                             }}
-                            className="px-2 py-0.5 border border-sky-300 dark:border-slate-700 rounded hover:bg-sky-50"
+                            className="px-2 py-0.5 border border-sky-300 dark:border-slate-700 rounded hover:bg-slate-100/80"
                           >
                             + {isId ? 'Titik' : 'Point'}
                           </button>
@@ -626,7 +626,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                         </div>
 
                         {/* SVG Curve Chart */}
-                        <div className="bg-slate-50 dark:bg-slate-950/60 border border-sky-100 dark:border-slate-800 rounded p-2">
+                        <div className="bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800 rounded p-2">
                           <svg viewBox="0 0 240 108" className="w-full h-28">
                             <line x1="12" y1="96" x2="228" y2="96" stroke="#94a3b8" strokeWidth="1" />
                             <line x1="12" y1="10" x2="12" y2="96" stroke="#94a3b8" strokeWidth="1" />
@@ -668,7 +668,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                 {t.operational.pumpLibDesc}
               </p>
 
-              <div className="p-3 rounded-lg border border-sky-200 dark:border-sky-800/70 bg-sky-50/40 dark:bg-slate-950/40 space-y-2.5">
+              <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-950/40 space-y-2.5">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input
                     type="text"
@@ -878,7 +878,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                 {t.operational.pipeLibDesc}
               </p>
 
-              <div className="p-3 rounded-lg border border-sky-200 dark:border-sky-800/70 bg-sky-50/40 dark:bg-slate-950/40 grid grid-cols-2 sm:grid-cols-6 gap-2 items-end">
+              <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-950/40 grid grid-cols-2 sm:grid-cols-6 gap-2 items-end">
                 <div className="col-span-2">
                   <label className="block text-[10px] text-slate-500 mb-0.5">
                     {isId ? 'Nama Standar' : 'Preset Name'}
@@ -1036,7 +1036,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
           {(tab === 'controls' || tab === 'rules') && (
             <div className="space-y-3">
               {/* Info Banner */}
-              <div className="p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-sky-900 dark:text-cyan-200 flex items-start gap-2 text-[11px]">
+              <div className="p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-slate-200 dark:border-slate-700 text-sky-900 dark:text-cyan-200 flex items-start gap-2 text-[11px]">
                 <Info className="w-4 h-4 shrink-0 mt-0.5 text-sky-600 dark:text-cyan-400" />
                 <span>{t.operational.controlsBanner}</span>
               </div>
@@ -1231,7 +1231,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                     (network.rules ?? []).map((r) => (
                       <div
                         key={r.id}
-                        className="p-2.5 rounded border border-sky-200/80 dark:border-slate-800 bg-sky-50/30 dark:bg-slate-950/40 flex items-start gap-2"
+                        className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-sky-50/30 dark:bg-slate-950/40 flex items-start gap-2"
                       >
                         <input
                           type="checkbox"
@@ -1289,7 +1289,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                 {t.operational.customAttrsDesc}
               </p>
 
-              <div className="p-3 rounded-lg border border-sky-200 dark:border-sky-800/70 bg-sky-50/40 dark:bg-slate-950/40 grid grid-cols-1 sm:grid-cols-6 gap-2 items-end">
+              <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-950/40 grid grid-cols-1 sm:grid-cols-6 gap-2 items-end">
                 <div className="sm:col-span-2">
                   <label className="block text-[10px] text-slate-500 mb-0.5">
                     {isId ? 'Nama Atribut' : 'Attribute Name'}
@@ -1408,7 +1408,7 @@ export const OperationalDataModal: React.FC<OperationalDataModalProps> = ({
                 (network.customAttributes ?? []).map((a) => (
                   <div
                     key={a.id}
-                    className="p-2.5 rounded border border-sky-200/70 dark:border-slate-800 bg-sky-50/30 dark:bg-slate-950/40 flex items-center justify-between gap-2"
+                    className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-sky-50/30 dark:bg-slate-950/40 flex items-center justify-between gap-2"
                   >
                     <div>
                       <div className="font-semibold text-slate-900 dark:text-slate-100">

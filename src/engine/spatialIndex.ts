@@ -1,4 +1,4 @@
-import { LatLngPoint } from './types';
+import type { LatLngPoint } from './types.ts';
 
 export interface LocalMeterOrigin {
   lat: number;

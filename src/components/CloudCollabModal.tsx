@@ -74,7 +74,7 @@ const GoogleAvatar: React.FC<{
   return (
     <div
       aria-hidden="true"
-      className={`${dimClass} rounded-full shrink-0 border border-slate-200 dark:border-slate-700 bg-[#0E7490]/15 dark:bg-cyan-500/20 text-[#0E7490] dark:text-cyan-300 font-semibold flex items-center justify-center`}
+      className={`${dimClass} rounded-full shrink-0 border border-slate-200 dark:border-slate-700 bg-[#0B6E8C]/15 dark:bg-cyan-500/20 text-[#0B6E8C] dark:text-cyan-300 font-semibold flex items-center justify-center`}
     >
       {getAvatarInitials(name)}
     </div>
@@ -316,17 +316,17 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[920] bg-slate-950/50 backdrop-blur-[2px] flex items-center justify-center p-3"
+      className="fixed inset-0 z-[920] bg-slate-950/50 flex items-center justify-center p-3"
       role="dialog"
       aria-modal="true"
       aria-label={isId ? 'Kolaborasi Cloud (Opsional)' : 'Cloud Collaboration (Optional)'}
     >
-      <div className="w-full max-w-2xl max-h-[88vh] flex flex-col rounded-xl bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-700/80 shadow-2xl overflow-hidden text-slate-800 dark:text-slate-100">
+      <div className="w-full max-w-2xl max-h-[88vh] flex flex-col rounded-[8px] bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-700/80 shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] overflow-hidden text-slate-800 dark:text-slate-100">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-[#EEF3F8] dark:bg-[#0B1422]">
           <div className="flex items-center gap-2.5 min-w-0">
             {activeProjectId ? (
-              <Cloud className="w-4 h-4 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+              <Cloud className="w-4 h-4 text-[#0B6E8C] dark:text-cyan-400 shrink-0" />
             ) : (
               <CloudOff className="w-4 h-4 text-slate-500 shrink-0" />
             )}
@@ -386,7 +386,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                 onClick={() => setTab(item.id)}
                 className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded-md whitespace-nowrap transition-colors ${
                   active
-                    ? 'bg-[#0E7490] text-white dark:bg-cyan-500 dark:text-slate-950'
+                    ? 'bg-[#0B6E8C] text-white dark:bg-cyan-500 dark:text-slate-950'
                     : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800'
                 }`}
               >
@@ -477,7 +477,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                     type="button"
                     disabled={!firebaseAvailable || authBusy}
                     onClick={onSignIn}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold bg-[#0E7490] hover:bg-[#0B5E75] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-50 whitespace-nowrap"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold bg-[#0B6E8C] hover:bg-[#0B5E75] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-50 whitespace-nowrap"
                   >
                     <LogIn className="w-3.5 h-3.5" />
                     <span>{authBusy ? (isId ? 'Memproses...' : 'Signing in...') : isId ? 'Masuk Google' : 'Sign in with Google'}</span>
@@ -499,7 +499,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                           <button
                             type="button"
                             onClick={() => copyText('uid', user.uid)}
-                            className="p-0.5 hover:text-[#0E7490] dark:hover:text-cyan-400"
+                            className="p-0.5 hover:text-[#0B6E8C] dark:hover:text-cyan-400"
                             title={isId ? 'Salin UID untuk undangan tim' : 'Copy UID for team invite'}
                           >
                             {copiedKey === 'uid' ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
@@ -543,7 +543,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                             type="button"
                             disabled={syncBusy}
                             onClick={onPublishCurrentProject}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold bg-[#0E7490] hover:bg-[#0B5E75] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-50"
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold bg-[#0B6E8C] hover:bg-[#0B5E75] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-50"
                           >
                             <Upload className="w-3.5 h-3.5" />
                             <span>{syncBusy ? (isId ? 'Mengunggah...' : 'Uploading...') : isId ? 'Unggah Proyek Aktif' : 'Publish Active Model'}</span>
@@ -577,7 +577,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                               type="button"
                               disabled={syncBusy || activeRole === 'viewer'}
                               onClick={onManualSyncNow}
-                              className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#0E7490] hover:bg-[#0B5E75] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-40 text-[11px] font-medium"
+                              className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#0B6E8C] hover:bg-[#0B5E75] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-40 text-[11px] font-medium"
                             >
                               <RefreshCw className={`w-3 h-3 ${syncBusy ? 'animate-spin' : ''}`} />
                               <span>{isId ? 'Sync Sekarang' : 'Sync Now'}</span>
@@ -646,7 +646,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                               type="checkbox"
                               checked={activeIsPublic}
                               onChange={(e) => onTogglePublic(e.target.checked)}
-                              className="accent-[#0E7490]"
+                              className="accent-[#0B6E8C]"
                             />
                           </label>
                         )}
@@ -665,7 +665,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                               checked={autoSyncEnabled}
                               disabled={activeRole === 'viewer'}
                               onChange={(e) => onToggleAutoSync(e.target.checked)}
-                              className="accent-[#0E7490]"
+                              className="accent-[#0B6E8C]"
                             />
                           </label>
                           <label className="flex items-center justify-between gap-2 p-2 rounded-md bg-slate-50 dark:bg-[#111A2B] cursor-pointer">
@@ -682,7 +682,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                               checked={liveCursorEnabled}
                               disabled={!isMember}
                               onChange={(e) => onToggleLiveCursor(e.target.checked)}
-                              className="accent-[#0E7490]"
+                              className="accent-[#0B6E8C]"
                             />
                           </label>
                         </div>
@@ -700,7 +700,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
               {!user ? (
                 <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-[#111A2B] space-y-3">
                   {pendingJoinProjectId && (
-                    <div className="text-[11px] px-2.5 py-1.5 rounded bg-sky-50 dark:bg-cyan-950/40 border border-sky-200 dark:border-cyan-800/60 text-[#0E7490] dark:text-cyan-300 font-mono">
+                    <div className="text-[11px] px-2.5 py-1.5 rounded bg-sky-50 dark:bg-cyan-950/40 border border-slate-200 dark:border-cyan-800/60 text-[#0B6E8C] dark:text-cyan-300 font-mono">
                       {isId ? 'Tautan proyek terdeteksi:' : 'Shared project link detected:'}{' '}
                       <span className="font-semibold">{pendingJoinProjectId}</span>
                     </div>
@@ -715,7 +715,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                       type="button"
                       disabled={!firebaseAvailable || authBusy}
                       onClick={onSignIn}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold bg-[#0E7490] hover:bg-[#0B5E75] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-50 whitespace-nowrap"
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold bg-[#0B6E8C] hover:bg-[#0B5E75] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-50 whitespace-nowrap"
                     >
                       <LogIn className="w-3.5 h-3.5" />
                       <span>{authBusy ? (isId ? 'Memproses...' : 'Signing in...') : isId ? 'Masuk Google' : 'Sign in with Google'}</span>
@@ -740,7 +740,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                         requestOpenProject(joinIdInput);
                         setJoinIdInput('');
                       }}
-                      className="px-3 py-1.5 rounded-md font-medium bg-[#0E7490] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-40"
+                      className="px-3 py-1.5 rounded-md font-medium bg-[#0B6E8C] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-40"
                     >
                       {isId ? 'Buka Proyek' : 'Open Project'}
                     </button>
@@ -765,7 +765,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                           type="button"
                           disabled={syncBusy}
                           onClick={onPublishCurrentProject}
-                          className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-[#0E7490] hover:bg-[#0B5E75] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-50"
+                          className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-[#0B6E8C] hover:bg-[#0B5E75] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-50"
                         >
                           <Upload className="w-3 h-3" />
                           <span>{syncBusy ? (isId ? 'Mengunggah...' : 'Uploading...') : isId ? 'Unggah Proyek Aktif' : 'Publish Active Model'}</span>
@@ -783,7 +783,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                             key={p.id}
                             className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border ${
                               p.id === activeProjectId
-                                ? 'border-[#0E7490] bg-sky-50/70 dark:bg-cyan-950/30'
+                                ? 'border-[#0B6E8C] bg-slate-50/80 dark:bg-cyan-950/30'
                                 : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-[#111A2B]'
                             }`}
                           >
@@ -797,7 +797,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                               <button
                                 type="button"
                                 onClick={() => requestOpenProject(p.id)}
-                                className="px-2.5 py-1 rounded text-[11px] font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:border-[#0E7490]"
+                                className="px-2.5 py-1 rounded text-[11px] font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:border-[#0B6E8C]"
                               >
                                 {p.id === activeProjectId ? (isId ? 'Aktif' : 'Active') : isId ? 'Buka' : 'Open'}
                               </button>
@@ -851,7 +851,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                             <button
                               type="button"
                               onClick={() => requestOpenProject(jp.projectId)}
-                              className="px-2.5 py-1 rounded text-[11px] font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:border-[#0E7490]"
+                              className="px-2.5 py-1 rounded text-[11px] font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:border-[#0B6E8C]"
                             >
                               {isId ? 'Buka' : 'Open'}
                             </button>
@@ -917,7 +917,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                                 onRenameCloudProject(editNameInput.trim(), editDescInput.trim());
                                 setEditingMeta(false);
                               }}
-                              className="flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold bg-[#0E7490] hover:bg-[#0B5E75] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-40"
+                              className="flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold bg-[#0B6E8C] hover:bg-[#0B5E75] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-40"
                             >
                               <Save className="w-3 h-3" />
                               <span>{isId ? 'Simpan' : 'Save'}</span>
@@ -1004,7 +1004,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                               type="checkbox"
                               checked={activeIsPublic}
                               onChange={(e) => onTogglePublic(e.target.checked)}
-                              className="accent-[#0E7490]"
+                              className="accent-[#0B6E8C]"
                             />
                             <span>{isId ? 'Tautan baca publik (read-only)' : 'Public read-only link'}</span>
                           </label>
@@ -1037,7 +1037,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                               key={row.uid}
                               className={`flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-lg border ${
                                 isPending
-                                  ? 'border-sky-300 dark:border-cyan-800 bg-sky-50/50 dark:bg-cyan-950/25'
+                                  ? 'border-sky-300 dark:border-cyan-800 bg-slate-50/80 dark:bg-cyan-950/25'
                                   : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#111A2B]'
                               }`}
                             >
@@ -1050,7 +1050,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                                     <span
                                       className={`text-[10px] font-semibold uppercase tracking-wide ${
                                         row.isOwner
-                                          ? 'text-[#0E7490] dark:text-cyan-400'
+                                          ? 'text-[#0B6E8C] dark:text-cyan-400'
                                           : isPending
                                             ? 'text-amber-700 dark:text-amber-400'
                                             : 'text-slate-500 dark:text-slate-400'
@@ -1095,7 +1095,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => copyText(`m-uid-${row.uid}`, row.uid)}
-                                      className="p-0.5 hover:text-[#0E7490] dark:hover:text-cyan-400"
+                                      className="p-0.5 hover:text-[#0B6E8C] dark:hover:text-cyan-400"
                                       title={isId ? 'Salin UID' : 'Copy UID'}
                                     >
                                       {copiedKey === `m-uid-${row.uid}` ? (
@@ -1166,8 +1166,8 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                                           justSaved
                                             ? 'bg-emerald-600 text-white'
                                             : hasUnsavedChange
-                                              ? 'bg-[#0E7490] hover:bg-[#0B5E75] text-white dark:bg-cyan-500 dark:text-slate-950'
-                                              : 'border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1422] text-slate-700 dark:text-slate-200 hover:border-[#0E7490]'
+                                              ? 'bg-[#0B6E8C] hover:bg-[#0B5E75] text-white dark:bg-cyan-500 dark:text-slate-950'
+                                              : 'border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1422] text-slate-700 dark:text-slate-200 hover:border-[#0B6E8C]'
                                         }`}
                                       >
                                         {justSaved ? <Check className="w-3 h-3" /> : <Save className="w-3 h-3" />}
@@ -1203,7 +1203,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setShowManualUidForm((prev) => !prev)}
-                          className="text-[11px] text-[#0E7490] dark:text-cyan-400 hover:underline font-medium"
+                          className="text-[11px] text-[#0B6E8C] dark:text-cyan-400 hover:underline font-medium"
                         >
                           {showManualUidForm
                             ? isId
@@ -1255,7 +1255,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                                 setMemberNameInput('');
                                 setShowManualUidForm(false);
                               }}
-                              className="flex items-center justify-center gap-1 px-2.5 py-1 rounded bg-[#0E7490] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-40 text-[11px] font-medium"
+                              className="flex items-center justify-center gap-1 px-2.5 py-1 rounded bg-[#0B6E8C] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-40 text-[11px] font-medium"
                             >
                               <Save className="w-3 h-3" />
                               <span>{isId ? 'Simpan' : 'Save'}</span>
@@ -1305,7 +1305,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                             checked={anchorToSelected && Boolean(selectedAssetId)}
                             disabled={!selectedAssetId}
                             onChange={(e) => setAnchorToSelected(e.target.checked)}
-                            className="accent-[#0E7490]"
+                            className="accent-[#0B6E8C]"
                           />
                           <span>
                             {selectedAssetId
@@ -1324,7 +1324,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                             onAddComment(commentText.trim(), Boolean(anchorToSelected && selectedAssetId));
                             setCommentText('');
                           }}
-                          className="px-3 py-1 rounded-md font-medium bg-[#0E7490] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-40"
+                          className="px-3 py-1 rounded-md font-medium bg-[#0B6E8C] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-40"
                         >
                           {isId ? 'Pin Komentar' : 'Pin Comment'}
                         </button>
@@ -1373,10 +1373,10 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                           key={c.id}
                           className={`p-2.5 rounded-lg border transition-shadow ${
                             c.id === focusedCommentId
-                              ? 'border-[#0E7490] ring-2 ring-[#0E7490]/35 dark:ring-cyan-400/40 bg-sky-50/70 dark:bg-cyan-950/35'
+                              ? 'border-[#0B6E8C] ring-2 ring-[#0B6E8C]/35 dark:ring-cyan-400/40 bg-slate-50/80 dark:bg-cyan-950/35'
                               : c.status === 'resolved'
                                 ? 'border-slate-200 dark:border-slate-800 opacity-65'
-                                : 'border-sky-200 dark:border-cyan-900/60 bg-sky-50/40 dark:bg-cyan-950/20'
+                                : 'border-slate-200 dark:border-cyan-900/60 bg-slate-50/80 dark:bg-cyan-950/20'
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
@@ -1387,7 +1387,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => onFocusComment(c)}
-                                    className="font-mono text-[10px] text-[#0E7490] dark:text-cyan-400 hover:underline"
+                                    className="font-mono text-[10px] text-[#0B6E8C] dark:text-cyan-400 hover:underline"
                                     title={isId ? 'Lompat ke aset di peta' : 'Jump to asset on map'}
                                   >
                                     · {c.assetId}
@@ -1405,7 +1405,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onFocusComment(c)}
-                                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-[#0E7490] dark:text-cyan-400"
+                                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-[#0B6E8C] dark:text-cyan-400"
                                 title={isId ? 'Fokus di peta' : 'Focus on map'}
                               >
                                 <MapPin className="w-3.5 h-3.5" />
@@ -1521,7 +1521,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                           setRevLabel('');
                           setRevNotes('');
                         }}
-                        className="px-3 py-1.5 rounded-md font-medium bg-[#0E7490] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-40 whitespace-nowrap"
+                        className="px-3 py-1.5 rounded-md font-medium bg-[#0B6E8C] text-white dark:bg-cyan-500 dark:text-slate-950 disabled:opacity-40 whitespace-nowrap"
                       >
                         {isId ? 'Simpan Snapshot' : 'Save Snapshot'}
                       </button>
@@ -1565,7 +1565,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                                       setConfirmRollbackRevId(null);
                                       onRestoreRevision(r);
                                     }}
-                                    className="px-2.5 py-1 rounded bg-[#0E7490] text-white dark:bg-cyan-500 dark:text-slate-950 text-[11px] font-semibold"
+                                    className="px-2.5 py-1 rounded bg-[#0B6E8C] text-white dark:bg-cyan-500 dark:text-slate-950 text-[11px] font-semibold"
                                   >
                                     {isId ? 'Yakin Pulihkan' : 'Confirm'}
                                   </button>
@@ -1577,7 +1577,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                                     setConfirmDeleteRevId(null);
                                     setConfirmRollbackRevId(r.id);
                                   }}
-                                  className="px-2.5 py-1 rounded-md border border-[#0E7490] text-[#0E7490] dark:text-cyan-400 hover:bg-sky-50 dark:hover:bg-cyan-950/40 text-[11px] font-medium whitespace-nowrap"
+                                  className="px-2.5 py-1 rounded-md border border-[#0B6E8C] text-[#0B6E8C] dark:text-cyan-400 hover:bg-slate-100/80 dark:hover:bg-cyan-950/40 text-[11px] font-medium whitespace-nowrap"
                                 >
                                   {isId ? 'Rollback' : 'Restore'}
                                 </button>
@@ -1663,7 +1663,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                     <button
                       type="button"
                       onClick={onClearConflicts}
-                      className="text-[11px] text-[#0E7490] dark:text-cyan-400 hover:underline"
+                      className="text-[11px] text-[#0B6E8C] dark:text-cyan-400 hover:underline"
                     >
                       {isId ? 'Bersihkan' : 'Clear'}
                     </button>

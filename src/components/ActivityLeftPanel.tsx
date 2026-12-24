@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSyncSpin } from '../hooks/useSyncSpin';
+import { usePanelResize } from '../hooks/usePanelResize';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -44,8 +45,8 @@ import {
   computeZoneSummaries,
   INDOPANET_EXAMPLE_SCRIPTS,
   generateScriptFromPrompt,
-  runNetworkReview,
 } from '../engine/reviewAndTools';
+import { runNetworkReviewAsync } from '../engine/topologyWorkerClient';
 import {
   computeConnectivitySubnetworks,
   ConnectivitySubnetwork,
@@ -58,7 +59,7 @@ import {
 } from '../engine/networkSkeletonization';
 import { OperationalTab } from './ActionToolbar';
 
-export type LeftActivityTab = 'review' | 'collections' | 'scripts';
+export type LeftActivityTab = 'map' | 'review' | 'collections' | 'scripts';
 
 export interface ActivityLeftPanelProps {
   lang: 'id' | 'en';
@@ -94,6 +95,7 @@ export interface ActivityLeftPanelProps {
   onChangeSpamCriteria?: (next: SpamAuditCriteria) => void;
   onOpenPipeAutoSizing?: () => void;
   onUpdateNetwork?: (updater: (prev: HydraulicNetwork) => HydraulicNetwork) => void;
+  mapPanelContent?: React.ReactNode;
 }
 
 export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
@@ -130,6 +132,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
   onChangeSpamCriteria,
   onOpenPipeAutoSizing,
   onUpdateNetwork,
+  mapPanelContent,
 }) => {
   const [localSpamCriteria, setLocalSpamCriteria] = useState<SpamAuditCriteria>(() =>
     createDefaultSpamCriteria()
@@ -185,21 +188,64 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
     [connectivitySubnetworks]
   );
 
-  const handleRunReview = (cat?: string) => {
-    const rep = runNetworkReview(network, proximityTolM, lang);
-    setReviewReport(rep);
-    if (cat === 'connectivity') {
-      setConnectivityDrilldown(true);
-    } else if (cat) {
-      setExpandedCategory(cat);
+  const reviewReqIdRef = useRef(0);
+  const leftResize = usePanelResize({
+    storageKey: 'indopanet_left_panel_width',
+    defaultSize: 288,
+    minSize: 224,
+    maxSize: 440,
+    direction: 'left-to-right',
+  });
+
+  const executeReviewAsync = (
+    opts?: {
+      cat?: string;
+      notify?: boolean;
+      autoExpandFirst?: boolean;
     }
+  ) => {
+    const reqId = ++reviewReqIdRef.current;
+    void runNetworkReviewAsync(network, proximityTolM, lang).then((rep) => {
+      if (reviewReqIdRef.current !== reqId) return;
+      setReviewReport(rep);
+      if (opts?.cat === 'connectivity') {
+        setConnectivityDrilldown(true);
+      } else if (opts?.cat) {
+        setExpandedCategory(opts.cat);
+      }
+      if (opts?.autoExpandFirst) {
+        if (rep.orphans.length > 0) setExpandedCategory('orphan');
+        else if (rep.disconnectedSubnets.length > 0) {
+          setExpandedCategory('connectivity');
+          setConnectivityDrilldown(true);
+        } else if (rep.crossingPipes.length > 0) setExpandedCategory('crossing');
+        else if (rep.proximity.length > 0) setExpandedCategory('proximity');
+      }
+      if (opts?.notify) {
+        const total =
+          rep.orphans.length +
+          rep.proximity.length +
+          rep.crossingPipes.length +
+          rep.disconnectedSubnets.length +
+          rep.attributeIssues.length;
+        onNotify?.(
+          lang === 'en'
+            ? `Network review synced (${total} finding${total === 1 ? '' : 's'}).`
+            : `Tinjauan jaringan diperiksa (${total} temuan).`
+        );
+      }
+    });
   };
 
-  // Auto-refresh review results live when network edits or locale switch occur while Review panel is open
+  const handleRunReview = (cat?: string) => {
+    executeReviewAsync({ cat });
+  };
+
+  // Auto-refresh review results live in background Web Worker when network edits or locale switch occur
   useEffect(() => {
     if (!isOpen || activeTab !== 'review' || !reviewReport) return;
     const timer = window.setTimeout(() => {
-      setReviewReport(runNetworkReview(network, proximityTolM, lang));
+      executeReviewAsync();
     }, 120);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -207,14 +253,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
 
   useEffect(() => {
     if (externalReviewTrigger <= 0) return;
-    const rep = runNetworkReview(network, proximityTolM, lang);
-    setReviewReport(rep);
-    if (rep.orphans.length > 0) setExpandedCategory('orphan');
-    else if (rep.disconnectedSubnets.length > 0) {
-      setExpandedCategory('connectivity');
-      setConnectivityDrilldown(true);
-    } else if (rep.crossingPipes.length > 0) setExpandedCategory('crossing');
-    else if (rep.proximity.length > 0) setExpandedCategory('proximity');
+    executeReviewAsync({ autoExpandFirst: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalReviewTrigger]);
 
@@ -263,13 +302,38 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
   }, [reviewReport, lang]);
 
   return (
-    <div className="flex h-full shrink-0 z-[520]">
+    <div className="flex h-full shrink-0 z-[520] lg:gap-1.5">
       {/* Precision Left Activity Rail */}
       <div
         role="tablist"
         aria-label={lang === 'id' ? 'Panel Aktivitas Kiri' : 'Left Activity Bar'}
-        className="w-11 shrink-0 bg-[#EEF3F8] dark:bg-[#08101C] border-r border-slate-200/95 dark:border-slate-800/95 flex flex-col items-center py-2 gap-1.5 select-none"
+        className="w-11 shrink-0 bg-[#F3F6FA] dark:bg-[#0B1422] border-r lg:border border-slate-200 dark:border-slate-800 lg:rounded-[8px] flex flex-col items-center py-2 gap-1.5 select-none"
       >
+        {mapPanelContent && (
+          <button
+            type="button"
+            role="tab"
+            data-testid="left-rail-tab-map"
+            aria-selected={isOpen && activeTab === 'map'}
+            aria-label={lang === 'id' ? 'Peta & Layer' : 'Map & Layers'}
+            title={lang === 'id' ? 'Peta, Simbologi & Layer' : 'Map, Symbology & Layers'}
+            onClick={() => {
+              if (isOpen && activeTab === 'map') onToggleOpen(false);
+              else {
+                onChangeTab('map');
+                onToggleOpen(true);
+              }
+            }}
+            className={`ipn-icon-btn relative w-8 h-8 flex items-center justify-center rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
+              isOpen && activeTab === 'map'
+                ? 'bg-white dark:bg-[#121D31] text-[#0B6E8C] dark:text-cyan-300 border border-[#0B6E8C]/35 dark:border-cyan-400/45 shadow-xs'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
+            }`}
+          >
+            <Layers className="w-4 h-4" />
+          </button>
+        )}
+
         <button
           type="button"
           role="tab"
@@ -342,20 +406,39 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
       {isOpen && (
         <aside
           aria-label={
-            activeTab === 'review'
+            activeTab === 'map'
               ? lang === 'id'
-                ? 'Tinjauan Jaringan'
-                : 'Network Review'
-              : activeTab === 'collections'
+                ? 'Peta & Layer'
+                : 'Map & Layers'
+              : activeTab === 'review'
                 ? lang === 'id'
-                  ? 'Koleksi'
-                  : 'Collections'
-                : lang === 'id'
-                  ? 'Skrip'
-                  : 'Scripts'
+                  ? 'Tinjauan Jaringan'
+                  : 'Network Review'
+                : activeTab === 'collections'
+                  ? lang === 'id'
+                    ? 'Koleksi'
+                    : 'Collections'
+                  : lang === 'id'
+                    ? 'Skrip'
+                    : 'Scripts'
           }
-          className="absolute lg:static inset-y-0 left-11 lg:left-auto w-[min(18rem,calc(100vw-2.75rem))] max-w-full shrink-0 bg-white dark:bg-[#0D131F] border-r border-slate-200/90 dark:border-slate-800/90 flex flex-col h-full overflow-hidden shadow-lg lg:shadow-none z-[530]"
+          style={{ '--left-panel-w': `${leftResize.size}px` } as React.CSSProperties}
+          className="absolute lg:relative inset-y-0 left-11 lg:left-auto w-[min(18rem,calc(100vw-2.75rem))] lg:w-[var(--left-panel-w)] max-w-full shrink-0 bg-white dark:bg-[#0D1524] border-r lg:border border-slate-200 dark:border-slate-800 lg:rounded-[8px] flex flex-col h-full overflow-hidden shadow-lg lg:shadow-none z-[530]"
         >
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={lang === 'id' ? 'Ubah lebar panel kiri' : 'Resize left panel'}
+            title={lang === 'id' ? 'Geser untuk ubah lebar (klik ganda reset)' : 'Drag to resize (double-click to reset)'}
+            onPointerDown={leftResize.onPointerDown}
+            onDoubleClick={leftResize.resetSize}
+            className={`hidden lg:block absolute top-0 right-0 bottom-0 w-1.5 cursor-col-resize z-30 transition-colors ${
+              leftResize.isDragging
+                ? 'bg-[#0B6E8C]/60 dark:bg-cyan-400/60'
+                : 'hover:bg-[#0B6E8C]/35 dark:hover:bg-cyan-400/35'
+            }`}
+          />
+          {activeTab === 'map' && mapPanelContent}
           {activeTab === 'review' && (
             <div className="flex flex-col h-full overflow-y-auto">
               {connectivityDrilldown ? (
@@ -389,7 +472,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                         }}
                         aria-label={lang === 'id' ? 'Segarkan jejak konektivitas' : 'Refresh connectivity trace'}
                         title={lang === 'id' ? 'Segarkan' : 'Refresh'}
-                        className="p-1 rounded text-slate-500 hover:text-sky-700 dark:hover:text-cyan-300 hover:bg-sky-50 dark:hover:bg-slate-800 transition-colors"
+                        className="p-1 rounded text-slate-500 hover:text-sky-700 dark:hover:text-cyan-300 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors"
                       >
                         <RefreshCw className={`w-3.5 h-3.5 ${isSpinning('connectivity') ? 'animate-spin' : ''}`} />
                       </button>
@@ -448,7 +531,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                               }}
                               className={`w-full text-left px-2.5 py-2 rounded-md border transition-colors flex items-start justify-between gap-2 ${
                                 isActive
-                                  ? 'bg-sky-50/90 dark:bg-cyan-950/40 border-sky-300 dark:border-cyan-700'
+                                  ? 'bg-slate-50/80 dark:bg-cyan-950/40 border-sky-300 dark:border-cyan-700'
                                   : 'bg-white dark:bg-slate-900/70 border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/70 hover:border-slate-200 dark:hover:border-slate-700'
                               }`}
                             >
@@ -480,7 +563,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                               <span
                                 className={`mt-0.5 p-1 rounded shrink-0 ${
                                   isActive
-                                    ? 'bg-sky-100 dark:bg-cyan-900/60 text-[#0E7490] dark:text-cyan-300'
+                                    ? 'bg-sky-100 dark:bg-cyan-900/60 text-[#0B6E8C] dark:text-cyan-300'
                                     : 'text-slate-400'
                                 }`}
                               >
@@ -504,21 +587,9 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                         type="button"
                         onClick={() => {
                           triggerSpin('review');
-                          const rep = runNetworkReview(network, proximityTolM, lang);
-                          setReviewReport(rep);
-                          const total =
-                            rep.orphans.length +
-                            rep.proximity.length +
-                            rep.crossingPipes.length +
-                            rep.disconnectedSubnets.length +
-                            rep.attributeIssues.length;
-                          onNotify?.(
-                            lang === 'en'
-                              ? `Network review synced (${total} finding${total === 1 ? '' : 's'}).`
-                              : `Tinjauan jaringan diperiksa (${total} temuan).`
-                          );
+                          executeReviewAsync({ notify: true });
                         }}
-                        className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-sky-700 dark:text-cyan-300 bg-sky-50 dark:bg-sky-950/50 hover:bg-sky-100 dark:hover:bg-sky-900/60 rounded"
+                        className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-sky-700 dark:text-cyan-300 bg-sky-50 dark:bg-sky-950/50 hover:bg-slate-200/70 dark:hover:bg-sky-900/60 rounded"
                       >
                         <RefreshCw className={`w-3 h-3 ${isSpinning('review') ? 'animate-spin' : ''}`} />
                         <span>{lang === 'id' ? 'Periksa' : 'Run checks'}</span>
@@ -577,7 +648,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                               data-testid={`review-section-${sec.id}`}
                               onClick={() => {
                                 if (isConn) {
-                                  if (!reviewReport) setReviewReport(runNetworkReview(network, proximityTolM, lang));
+                                  if (!reviewReport) executeReviewAsync({ cat: 'connectivity' });
                                   setConnectivityDrilldown(true);
                                   return;
                                 }
@@ -639,17 +710,17 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                       })}
 
                       {/* Integrated SPAM Technical Compliance Audit */}
-                      <div className="rounded-md border border-[#0E7490]/30 dark:border-cyan-700/45 overflow-hidden">
+                      <div className="rounded-md border border-[#0B6E8C]/30 dark:border-cyan-700/45 overflow-hidden">
                         <button
                           type="button"
                           data-testid="review-section-spam"
                           onClick={() =>
                             setExpandedCategory(expandedCategory === 'spam' ? null : 'spam')
                           }
-                          className="w-full px-2.5 py-2 flex items-center justify-between text-left text-xs bg-sky-50/50 dark:bg-sky-950/25 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition-colors"
+                          className="w-full px-2.5 py-2 flex items-center justify-between text-left text-xs bg-slate-50/80 dark:bg-sky-950/25 hover:bg-slate-100/80 dark:hover:bg-sky-950/40 transition-colors"
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <ShieldCheck className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+                            <ShieldCheck className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400 shrink-0" />
                             <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
                               {lang === 'id' ? 'Audit Teknis SPAM' : 'SPAM Technical Audit'}
                             </span>
@@ -753,7 +824,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                                 type="button"
                                 data-testid="open-pipe-autosizing-btn"
                                 onClick={onOpenPipeAutoSizing}
-                                className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded bg-[#0E7490] hover:bg-[#0c627a] text-white text-[11px] font-medium transition-colors"
+                                className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded bg-[#0B6E8C] hover:bg-[#0c627a] text-white text-[11px] font-medium transition-colors"
                               >
                                 <Wrench className="w-3.5 h-3.5" />
                                 <span>
@@ -780,7 +851,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                                     key={issue.id}
                                     type="button"
                                     onClick={() => onFocusIssue(issue)}
-                                    className="w-full text-left p-2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-[#0E7490] transition-colors"
+                                    className="w-full text-left p-2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-[#0B6E8C] transition-colors"
                                   >
                                     <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
                                       {issue.title}
@@ -809,7 +880,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                           className="w-full px-2.5 py-2 flex items-center justify-between text-left text-xs bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <Scissors className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+                            <Scissors className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400 shrink-0" />
                             <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
                               {lang === 'id' ? 'Skeletonisasi Jaringan' : 'Network Skeletonization'}
                             </span>
@@ -933,7 +1004,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                                 <span className="font-semibold text-slate-900 dark:text-slate-100">
                                   {skelPreview.beforeNodes} → {skelPreview.afterNodes}{' '}
                                   {skelPreview.nodeReductionCount > 0 && (
-                                    <span className="text-[#0E7490] dark:text-cyan-400">
+                                    <span className="text-[#0B6E8C] dark:text-cyan-400">
                                       (-{skelPreview.nodeReductionPct.toFixed(0)}%)
                                     </span>
                                   )}
@@ -946,7 +1017,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                                 <span className="font-semibold text-slate-900 dark:text-slate-100">
                                   {skelPreview.beforePipes} → {skelPreview.afterPipes}{' '}
                                   {skelPreview.pipeReductionCount > 0 && (
-                                    <span className="text-[#0E7490] dark:text-cyan-400">
+                                    <span className="text-[#0B6E8C] dark:text-cyan-400">
                                       (-{skelPreview.pipeReductionPct.toFixed(0)}%)
                                     </span>
                                   )}
@@ -983,7 +1054,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                                   });
                                   if (summaryNote) onNotify?.(summaryNote);
                                 }}
-                                className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded bg-[#0E7490] hover:bg-[#0c627a] disabled:opacity-45 text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                                className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded bg-[#0B6E8C] hover:bg-[#0c627a] disabled:opacity-45 text-white text-[11px] font-semibold transition-colors cursor-pointer"
                               >
                                 <Scissors className="w-3.5 h-3.5" />
                                 <span>
@@ -1071,7 +1142,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                       {(network.selectionSets ?? []).map((ss) => (
                         <div
                           key={ss.id}
-                          className="flex items-center justify-between gap-1 px-2 py-1.5 rounded border border-sky-200/70 dark:border-slate-800 bg-sky-50/40 dark:bg-slate-950/30"
+                          className="flex items-center justify-between gap-1 px-2 py-1.5 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/30"
                         >
                           {editingSelId === ss.id ? (
                             <form
@@ -1216,7 +1287,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                         key={z.name}
                         type="button"
                         onClick={() => onSelectZone(z.name)}
-                        className="w-full text-left px-2.5 py-2 rounded-md border border-sky-200/80 dark:border-slate-800 hover:border-sky-400 bg-sky-50/40 dark:bg-slate-950/30 transition-colors"
+                        className="w-full text-left px-2.5 py-2 rounded-md border border-slate-200 dark:border-slate-800 hover:border-sky-400 bg-slate-50/80 dark:bg-slate-950/30 transition-colors"
                       >
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2 min-w-0">
@@ -1327,7 +1398,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
 
           {activeTab === 'scripts' && (
             <div className="flex flex-col h-full overflow-hidden">
-              <div className="px-3.5 py-2.5 border-b border-sky-200/80 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0 bg-sky-50/70 dark:bg-slate-950/60">
+              <div className="px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0 bg-slate-50/80 dark:bg-slate-950/60">
                 <h2 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                   {lang === 'id' ? 'Skrip Otomasi' : 'Scripts'}
                 </h2>
@@ -1338,7 +1409,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                       data-testid="open-script-modal-btn"
                       onClick={onOpenScriptModal}
                       title={lang === 'id' ? 'Buka Modal Eksekusi Skrip' : 'Open Script Execution Modal'}
-                      className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-sky-700 dark:text-cyan-300 bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800 hover:bg-sky-50 dark:hover:bg-sky-950/60 rounded"
+                      className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-sky-700 dark:text-cyan-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100/80 dark:hover:bg-sky-950/60 rounded"
                     >
                       <Maximize2 className="w-3 h-3" />
                       <span>{lang === 'id' ? 'Modal' : 'Modal'}</span>
@@ -1374,7 +1445,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                   setAssistantNote(gen.summary);
                   onRunScript(gen.code, gen.summary);
                 }}
-                className="p-3 border-b border-sky-100 dark:border-slate-800 bg-sky-50/40 dark:bg-sky-950/20 space-y-1.5 shrink-0"
+                className="p-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-sky-950/20 space-y-1.5 shrink-0"
               >
                 <label className="flex items-center gap-1.5 text-[11px] font-medium text-sky-900 dark:text-cyan-200">
                   <Sparkles className="w-3 h-3 text-sky-600 dark:text-cyan-400" />
@@ -1395,7 +1466,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                         : 'e.g. find pipes with velocity > 1.5 m/s'
                     }
                     aria-label={lang === 'id' ? 'Prompt Asisten Skrip' : 'Script Assistant Prompt'}
-                    className="flex-1 min-w-0 px-2 py-1 text-[11px] bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800 rounded focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    className="flex-1 min-w-0 px-2 py-1 text-[11px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded focus:outline-none focus:ring-1 focus:ring-cyan-500"
                   />
                   <button
                     type="submit"
@@ -1459,7 +1530,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                             onChangeScriptCode(ex.code);
                             onRunScript(ex.code, localizedTitle);
                           }}
-                          className="w-full text-left px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 hover:text-sky-700 dark:hover:text-cyan-300 rounded transition-colors"
+                          className="w-full text-left px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-sky-950/40 hover:text-sky-700 dark:hover:text-cyan-300 rounded transition-colors"
                         >
                           <div className="font-medium truncate">{localizedTitle}</div>
                         </button>

@@ -234,7 +234,7 @@ const GisPreviewMap: React.FC<GisPreviewMapProps> = ({
     >
       <div ref={containerRef} className="w-full h-full" />
 
-      <div className="pointer-events-none absolute top-3 left-3 z-[450] bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border border-slate-200 dark:border-slate-700 rounded-md shadow-sm px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-2">
+      <div className="pointer-events-none absolute top-3 left-3 z-[450] bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-md shadow-sm px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-2">
         <span
           className="inline-block w-2 h-2 rounded-full shrink-0"
           style={{ backgroundColor: badgeColor }}
@@ -244,7 +244,7 @@ const GisPreviewMap: React.FC<GisPreviewMapProps> = ({
 
       {features.length === 0 && (
         <div className="pointer-events-none absolute inset-0 z-[440] flex items-center justify-center p-6">
-          <div className="bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border border-sky-200 dark:border-slate-700 rounded-xl shadow-md px-5 py-3 text-xs text-slate-600 dark:text-slate-300 text-center max-w-sm">
+          <div className="bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-md px-5 py-3 text-xs text-slate-600 dark:text-slate-300 text-center max-w-sm">
             {emptyText}
           </div>
         </div>
@@ -675,13 +675,13 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
       />
 
       {/* Top Header Bar */}
-      <header className="min-h-12 shrink-0 border-b border-sky-200/80 dark:border-slate-800 bg-sky-50/60 dark:bg-slate-900/95 px-3 sm:px-4 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4">
+      <header className="min-h-12 shrink-0 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0D1524] px-3 sm:px-4 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <button
             type="button"
             onClick={onClose}
             aria-label={lang === 'id' ? 'Tutup Pembangunan Model' : 'Close Model Builder'}
-            className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-sky-100/80 dark:hover:bg-slate-800 transition-colors shrink-0"
+            className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -769,7 +769,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
               <div className="text-xs font-bold text-slate-900 dark:text-slate-100 mb-3">
                 {lang === 'id' ? 'Buat' : 'Create'}
               </div>
-              <div className="px-3 py-2 rounded-md bg-sky-100/90 dark:bg-sky-950/70 text-sky-900 dark:text-sky-200 text-xs font-semibold border border-sky-200 dark:border-sky-800">
+              <div className="px-3 py-2 rounded-md bg-sky-100/90 dark:bg-sky-950/70 text-sky-900 dark:text-sky-200 text-xs font-semibold border border-slate-200 dark:border-slate-700">
                 {lang === 'id' ? 'Pembangunan baru' : 'New build'}
               </div>
             </aside>
@@ -921,7 +921,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 hover:bg-sky-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 hover:bg-slate-100/80 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{lang === 'id' ? 'Tambah' : 'Add'}</span>
@@ -1039,7 +1039,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                                 : `utm:${src.utmZoneId}`
                             }
                             onChange={(e) => handleChangeSourceCrs(src.id, e.target.value)}
-                            className="w-full px-2 py-1 text-[11px] rounded border border-sky-200 dark:border-slate-700 bg-sky-50/50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                            className="w-full px-2 py-1 text-[11px] rounded border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                           >
                             <optgroup label={lang === 'id' ? 'UTM Indonesia (WGS84)' : 'Indonesian UTM (WGS84)'}>
                               {INDONESIAN_UTM_ZONES.map((z) => (
@@ -1175,7 +1175,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                       {activeLayer.filters.map((rule) => (
                         <div
                           key={rule.id}
-                          className="p-2.5 rounded-md border border-sky-200 dark:border-slate-700 bg-sky-50/40 dark:bg-slate-900 space-y-2 text-xs"
+                          className="p-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900 space-y-2 text-xs"
                         >
                           <div className="flex items-center gap-1.5">
                             <select
@@ -1246,7 +1246,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                         data-testid="add-filter-btn"
                         onClick={() => handleAddFilterRule(activeLayer)}
                         disabled={activeLayer.fields.length === 0}
-                        className="w-full py-2 px-3 rounded-md border border-slate-300 dark:border-slate-700 hover:bg-sky-50 dark:hover:bg-slate-800 disabled:opacity-50 text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5 transition-colors"
+                        className="w-full py-2 px-3 rounded-md border border-slate-300 dark:border-slate-700 hover:bg-slate-100/80 dark:hover:bg-slate-800 disabled:opacity-50 text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5 transition-colors"
                       >
                         <Plus className="w-3.5 h-3.5 text-sky-600" />
                         <span>{lang === 'id' ? 'Tambah filter' : 'Add filter'}</span>
@@ -1472,7 +1472,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                     {(customMappingsByTarget[step4ActiveLayer.assignTo] ?? []).map((cm) => (
                       <div
                         key={cm.id}
-                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border border-sky-200 dark:border-slate-700 bg-sky-50/50 dark:bg-slate-900"
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900"
                       >
                         <div className="min-w-0 truncate">
                           <span className="font-semibold text-slate-800 dark:text-slate-100">
@@ -1613,7 +1613,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
                         {step4Preview.rows.map((row) => (
                           <tr
                             key={row.featureId}
-                            className="hover:bg-sky-50/50 dark:hover:bg-slate-900/60"
+                            className="hover:bg-slate-50/80 dark:hover:bg-slate-900/60"
                           >
                             {row.cells.map((cell, ci) => (
                               <td
@@ -1667,7 +1667,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
       </div>
 
       {/* Footer Navigation */}
-      <footer className="min-h-14 shrink-0 border-t border-sky-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+      <footer className="min-h-14 shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div>
           {step > 1 && (
             <button

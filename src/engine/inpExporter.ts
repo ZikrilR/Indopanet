@@ -1,4 +1,4 @@
-import {
+import type {
   Curve,
   HydraulicNetwork,
   JunctionNode,
@@ -7,11 +7,11 @@ import {
   PumpLink,
   SimulationResult,
   TimestepResult,
-} from './types';
-import { formatHourLabel, getUnitConversion } from './units';
-import { resolveEffectiveDemandConfig } from './demandScenarios';
-import { resolveCustomerAllocationSplits } from './spatialDemandAllocator';
-import { getUtmZoneInfo } from './utmProjection';
+} from './types.ts';
+import { formatHourLabel, getUnitConversion } from './units.ts';
+import { resolveEffectiveDemandConfig } from './demandScenarios.ts';
+import { resolveCustomerAllocationSplits } from './spatialDemandAllocator.ts';
+import { getUtmZoneInfo } from './utmProjection.ts';
 
 export const ZEECDEV_HEADER_COMMENT =
   '; Indopanet — Simulasi Hidrolika Jaringan Air Minum Indonesia | Copyright (c) ZeecDev (MIT License)';

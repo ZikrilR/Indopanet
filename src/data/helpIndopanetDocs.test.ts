@@ -31,7 +31,7 @@ test('help.indopanet covers all 11 sequential modules with complete 4-part begin
       mod.carousel.markerLabel.includes('[CAROUSEL SCREENSHOT:'),
       `${mod.id} missing [CAROUSEL SCREENSHOT: ...] marker`
     );
-    assert.ok(mod.carousel.slides.length >= 4, `${mod.id} carousel must have >=4 slides`);
+    assert.equal(mod.carousel.slides.length, 10, `${mod.id} carousel must have exactly 10 slides`);
 
     for (const slide of mod.carousel.slides) {
       assert.ok(slide.src.startsWith('./assets/help/'), `${slide.id} invalid image path`);
@@ -173,12 +173,12 @@ test('help.indopanet documents Tahap 2-6 updates: 15 road-aligned UTM demos, Ind
   assert.ok(demoHits.some((m) => m.id === 'modul-6-simulation-eps-report'));
 });
 
-test('help.indopanet documents latest updates: individual Sync buttons, Dark Canvas, Touch Mode 15s & 50 mascot tips', () => {
+test('help.indopanet documents latest updates: individual Sync buttons, Dark Canvas, Touch Mode 15s & 100 mascot tips', () => {
   const serialized = JSON.stringify(HELP_INDOPANET_MODULES);
   assert.ok(serialized.includes('Dark Canvas'), 'Missing Dark Canvas auto-switch docs');
   assert.ok(serialized.includes('Mode Sentuh'), 'Missing Touch Mode docs');
   assert.ok(serialized.includes('15 detik'), 'Missing 15s auto-hide bar note');
-  assert.ok(serialized.includes('50 tips'), 'Missing 50 rotating mascot tips note');
+  assert.ok(serialized.includes('100 tips'), 'Missing 100 rotating mascot tips note');
   assert.ok(serialized.includes('Sinkron'), 'Missing individual Sync button docs');
 });
 
@@ -239,7 +239,7 @@ test('Stage 3 sync: docs match live codebase counts, AI router, 17 UTM zones, ex
   }
 
   // Mascot tips stay synced & remove obsolete settings cog instructions
-  assert.ok(MASCOT_TIPS_ID.length >= 50 && MASCOT_TIPS_EN.length >= 50);
+  assert.ok(MASCOT_TIPS_ID.length >= 100 && MASCOT_TIPS_EN.length >= 100);
   const tipsBlob = [...MASCOT_TIPS_ID, ...MASCOT_TIPS_EN].join(' ');
   assert.equal(/ikon pengaturan di atas|settings icon above/i.test(tipsBlob), false, 'Mascot tips must not reference removed API key settings icon');
 

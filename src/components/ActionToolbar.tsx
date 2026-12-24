@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import {
   Bot,
   ChevronDown,
-  ChevronLeft,
   ChevronRight,
   Cloud,
   Crosshair,
@@ -23,7 +22,6 @@ import {
   PanelBottom,
   PanelLeft,
   PanelRight,
-  Pause,
   Play,
   Printer,
   Radio,
@@ -118,6 +116,8 @@ export interface ActionToolbarProps {
   cloudPeerCount?: number;
   cloudSyncState?: CloudSyncState;
   cloudPendingCount?: number;
+  brandSlot?: React.ReactNode;
+  utilitySlot?: React.ReactNode;
 }
 
 type FileSubmenu = 'new' | 'import' | 'export' | 'recents' | null;
@@ -188,6 +188,8 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
   cloudPeerCount = 0,
   cloudSyncState = 'idle',
   cloudPendingCount = 0,
+  brandSlot,
+  utilitySlot,
 }) => {
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [fileSubmenu, setFileSubmenu] = useState<FileSubmenu>(null);
@@ -281,10 +283,12 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
     };
   }, [clearHoverCloseTimer]);
 
-  const currentTs = timesteps[timestepIndex] ?? timesteps[0];
 
   return (
-    <div className="min-h-10 xl:h-10 shrink-0 bg-[#EEF3F8] dark:bg-[#0B1422] border-b border-slate-200/95 dark:border-slate-800/95 px-1.5 sm:px-2 lg:px-3 py-1 xl:py-0 flex flex-wrap items-center justify-between gap-1 lg:gap-2 z-[610] select-none overflow-visible">
+    <header
+      aria-label={lang === 'id' ? 'Bilah Utama Indopanet' : 'Indopanet Studio Header'}
+      className="shrink-0 bg-white dark:bg-[#0B1422] border-t-2 border-t-[#0B6E8C] dark:border-t-cyan-400 border-b border-slate-200 dark:border-slate-800 grid grid-cols-[auto_1fr] items-center xl:flex xl:flex-row xl:flex-nowrap xl:h-11 xl:px-2.5 xl:gap-1.5 z-[620] select-none overflow-visible"
+    >
       {/* Hidden file inputs */}
       <input
         ref={inpRef}
@@ -300,7 +304,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
       <input
         ref={geoRef}
         type="file"
-        accept=".geojson,.json,.idpnet.json,.indopanet.json,.ejsdb"
+        accept=".indopanet,.geojson,.json,.idpnet.json,.indopanet.json,.ejsdb"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
@@ -321,8 +325,14 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
         }}
       />
 
-      {/* Left Toolbar Group */}
-      <div className="flex flex-wrap items-center gap-0.5 lg:gap-1 min-w-0">
+      {/* Row 1 Left (Mobile/Tablet) | Group 1 (Desktop xl+): Brand + File + Save + Undo/Redo */}
+      <div className="col-start-1 row-start-1 h-10 pl-1.5 pr-1 sm:px-2 xl:pl-0 xl:pr-0 xl:h-auto border-b border-slate-100 dark:border-slate-800/80 xl:border-b-0 xl:order-1 flex items-center gap-0.5 lg:gap-1 min-w-0">
+        {brandSlot && (
+          <>
+            {brandSlot}
+            <div className="h-4 w-px bg-slate-200 dark:bg-slate-800 mx-0.5 lg:mx-1 hidden sm:block shrink-0" />
+          </>
+        )}
         {/* File Dropdown (Indopanet nested submenus + 100% local disk) */}
         <div ref={fileWrapRef} className="relative">
           <button
@@ -336,13 +346,13 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
             }}
             aria-label={lang === 'id' ? 'Menu Berkas' : 'File menu'}
             aria-expanded={fileMenuOpen}
-            className={`flex items-center gap-0.5 lg:gap-1 px-1.5 lg:px-2 py-1 lg:py-1.5 text-xs font-medium rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
+            className={`flex items-center gap-0.5 lg:gap-1 px-1.5 lg:px-2 py-1 lg:py-1.5 text-xs font-medium rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
               fileMenuOpen
                 ? 'bg-white dark:bg-[#162033] text-slate-950 dark:text-white border border-slate-200 dark:border-slate-700'
                 : 'text-slate-700 dark:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
             }`}
           >
-            <FolderOpen className="w-4 h-4 text-[#0E7490] dark:text-cyan-400" />
+            <FolderOpen className="w-4 h-4 text-[#0B6E8C] dark:text-cyan-400" />
             <ChevronDown className="w-3 h-3 text-slate-400" />
           </button>
 
@@ -364,7 +374,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                         onNewProject();
                         closeAll();
                       }}
-                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
                       <FileText className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{lang === 'id' ? 'Proyek kosong' : 'Blank project'}</span>
@@ -375,7 +385,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                         onOpenModelBuilder();
                         closeAll();
                       }}
-                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
                       <Globe className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{lang === 'id' ? 'Dari data GIS' : 'From GIS data'}</span>
@@ -386,7 +396,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                         inpRef.current?.click();
                         closeAll();
                       }}
-                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
                       <FileCode2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{lang === 'id' ? 'Dari EPANET INP' : 'From EPANET INP'}</span>
@@ -404,7 +414,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                         onOpenCustomerImportWizard();
                         closeAll();
                       }}
-                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
                       <Home className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{lang === 'id' ? 'Titik pelanggan' : 'Customer points'}</span>
@@ -415,7 +425,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                         onOpenZoneImportWizard();
                         closeAll();
                       }}
-                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
                       <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{lang === 'id' ? 'Zona' : 'Zones'}</span>
@@ -426,7 +436,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                         sensorRef.current?.click();
                         closeAll();
                       }}
-                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
                       <Radio className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{lang === 'id' ? 'Data sensor (.csv/.json/.zip)' : 'Sensor data (.csv/.json/.zip)'}</span>
@@ -437,7 +447,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                         onOpenGeoreference();
                         closeAll();
                       }}
-                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
                       <Compass className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400 shrink-0" />
                       <span>{lang === 'id' ? 'Georeferensi (.inp → WGS84)' : 'Georeference (.inp → WGS84)'}</span>
@@ -455,7 +465,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                         onExportInp();
                         closeAll();
                       }}
-                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
                       <FileCode2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>EPANET INP</span>
@@ -467,7 +477,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                         onExportScenarioAsProject();
                         closeAll();
                       }}
-                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-2.5"
+                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-2.5"
                     >
                       <GitBranch className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{lang === 'id' ? 'Skenario sebagai proyek' : 'Scenario as project'}</span>
@@ -478,7 +488,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                         onExportGeoJson();
                         closeAll();
                       }}
-                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
                       <FileText className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{lang === 'id' ? 'Data aset (GeoJSON / SHP)...' : 'Asset data (GeoJSON / SHP)...'}</span>
@@ -490,7 +500,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                         onExportCsv();
                         closeAll();
                       }}
-                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-2.5"
+                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-2.5"
                     >
                       <FileSpreadsheet className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{lang === 'id' ? 'Hasil simulasi CSV' : 'Simulation results CSV'}</span>
@@ -502,7 +512,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                         onExportXlsx();
                         closeAll();
                       }}
-                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-2.5"
+                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-2.5"
                     >
                       <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <span>{lang === 'id' ? 'Workbook Excel (.xlsx)' : 'Excel Workbook (.xlsx)'}</span>
@@ -515,7 +525,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                           onExportDxf();
                           closeAll();
                         }}
-                        className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                        className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2.5"
                       >
                         <FileCode2 className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
                         <span>{lang === 'id' ? 'Gambar CAD AutoCAD (.dxf)' : 'AutoCAD Drawing (.dxf)'}</span>
@@ -529,7 +539,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                           onExportKml();
                           closeAll();
                         }}
-                        className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                        className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2.5"
                       >
                         <Globe className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
                         <span>{lang === 'id' ? 'Google Earth (.kml)' : 'Google Earth (.kml)'}</span>
@@ -543,7 +553,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                           onExportKmz();
                           closeAll();
                         }}
-                        className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                        className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2.5"
                       >
                         <Globe className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         <span>{lang === 'id' ? 'Google Earth Terkompresi (.kmz)' : 'Google Earth Archive (.kmz)'}</span>
@@ -558,7 +568,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                           onExportExecutivePdf();
                           closeAll();
                         }}
-                        className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-2.5"
+                        className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-2.5"
                       >
                         <FileText className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
                         <span>{lang === 'id' ? 'Laporan Eksekutif (.pdf)' : 'Executive Report (.pdf)'}</span>
@@ -571,9 +581,9 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                         onOpenMapPrint();
                         closeAll();
                       }}
-                      className="w-full text-left px-3 py-1.5 text-xs font-medium text-[#0E7490] dark:text-cyan-300 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                      className="w-full text-left px-3 py-1.5 text-xs font-medium text-[#0B6E8C] dark:text-cyan-300 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
-                      <Printer className="w-3.5 h-3.5 text-[#0E7490] dark:text-cyan-400 shrink-0" />
+                      <Printer className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400 shrink-0" />
                       <span>{lang === 'id' ? 'Layout Cetak Peta (PDF/PNG)...' : 'Map Print Layout (PDF/PNG)...'}</span>
                     </button>
                   </>
@@ -593,7 +603,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                       onLoadRecentProject(rec);
                       closeAll();
                     }}
-                    className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 truncate"
+                    className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 truncate"
                   >
                     {rec.name}.idpnet.json
                   </button>
@@ -630,7 +640,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                     className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between ${
                       fileSubmenu === 'new'
                         ? 'bg-sky-50 dark:bg-slate-800 text-sky-900 dark:text-white'
-                        : 'text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800'
                     }`}
                   >
                     <span className="flex items-center gap-2.5">
@@ -645,7 +655,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                   </button>
 
                   {!isDesktopViewport && fileSubmenu === 'new' && (
-                    <div className="mx-2 my-1 bg-sky-50/90 dark:bg-slate-800/70 border border-sky-200 dark:border-slate-700 rounded-lg py-1">
+                    <div className="mx-2 my-1 bg-slate-50/80 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg py-1">
                       {renderSubmenuContent('new')}
                     </div>
                   )}
@@ -666,7 +676,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                     setFileMenuOpen(false);
                     setFileSubmenu(null);
                   }}
-                  className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                  className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2.5"
                 >
                   <FolderOpen className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400" />
                   <span>{lang === 'id' ? 'Buka File Lokal...' : 'Open local file...'}</span>
@@ -686,13 +696,13 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                     setFileMenuOpen(false);
                     setFileSubmenu(null);
                   }}
-                  className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                  className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2.5"
                 >
                   <History className="w-3.5 h-3.5 text-slate-500" />
                   <span>{lang === 'id' ? 'Draf & Templat Lokal' : 'Local drafts & templates'}</span>
                 </button>
 
-                <div className="my-1 border-t border-sky-100 dark:border-slate-800" />
+                <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
 
                 {/* Simpan & Simpan sebagai... */}
                 <button
@@ -709,7 +719,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                     setFileMenuOpen(false);
                     setFileSubmenu(null);
                   }}
-                  className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                  className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2.5"
                 >
                   <Save className="w-3.5 h-3.5 text-slate-500" />
                   <span>{lang === 'id' ? 'Simpan' : 'Save'}</span>
@@ -728,13 +738,13 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                     setFileMenuOpen(false);
                     setFileSubmenu(null);
                   }}
-                  className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                  className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2.5"
                 >
                   <SaveAll className="w-3.5 h-3.5 text-slate-500" />
                   <span>{lang === 'id' ? 'Simpan sebagai...' : 'Save as...'}</span>
                 </button>
 
-                <div className="my-1 border-t border-sky-100 dark:border-slate-800" />
+                <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
 
                 {/* Impor > */}
                 <div
@@ -757,7 +767,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                     className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between ${
                       fileSubmenu === 'import'
                         ? 'bg-sky-50 dark:bg-slate-800 text-sky-900 dark:text-white'
-                        : 'text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800'
                     }`}
                   >
                     <span className="flex items-center gap-2.5">
@@ -772,7 +782,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                   </button>
 
                   {!isDesktopViewport && fileSubmenu === 'import' && (
-                    <div className="mx-2 my-1 bg-sky-50/90 dark:bg-slate-800/70 border border-sky-200 dark:border-slate-700 rounded-lg py-1">
+                    <div className="mx-2 my-1 bg-slate-50/80 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg py-1">
                       {renderSubmenuContent('import')}
                     </div>
                   )}
@@ -799,7 +809,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                     className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between ${
                       fileSubmenu === 'export'
                         ? 'bg-sky-50 dark:bg-slate-800 text-sky-900 dark:text-white'
-                        : 'text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800'
                     }`}
                   >
                     <span className="flex items-center gap-2.5">
@@ -814,13 +824,13 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                   </button>
 
                   {!isDesktopViewport && fileSubmenu === 'export' && (
-                    <div className="mx-2 my-1 bg-sky-50/90 dark:bg-slate-800/70 border border-sky-200 dark:border-slate-700 rounded-lg py-1">
+                    <div className="mx-2 my-1 bg-slate-50/80 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg py-1">
                       {renderSubmenuContent('export')}
                     </div>
                   )}
                 </div>
 
-                <div className="my-1 border-t border-sky-100 dark:border-slate-800" />
+                <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
 
                 {/* Terbaru > */}
                 <div
@@ -843,7 +853,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                     className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between ${
                       fileSubmenu === 'recents'
                         ? 'bg-sky-50 dark:bg-slate-800 text-sky-900 dark:text-white'
-                        : 'text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800'
                     }`}
                   >
                     <span className="flex items-center gap-2.5">
@@ -858,7 +868,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                   </button>
 
                   {!isDesktopViewport && fileSubmenu === 'recents' && (
-                    <div className="mx-2 my-1 bg-sky-50/90 dark:bg-slate-800/70 border border-sky-200 dark:border-slate-700 rounded-lg py-1">
+                    <div className="mx-2 my-1 bg-slate-50/80 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg py-1">
                       {renderSubmenuContent('recents')}
                     </div>
                   )}
@@ -904,23 +914,12 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           onClick={onSaveProject}
           title={lang === 'id' ? 'Simpan Proyek ke Lokal' : 'Save Project Locally'}
           aria-label={lang === 'id' ? 'Simpan' : 'Save'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded"
         >
           <Save className="w-4 h-4" />
         </button>
 
-        {/* Allocate Customer Points */}
-        <button
-          type="button"
-          onClick={onAllocateCustomers}
-          title={lang === 'id' ? 'Alokasikan Titik Pelanggan ke Jaringan' : 'Allocate customer points'}
-          aria-label={lang === 'id' ? 'Alokasikan titik pelanggan' : 'Allocate customer points'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
-        >
-          <Crosshair className="w-4 h-4" />
-        </button>
-
-        <div className="h-4 w-px bg-sky-200/80 dark:bg-slate-700 mx-0.5 hidden lg:block" />
+        <div className="h-4 w-px bg-slate-300/75 dark:bg-slate-700/80 mx-0.5 hidden sm:block" />
 
         {/* Undo / Redo */}
         <button
@@ -929,7 +928,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           disabled={!canUndo}
           title={lang === 'id' ? 'Urungkan (Ctrl+Z)' : 'Undo (Ctrl+Z)'}
           aria-label={lang === 'id' ? 'Urungkan' : 'Undo'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded disabled:opacity-35"
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded disabled:opacity-35"
         >
           <Undo2 className="w-4 h-4" />
         </button>
@@ -939,12 +938,15 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           disabled={!canRedo}
           title={lang === 'id' ? 'Ulangi (Ctrl+Y)' : 'Redo (Ctrl+Y)'}
           aria-label={lang === 'id' ? 'Ulangi' : 'Redo'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded disabled:opacity-35"
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded disabled:opacity-35"
         >
           <Redo2 className="w-4 h-4" />
         </button>
+      </div>
 
-        <div className="h-4 w-px bg-sky-200/80 dark:bg-slate-700 mx-0.5 hidden lg:block" />
+      {/* Row 2 Left (Mobile/Tablet) | Group 2 (Desktop xl+): Engineering Tools */}
+      <div className="col-start-1 row-start-2 h-10 pl-1.5 pr-1 sm:px-2 xl:pl-0 xl:pr-0 xl:h-auto xl:order-2 flex items-center gap-0.5 lg:gap-1 min-w-0">
+        <div className="h-4 w-px bg-slate-300/75 dark:bg-slate-700/80 mx-0.5 hidden xl:block" />
 
         {/* Operational Data Dropdown */}
         <div ref={opWrapRef} className="relative">
@@ -963,7 +965,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
             }}
             title={lang === 'id' ? 'Data Operasional & Pustaka' : 'Operational Data'}
             aria-label={lang === 'id' ? 'Data Operasional' : 'Operational Data'}
-            className="flex items-center gap-0.5 lg:gap-1 px-1.5 lg:px-2 py-1 lg:py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
+            className="flex items-center gap-0.5 lg:gap-1 px-1.5 lg:px-2 py-1 lg:py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded"
           >
             <Sliders className="w-4 h-4 text-sky-700 dark:text-cyan-400" />
             <ChevronDown className="w-3 h-3 text-slate-400" />
@@ -972,7 +974,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           {opMenuOpen && (
             <div
               style={opMenuShiftPx !== 0 ? { transform: `translateX(${opMenuShiftPx}px)` } : undefined}
-              className="ipn-menu-enter absolute left-0 top-full mt-1 w-[min(14rem,calc(100vw-1rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-slate-700 rounded-lg shadow-xl py-1 z-[720]"
+              className="ipn-menu-enter absolute left-0 top-full mt-1 w-[min(14rem,calc(100vw-1rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_6px_18px_-4px_rgba(15,23,42,0.16)] dark:shadow-[0_10px_24px_-4px_rgba(0,0,0,0.65)] py-1 z-[720]"
             >
               {(
                 [
@@ -992,19 +994,19 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                     onOpenOperational(item.id);
                     setOpMenuOpen(false);
                   }}
-                  className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800"
+                  className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800"
                 >
                   {item.label}
                 </button>
               ))}
-              <div className="my-1 border-t border-sky-100 dark:border-slate-800" />
+              <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
               <button
                 type="button"
                 onClick={() => {
                   onOpenGeoreference();
                   setOpMenuOpen(false);
                 }}
-                className="w-full text-left px-3 py-1.5 text-xs text-sky-700 dark:text-cyan-300 font-medium hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center gap-2"
+                className="w-full text-left px-3 py-1.5 text-xs text-sky-700 dark:text-cyan-300 font-medium hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2"
               >
                 <Compass className="w-3.5 h-3.5" />
                 <span>{lang === 'id' ? 'Georeferensi Koordinat (.inp)' : 'Georeference Coordinates'}</span>
@@ -1013,13 +1015,24 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           )}
         </div>
 
+        {/* Allocate Customer Points */}
+        <button
+          type="button"
+          onClick={onAllocateCustomers}
+          title={lang === 'id' ? 'Alokasikan Titik Pelanggan ke Jaringan' : 'Allocate customer points'}
+          aria-label={lang === 'id' ? 'Alokasikan titik pelanggan' : 'Allocate customer points'}
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded"
+        >
+          <Crosshair className="w-4 h-4" />
+        </button>
+
         {/* Data Tables & HGL Profile */}
         <button
           type="button"
           onClick={onOpenDataTables}
           title={lang === 'id' ? 'Tabel Data Aset' : 'Data tables'}
           aria-label={lang === 'id' ? 'Tabel Data' : 'Data tables'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded"
         >
           <Table2 className="w-4 h-4" />
         </button>
@@ -1029,14 +1042,49 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           onClick={onOpenHglProfile}
           title={lang === 'id' ? 'Profil Garis Energi (HGL)' : 'HGL profile'}
           aria-label={lang === 'id' ? 'Profil HGL' : 'HGL profile'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded"
         >
           <LineChart className="w-4 h-4" />
         </button>
 
-        <div className="h-4 w-px bg-slate-200 dark:bg-slate-800 mx-0.5 lg:mx-1 hidden lg:block" />
+        <button
+          type="button"
+          onClick={onOpenSimSettings}
+          title={lang === 'id' ? 'Pengaturan Simulasi' : 'Simulation settings'}
+          aria-label={lang === 'id' ? 'Pengaturan Simulasi' : 'Simulation settings'}
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
+        >
+          <Settings className="w-4 h-4" />
+        </button>
 
-        {/* Demo Menu Button (Immediately Before Simulasikan) */}
+        <button
+          type="button"
+          onClick={onOpenReport}
+          disabled={!hasSimulation}
+          title={lang === 'id' ? 'Laporan Simulasi' : 'View report'}
+          aria-label={lang === 'id' ? 'Laporan Simulasi' : 'View report'}
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
+        >
+          <FileText className="w-4 h-4" />
+        </button>
+
+        <button
+          type="button"
+          data-testid="toolbar-map-print-btn"
+          onClick={onOpenMapPrint}
+          title={lang === 'id' ? 'Layout Cetak Peta (PDF/PNG A4–A2)' : 'Map Print Layout (PDF/PNG A4–A2)'}
+          aria-label={lang === 'id' ? 'Cetak Peta' : 'Print Map'}
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-[#0B6E8C] dark:hover:text-cyan-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
+        >
+          <Printer className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Row 2 Right (Mobile/Tablet) | Group 3 (Desktop xl+): Primary Actions (Demo, Simulasikan, AI Agent, Cloud) */}
+      <div className="col-start-2 row-start-2 h-10 pl-1 pr-1.5 sm:px-2 xl:pl-0 xl:pr-0 xl:h-auto xl:order-3 flex items-center justify-end gap-1 lg:gap-1.5 shrink-0">
+        <div className="h-4 w-px bg-slate-200 dark:bg-slate-800 mx-0.5 hidden xl:block" />
+
+        {/* Demo Menu Button */}
         <button
           type="button"
           onClick={onOpenDemoModal}
@@ -1046,19 +1094,19 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
               : 'Open 15 Learning Simulation Demos (Gravity, Pump, Valve, Water Quality)'
           }
           aria-label={lang === 'id' ? 'Demo' : 'Demo'}
-          className="flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border border-slate-200/95 dark:border-slate-700/80 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
+          className="flex items-center justify-center gap-1 p-1.5 sm:px-2 sm:py-1 text-[11px] lg:text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border border-slate-200/95 dark:border-slate-700/80 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
         >
           <GraduationCap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          <span>Demo</span>
+          <span className="hidden sm:inline">Demo</span>
         </button>
 
         {/* Primary Simulasikan & Stop Simulation Controls */}
         {isSimulating ? (
-          <div className="flex items-center gap-2 px-2 py-1 bg-white dark:bg-[#131C2E] border border-[#0E7490]/40 dark:border-cyan-500/40 rounded-md">
+          <div className="flex items-center gap-2 px-2 py-1 bg-white dark:bg-[#131C2E] border border-[#0B6E8C]/40 dark:border-cyan-500/40 rounded-md">
             <div className="flex items-center gap-2 text-[11px] font-mono text-slate-800 dark:text-cyan-200 tabular-nums whitespace-nowrap">
               <div className="w-14 sm:w-16 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-[#0E7490] to-cyan-400 transition-[width] duration-150"
+                  className="h-full bg-gradient-to-r from-[#0B6E8C] to-cyan-400 transition-[width] duration-150"
                   style={{ width: `${Math.max(5, Math.min(100, simProgressPct))}%` }}
                 />
               </div>
@@ -1082,106 +1130,11 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
             type="button"
             onClick={onRunSimulation}
             aria-label={lang === 'id' ? 'Simulasikan' : 'Simulate'}
-            className="flex items-center gap-1 lg:gap-1.5 px-2 lg:px-2.5 py-1 text-[11px] lg:text-xs font-semibold text-white dark:text-slate-950 bg-[#0E7490] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 border border-[#0E7490] dark:border-cyan-400 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-1"
+            className="flex items-center gap-1 px-2 lg:px-2.5 py-1 text-[11px] lg:text-xs font-semibold text-white dark:text-slate-950 bg-[#0B6E8C] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 border border-[#0B6E8C] dark:border-cyan-400 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-1"
           >
-            <Zap className="w-3.5 h-3.5 fill-current" />
+            <Zap className="w-3.5 h-3.5 fill-current shrink-0" />
             <span>{lang === 'id' ? 'Simulasikan' : 'Simulate'}</span>
           </button>
-        )}
-
-        <button
-          type="button"
-          onClick={onOpenSimSettings}
-          title={lang === 'id' ? 'Pengaturan Simulasi' : 'Simulation settings'}
-          aria-label={lang === 'id' ? 'Pengaturan Simulasi' : 'Simulation settings'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
-        >
-          <Settings className="w-4 h-4" />
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenReport}
-          disabled={!hasSimulation}
-          title={lang === 'id' ? 'Laporan Simulasi' : 'View report'}
-          aria-label={lang === 'id' ? 'Laporan Simulasi' : 'View report'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
-        >
-          <FileText className="w-4 h-4" />
-        </button>
-
-        <button
-          type="button"
-          data-testid="toolbar-map-print-btn"
-          onClick={onOpenMapPrint}
-          title={lang === 'id' ? 'Layout Cetak Peta (PDF/PNG A4–A2)' : 'Map Print Layout (PDF/PNG A4–A2)'}
-          aria-label={lang === 'id' ? 'Cetak Peta' : 'Print Map'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-[#0E7490] dark:hover:text-cyan-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
-        >
-          <Printer className="w-4 h-4" />
-        </button>
-
-        {/* Inline EPS Time Browser (before AI Agent when 24h/EPS simulation is active) */}
-        {timesteps.length > 1 && currentTs && (
-          <>
-            <div className="h-4 w-px bg-sky-200/80 dark:bg-slate-700 mx-0.5 hidden sm:block" />
-            <div className="flex items-center gap-0.5">
-              <button
-                type="button"
-                onClick={onTogglePlayEps}
-                aria-label={
-                  isPlayingEps
-                    ? lang === 'id'
-                      ? 'Jeda'
-                      : 'Pause'
-                    : lang === 'id'
-                      ? 'Putar EPS'
-                      : 'Play EPS'
-                }
-                className="p-1.5 text-slate-700 dark:text-slate-200 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
-              >
-                {isPlayingEps ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              </button>
-              <button
-                type="button"
-                onClick={onCyclePlaySpeed}
-                title={lang === 'id' ? 'Kecepatan pemutaran' : 'Playback speed'}
-                className="px-1.5 py-1 text-[11px] font-mono text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
-              >
-                {playSpeed}x
-              </button>
-              <button
-                type="button"
-                disabled={timestepIndex <= 0}
-                onClick={() => onChangeTimestepIndex(Math.max(0, timestepIndex - 1))}
-                aria-label={lang === 'id' ? 'Langkah waktu sebelumnya' : 'Previous timestep'}
-                className="p-1 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded disabled:opacity-35"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeTimestepIndex((timestepIndex + 1) % timesteps.length)}
-                aria-label={lang === 'id' ? 'Langkah waktu berikutnya' : 'Next timestep'}
-                className="p-1 text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800 rounded"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-              <select
-                aria-label={lang === 'id' ? 'Pilih jam simulasi' : 'Select simulation timestep'}
-                value={timestepIndex}
-                onChange={(e) => onChangeTimestepIndex(Number(e.target.value))}
-                className="ml-0.5 px-1.5 py-0.5 text-xs font-mono bg-white dark:bg-slate-800 border border-sky-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-200"
-              >
-                {timesteps.map((t, i) => (
-                  <option key={t.timeLabel} value={i}>
-                    {t.timeLabel}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="h-4 w-px bg-sky-200/80 dark:bg-slate-700 mx-0.5 hidden sm:block" />
-          </>
         )}
 
         {showAiAgent && onToggleAiAgent && (
@@ -1195,14 +1148,14 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                 : 'Indopanet AI Agent (Web Only)'
             }
             aria-label={lang === 'id' ? 'AI Agent' : 'AI Agent'}
-            className={`flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium rounded-md border transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
+            className={`flex items-center justify-center gap-1 p-1.5 sm:px-2 sm:py-1 text-[11px] lg:text-xs font-medium rounded-md border transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
               aiAgentOpen
                 ? 'bg-slate-900 dark:bg-cyan-500/20 text-white dark:text-cyan-200 border-slate-900 dark:border-cyan-400/60'
                 : 'text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border-slate-200/95 dark:border-slate-700/80'
             }`}
           >
-            <Bot className={`w-3.5 h-3.5 shrink-0 ${aiAgentOpen ? 'text-cyan-400' : 'text-[#0E7490] dark:text-cyan-400'}`} />
-            <span>AI Agent</span>
+            <Bot className={`w-3.5 h-3.5 shrink-0 ${aiAgentOpen ? 'text-cyan-400' : 'text-[#0B6E8C] dark:text-cyan-400'}`} />
+            <span className="hidden sm:inline">AI Agent</span>
           </button>
         )}
 
@@ -1229,13 +1182,13 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                       : 'Cloud Collaboration & Team Sync (Optional — Local-First remains default)'
             }
             aria-label={lang === 'id' ? 'Kolaborasi Cloud' : 'Cloud Collaboration'}
-            className={`flex items-center gap-1 lg:gap-1.5 px-1.5 lg:px-2.5 py-1 text-[11px] lg:text-xs font-medium rounded-md border transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
+            className={`flex items-center justify-center gap-1 p-1.5 sm:px-2 sm:py-1 text-[11px] lg:text-xs font-medium rounded-md border transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
               cloudConnected && cloudSyncState === 'error'
                 ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800/70'
                 : cloudConnected && cloudSyncState === 'offline'
                   ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800/70'
                   : cloudConnected
-                    ? 'bg-sky-50 dark:bg-cyan-500/15 text-[#0E7490] dark:text-cyan-300 border-[#0E7490]/50 dark:border-cyan-400/50'
+                    ? 'bg-sky-50 dark:bg-cyan-500/15 text-[#0B6E8C] dark:text-cyan-300 border-[#0B6E8C]/50 dark:border-cyan-400/50'
                     : 'text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border-slate-200/95 dark:border-slate-700/80'
             }`}
           >
@@ -1246,7 +1199,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                   : cloudConnected && cloudSyncState === 'offline'
                     ? 'text-amber-600 dark:text-amber-400'
                     : cloudConnected
-                      ? 'text-[#0E7490] dark:text-cyan-400'
+                      ? 'text-[#0B6E8C] dark:text-cyan-400'
                       : 'text-slate-500 dark:text-slate-400'
               }`}
             />
@@ -1276,17 +1229,19 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
         )}
       </div>
 
-      {/* Right Toolbar Group: Search + Panel Toggles */}
-      <div className="flex items-center gap-0.5 lg:gap-1 shrink-0 ml-auto">
+      {/* Row 1 Right (Mobile/Tablet) | Group 4 (Desktop xl+): Search + Panel Toggles + Utilities */}
+      <div className="col-start-2 row-start-1 h-10 pl-1 pr-1.5 sm:px-2 xl:pl-0 xl:pr-0 xl:h-auto border-b border-slate-100 dark:border-slate-800/80 xl:border-b-0 xl:order-4 flex items-center justify-end gap-0.5 lg:gap-1 shrink-0 xl:ml-auto">
         <button
           type="button"
           onClick={onOpenSearch}
           title={lang === 'id' ? 'Cari aset (Ctrl+K)' : 'Search assets (Ctrl+K)'}
           aria-label={lang === 'id' ? 'Cari aset' : 'Search assets'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400"
+          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
         >
           <Search className="w-4 h-4" />
         </button>
+
+        <div className="h-4 w-px bg-slate-300/75 dark:bg-slate-700/80 mx-0.5 hidden sm:block" />
 
         <button
           type="button"
@@ -1294,9 +1249,9 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           title={lang === 'id' ? 'Tampilkan/sembunyikan panel kiri' : 'Toggle left panel'}
           aria-label={lang === 'id' ? 'Panel kiri' : 'Toggle left panel'}
           aria-pressed={leftPanelOpen}
-          className={`p-1 lg:p-1.5 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
+          className={`p-1 lg:p-1.5 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
             leftPanelOpen
-              ? 'bg-white dark:bg-[#162235] text-[#0E7490] dark:text-cyan-400 border border-slate-200 dark:border-slate-700'
+              ? 'bg-white dark:bg-[#162235] text-[#0B6E8C] dark:text-cyan-400 border border-slate-200 dark:border-slate-700'
               : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
           }`}
         >
@@ -1309,9 +1264,9 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           title={lang === 'id' ? 'Tampilkan/sembunyikan panel bawah' : 'Toggle bottom panel'}
           aria-label={lang === 'id' ? 'Panel bawah' : 'Toggle bottom panel'}
           aria-pressed={bottomPanelOpen}
-          className={`p-1 lg:p-1.5 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
+          className={`p-1 lg:p-1.5 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
             bottomPanelOpen
-              ? 'bg-white dark:bg-[#162235] text-[#0E7490] dark:text-cyan-400 border border-slate-200 dark:border-slate-700'
+              ? 'bg-white dark:bg-[#162235] text-[#0B6E8C] dark:text-cyan-400 border border-slate-200 dark:border-slate-700'
               : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
           }`}
         >
@@ -1324,15 +1279,22 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           title={lang === 'id' ? 'Tampilkan/sembunyikan panel kanan' : 'Toggle side panel'}
           aria-label={lang === 'id' ? 'Panel kanan' : 'Toggle side panel'}
           aria-pressed={rightPanelOpen}
-          className={`p-1 lg:p-1.5 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E7490] dark:focus-visible:ring-cyan-400 ${
+          className={`p-1 lg:p-1.5 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
             rightPanelOpen
-              ? 'bg-white dark:bg-[#162235] text-[#0E7490] dark:text-cyan-400 border border-slate-200 dark:border-slate-700'
+              ? 'bg-white dark:bg-[#162235] text-[#0B6E8C] dark:text-cyan-400 border border-slate-200 dark:border-slate-700'
               : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
           }`}
         >
           <PanelRight className="w-4 h-4" />
         </button>
+
+        {utilitySlot && (
+          <>
+            <div className="h-4 w-px bg-slate-200 dark:bg-slate-800 mx-0.5 hidden sm:block shrink-0" />
+            {utilitySlot}
+          </>
+        )}
       </div>
-    </div>
+    </header>
   );
 });

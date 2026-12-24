@@ -268,7 +268,7 @@ export const CrisisSimulationPanel: React.FC<CrisisSimulationPanelProps> = ({
                   type="button"
                   data-testid="crisis-save-scenario-btn"
                   onClick={() => onSaveCrisisScenario(report)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-300 dark:border-sky-800 bg-white dark:bg-slate-800 text-sky-700 dark:text-cyan-300 hover:bg-sky-50 font-semibold"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-300 dark:border-sky-800 bg-white dark:bg-slate-800 text-sky-700 dark:text-cyan-300 hover:bg-slate-100/80 font-semibold"
                 >
                   <Save className="w-3 h-3" />
                   <span>{isEn ? 'Save Scenario' : 'Simpan Skenario'}</span>
@@ -384,7 +384,7 @@ export const CrisisSimulationPanel: React.FC<CrisisSimulationPanelProps> = ({
                             key={aid}
                             type="button"
                             onClick={() => onSelectAsset(network.links[aid] ? 'link' : 'node', aid)}
-                            className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-sky-100 font-mono text-[10px] text-sky-700 dark:text-cyan-300"
+                            className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/70 font-mono text-[10px] text-sky-700 dark:text-cyan-300"
                           >
                             {aid}
                           </button>

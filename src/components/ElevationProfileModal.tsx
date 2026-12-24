@@ -295,10 +295,10 @@ export const ElevationProfileModal: React.FC<ElevationProfileModalProps> = React
       role="region"
       data-testid="elevation-profile-panel"
       aria-label={isId ? 'Profil Ketinggian Pipa' : 'Pipe Elevation Profile'}
-      className="absolute bottom-14 sm:bottom-16 left-1/2 -translate-x-1/2 z-[620] w-[calc(100%-1rem)] sm:w-[94%] max-w-3xl max-h-[calc(100dvh-5.5rem)] bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200/90 dark:border-sky-800/80 rounded-xl shadow-2xl overflow-y-auto text-xs flex flex-col pointer-events-auto"
+      className="absolute bottom-14 sm:bottom-16 left-1/2 -translate-x-1/2 z-[620] w-[calc(100%-1rem)] sm:w-[94%] max-w-3xl max-h-[calc(100dvh-5.5rem)] bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] overflow-y-auto text-xs flex flex-col pointer-events-auto"
     >
       {/* Top Bar */}
-      <div className="px-3.5 py-2 bg-sky-50/90 dark:bg-slate-950/75 border-b border-sky-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+      <div className="px-3.5 py-2 bg-slate-50/80 dark:bg-slate-950/75 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <Mountain className="w-4 h-4 text-red-700 dark:text-red-400 shrink-0" />
           <h3 className="font-bold text-slate-900 dark:text-slate-100 truncate">
@@ -484,7 +484,7 @@ export const ElevationProfileModal: React.FC<ElevationProfileModalProps> = React
       {/* Google Earth Statistics Bar */}
       <div
         data-testid="elevation-profile-stats"
-        className="px-3.5 py-2 bg-slate-50/90 dark:bg-slate-950/45 border-b border-sky-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] tabular-nums"
+        className="px-3.5 py-2 bg-slate-50/90 dark:bg-slate-950/45 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] tabular-nums"
       >
         <div className="flex items-center gap-1.5 font-mono">
           <span className="text-slate-500 dark:text-slate-400 font-sans font-semibold">

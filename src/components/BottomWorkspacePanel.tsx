@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { usePanelResize } from '../hooks/usePanelResize';
 import {
   AlertTriangle,
   Calculator,
@@ -328,6 +329,13 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
   const [localBoqSettings, setLocalBoqSettings] = useState<BoqSettings>(() =>
     createDefaultBoqSettings()
   );
+  const bottomResize = usePanelResize({
+    storageKey: 'indopanet_bottom_panel_height',
+    defaultSize: 320,
+    minSize: 180,
+    maxSize: 560,
+    direction: 'bottom-to-top',
+  });
   const effectiveBoqSettings = boqSettings ?? localBoqSettings;
   const handleChangeBoqSettings = onChangeBoqSettings ?? setLocalBoqSettings;
   const defaultSpamCriteria = useMemo(() => createDefaultSpamCriteria(), []);
@@ -698,7 +706,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
         e.stopPropagation();
         onClick();
       }}
-      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-cyan-300 hover:bg-sky-100 dark:hover:bg-sky-900/60 font-sans text-[10px] font-semibold whitespace-nowrap"
+      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950/60 border border-slate-200 dark:border-slate-700 text-sky-700 dark:text-cyan-300 hover:bg-slate-200/70 dark:hover:bg-sky-900/60 font-sans text-[10px] font-semibold whitespace-nowrap"
     >
       <Eye className="w-3 h-3" />
       <span>Detail</span>
@@ -711,10 +719,24 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
   return (
     <section
       aria-label={isEn ? 'Bottom Data & Analytics Panel' : 'Panel Bawah Data dan Analitik'}
-      className="h-[min(44dvh,20rem)] sm:h-80 shrink-0 bg-white dark:bg-[#0D1524] border-t border-slate-200/95 dark:border-slate-800/95 flex flex-col z-[520]"
+      style={{ '--bottom-panel-h': `${bottomResize.size}px` } as React.CSSProperties}
+      className="relative h-[min(44dvh,20rem)] sm:h-80 lg:h-[var(--bottom-panel-h)] shrink-0 bg-white dark:bg-[#0D1524] border-t lg:border border-slate-200 dark:border-slate-800 lg:rounded-[8px] flex flex-col z-[520] overflow-hidden"
     >
+      <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label={isEn ? 'Resize bottom panel' : 'Ubah tinggi panel bawah'}
+        title={isEn ? 'Drag to resize (double-click to reset)' : 'Geser untuk ubah tinggi (klik ganda reset)'}
+        onPointerDown={bottomResize.onPointerDown}
+        onDoubleClick={bottomResize.resetSize}
+        className={`hidden lg:block absolute top-0 left-0 right-0 h-1.5 cursor-row-resize z-30 transition-colors ${
+          bottomResize.isDragging
+            ? 'bg-[#0B6E8C]/60 dark:bg-cyan-400/60'
+            : 'hover:bg-[#0B6E8C]/35 dark:hover:bg-cyan-400/35'
+        }`}
+      />
       {/* Header Tabs */}
-      <div className="h-9 px-2 border-b border-slate-200/95 dark:border-slate-800/95 flex items-center justify-between gap-1 shrink-0 bg-[#EEF3F8] dark:bg-[#08101C] overflow-x-auto">
+      <div className="h-9 px-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-1 shrink-0 bg-[#F3F6FA] dark:bg-[#0B1422] overflow-x-auto">
         <div className="flex items-center gap-0.5 shrink-0">
           {(
             [
@@ -737,10 +759,10 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                 key={t.id}
                 type="button"
                 onClick={() => onChangeTab(t.id)}
-                className={`flex items-center gap-1 px-1.5 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                className={`flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-[6px] transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-sky-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-sky-100/70 dark:hover:bg-slate-800'
+                    ? 'bg-[#0B6E8C] dark:bg-cyan-500 text-white dark:text-slate-950'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -761,9 +783,9 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
       </div>
 
       {/* Body */}
-      <div className="flex-1 overflow-auto p-3 text-xs">
+      <div className="flex-1 min-h-0 flex flex-col overflow-auto p-3 text-xs">
         {activeTab === 'tables' && (
-          <div className="space-y-2.5">
+          <div className="flex-1 min-h-0 flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1">
                 {(
@@ -782,9 +804,9 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                     key={c.id}
                     type="button"
                     onClick={() => setTableCat(c.id)}
-                    className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded border transition-colors ${
+                    className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded-[6px] border transition-colors ${
                       tableCat === c.id
-                        ? 'bg-sky-50 dark:bg-sky-950/60 border-sky-300 dark:border-sky-700 text-sky-700 dark:text-cyan-300'
+                        ? 'bg-[#0B6E8C]/10 dark:bg-cyan-500/15 border-[#0B6E8C]/40 dark:border-cyan-400/50 text-[#0B6E8C] dark:text-cyan-300'
                         : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
                     }`}
                   >
@@ -848,7 +870,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                     }}
                     className={`flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border transition-colors ${
                       pipeSizingReport.actionableCount > 0
-                        ? 'border-[#0E7490] bg-[#0E7490] hover:bg-[#0c627a] text-white'
+                        ? 'border-[#0B6E8C] bg-[#0B6E8C] hover:bg-[#0c627a] text-white'
                         : 'border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/30 opacity-85 cursor-default'
                     }`}
                   >
@@ -868,7 +890,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                   <button
                     type="button"
                     onClick={onOpenSrColumnsModal}
-                    className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-sky-300 dark:border-sky-700 text-sky-700 dark:text-cyan-300 hover:bg-sky-50 dark:hover:bg-sky-950/50"
+                    className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-sky-300 dark:border-sky-700 text-sky-700 dark:text-cyan-300 hover:bg-slate-100/80 dark:hover:bg-sky-950/50"
                   >
                     <Columns3 className="w-3.5 h-3.5" />
                     <span>
@@ -903,12 +925,12 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
               </div>
             </div>
 
-            <div className="border border-slate-200 dark:border-slate-800 rounded-md overflow-auto max-h-52">
+            <div className="border border-slate-200 dark:border-slate-800 rounded-[6px] overflow-auto flex-1 min-h-[140px]">
               {tableCat === 'junctions' && (
                 <table data-testid="data-table-junctions" className="w-full text-left border-collapse">
-                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
+                  <thead className="bg-[#F3F6FA] dark:bg-slate-800 text-[11px] text-slate-600 dark:text-slate-300 sticky top-0 z-10">
                     <tr>
-                      <th className="py-1.5 px-2.5 whitespace-nowrap">ID</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap sticky left-0 z-20 bg-[#F3F6FA] dark:bg-slate-800 border-r border-slate-200/80 dark:border-slate-700/80">ID</th>
                       <th className="py-1.5 px-2.5 whitespace-nowrap">
                         {isEn ? 'Elevation' : 'Elevasi'} ({activeLenUnit})
                       </th>
@@ -951,11 +973,11 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                           <tr
                             key={n.id}
                             onClick={() => onSelectAsset('node', n.id)}
-                            className={`hover:bg-sky-50/60 dark:hover:bg-sky-950/30 cursor-pointer ${
+                            className={`hover:bg-slate-50/80 dark:hover:bg-sky-950/30 cursor-pointer ${
                               selectedSet.has(`node:${n.id}`) ? 'bg-sky-100/70 dark:bg-sky-900/40' : ''
                             }`}
                           >
-                            <td className="py-1 px-2.5 font-semibold whitespace-nowrap">{n.id}</td>
+                            <td className="py-1 px-2.5 font-semibold whitespace-nowrap sticky left-0 z-[5] bg-white dark:bg-[#0D1524] border-r border-slate-100 dark:border-slate-800/80">{n.id}</td>
                             <td className="py-1 px-2">
                               <InlineNumberCell
                                 value={elevDisp}
@@ -994,7 +1016,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                                 onChange={(e) =>
                                   onUpdateNode?.(n.id, { patternId: e.target.value || undefined })
                                 }
-                                className="min-w-[88px] max-w-[130px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                                className="min-w-[88px] max-w-[130px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0B6E8C] dark:focus:ring-cyan-400"
                               >
                                 <option value="">{isEn ? 'Constant' : 'Konstan'}</option>
                                 {Object.values(network.patterns).map((p) => (
@@ -1009,7 +1031,17 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                                 ? convertLengthValue(nr.head, modelLenUnit, activeLenUnit).toFixed(2)
                                 : '—'}
                             </td>
-                            <td className="py-1 px-2.5 whitespace-nowrap">{nr ? nr.pressure.toFixed(2) : '—'}</td>
+                            <td
+                              className={`py-1 px-2.5 whitespace-nowrap ${
+                                nr && nr.pressure < 0
+                                  ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                                  : nr && nr.pressure < 10
+                                    ? 'text-amber-600 dark:text-amber-400 font-medium'
+                                    : ''
+                              }`}
+                            >
+                              {nr ? nr.pressure.toFixed(2) : '—'}
+                            </td>
                             <td className="py-1 px-2.5 whitespace-nowrap">
                               {nr ? `${nr.waterAge.toFixed(1)} ${isEn ? 'h' : 'j'}` : '—'}
                             </td>
@@ -1040,7 +1072,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
 
               {tableCat === 'reservoirs' && (
                 <table data-testid="data-table-reservoirs" className="w-full text-left border-collapse">
-                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
+                  <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
                     <tr>
                       <th className="py-1.5 px-2.5 whitespace-nowrap">ID</th>
                       <th className="py-1.5 px-2.5 whitespace-nowrap">
@@ -1073,7 +1105,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                           <tr
                             key={n.id}
                             onClick={() => onSelectAsset('node', n.id)}
-                            className={`hover:bg-sky-50/60 dark:hover:bg-sky-950/30 cursor-pointer ${
+                            className={`hover:bg-slate-50/80 dark:hover:bg-sky-950/30 cursor-pointer ${
                               selectedSet.has(`node:${n.id}`) ? 'bg-sky-100/70 dark:bg-sky-900/40' : ''
                             }`}
                           >
@@ -1117,7 +1149,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                                 onChange={(e) =>
                                   onUpdateNode?.(n.id, { patternId: e.target.value || undefined })
                                 }
-                                className="min-w-[88px] max-w-[130px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                                className="min-w-[88px] max-w-[130px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0B6E8C] dark:focus:ring-cyan-400"
                               >
                                 <option value="">{isEn ? 'Constant' : 'Konstan'}</option>
                                 {Object.values(network.patterns).map((p) => (
@@ -1147,7 +1179,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
 
               {tableCat === 'tanks' && (
                 <table data-testid="data-table-tanks" className="w-full text-left border-collapse">
-                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
+                  <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
                     <tr>
                       <th className="py-1.5 px-2.5 whitespace-nowrap">ID</th>
                       <th className="py-1.5 px-2.5 whitespace-nowrap">
@@ -1188,7 +1220,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                           <tr
                             key={n.id}
                             onClick={() => onSelectAsset('node', n.id)}
-                            className={`hover:bg-sky-50/60 dark:hover:bg-sky-950/30 cursor-pointer ${
+                            className={`hover:bg-slate-50/80 dark:hover:bg-sky-950/30 cursor-pointer ${
                               selectedSet.has(`node:${n.id}`) ? 'bg-sky-100/70 dark:bg-sky-900/40' : ''
                             }`}
                           >
@@ -1282,9 +1314,9 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
 
               {tableCat === 'pipes' && (
                 <table data-testid="data-table-pipes" className="w-full text-left border-collapse">
-                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
+                  <thead className="bg-[#F3F6FA] dark:bg-slate-800 text-[11px] text-slate-600 dark:text-slate-300 sticky top-0 z-10">
                     <tr>
-                      <th className="py-1.5 px-2.5 whitespace-nowrap">ID</th>
+                      <th className="py-1.5 px-2.5 whitespace-nowrap sticky left-0 z-20 bg-[#F3F6FA] dark:bg-slate-800 border-r border-slate-200/80 dark:border-slate-700/80">ID</th>
                       <th className="py-1.5 px-2.5 whitespace-nowrap">{isEn ? 'From → To' : 'Dari → Ke'}</th>
                       <th className="py-1.5 px-2.5 whitespace-nowrap">
                         {isEn ? 'Length' : 'Panjang'} ({activeLenUnit})
@@ -1327,11 +1359,11 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                           <tr
                             key={l.id}
                             onClick={() => onSelectAsset('link', l.id)}
-                            className={`hover:bg-sky-50/60 dark:hover:bg-sky-950/30 cursor-pointer ${
+                            className={`hover:bg-slate-50/80 dark:hover:bg-sky-950/30 cursor-pointer ${
                               selectedSet.has(`link:${l.id}`) ? 'bg-sky-100/70 dark:bg-sky-900/40' : ''
                             }`}
                           >
-                            <td className="py-1 px-2.5 font-semibold whitespace-nowrap">{l.id}</td>
+                            <td className="py-1 px-2.5 font-semibold whitespace-nowrap sticky left-0 z-[5] bg-white dark:bg-[#0D1524] border-r border-slate-100 dark:border-slate-800/80">{l.id}</td>
                             <td className="py-1 px-2.5 whitespace-nowrap">
                               {l.fromNode} → {l.toNode}
                             </td>
@@ -1397,7 +1429,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                                     className={`px-1.5 py-0.5 rounded text-[10px] font-semibold tabular-nums transition-colors ${
                                       isUp
                                         ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 hover:bg-amber-100 dark:hover:bg-amber-900/60'
-                                        : 'bg-sky-50 dark:bg-sky-950/60 text-[#0E7490] dark:text-cyan-300 border border-sky-300 dark:border-sky-700 hover:bg-sky-100 dark:hover:bg-sky-900/60'
+                                        : 'bg-sky-50 dark:bg-sky-950/60 text-[#0B6E8C] dark:text-cyan-300 border border-sky-300 dark:border-sky-700 hover:bg-slate-200/70 dark:hover:bg-sky-900/60'
                                     }`}
                                   >
                                     {isUp ? '↑' : '↓'} Ø{rec.recommendedDiameterMm}
@@ -1428,7 +1460,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                                     onUpdateLink(l.id, { material: undefined });
                                   }
                                 }}
-                                className="min-w-[100px] max-w-[135px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                                className="min-w-[100px] max-w-[135px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0B6E8C] dark:focus:ring-cyan-400"
                               >
                                 <option value="">{isEn ? 'None' : 'Tidak ada'}</option>
                                 {PIPE_MATERIAL_PRESETS.map((p) => (
@@ -1453,7 +1485,17 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                               />
                             </td>
                             <td className="py-1 px-2.5 whitespace-nowrap">{lr ? lr.flow.toFixed(2) : '—'}</td>
-                            <td className="py-1 px-2.5 whitespace-nowrap">{lr ? lr.velocity.toFixed(2) : '—'}</td>
+                            <td
+                              className={`py-1 px-2.5 whitespace-nowrap ${
+                                lr && lr.velocity > 5
+                                  ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                                  : lr && lr.velocity > 3
+                                    ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                                    : ''
+                              }`}
+                            >
+                              {lr ? lr.velocity.toFixed(2) : '—'}
+                            </td>
                             <td className="py-1 px-2.5 whitespace-nowrap">{lr ? lr.unitHeadloss.toFixed(2) : '—'}</td>
                             <td className="py-1 px-2">
                               <select
@@ -1464,7 +1506,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                                 onChange={(e) =>
                                   onUpdateLink?.(l.id, { status: e.target.value as PipeStatus })
                                 }
-                                className="min-w-[82px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                                className="min-w-[82px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0B6E8C] dark:focus:ring-cyan-400"
                               >
                                 <option value="Open">{isEn ? 'Open' : 'Terbuka'}</option>
                                 <option value="Closed">{isEn ? 'Closed' : 'Tertutup'}</option>
@@ -1483,7 +1525,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
 
               {tableCat === 'pumps' && (
                 <table data-testid="data-table-pumps" className="w-full text-left border-collapse">
-                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
+                  <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
                     <tr>
                       <th className="py-1.5 px-2.5 whitespace-nowrap">ID</th>
                       <th className="py-1.5 px-2.5 whitespace-nowrap">{isEn ? 'From → To' : 'Dari → Ke'}</th>
@@ -1517,7 +1559,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                           <tr
                             key={l.id}
                             onClick={() => onSelectAsset('link', l.id)}
-                            className={`hover:bg-sky-50/60 dark:hover:bg-sky-950/30 cursor-pointer ${
+                            className={`hover:bg-slate-50/80 dark:hover:bg-sky-950/30 cursor-pointer ${
                               selectedSet.has(`link:${l.id}`) ? 'bg-sky-100/70 dark:bg-sky-900/40' : ''
                             }`}
                           >
@@ -1537,7 +1579,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                                     pumpType: e.target.value ? 'custom-curve' : 'constant-power',
                                   })
                                 }
-                                className="min-w-[96px] max-w-[135px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                                className="min-w-[96px] max-w-[135px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0B6E8C] dark:focus:ring-cyan-400"
                               >
                                 <option value="">{isEn ? 'Constant Power / Point' : 'Daya / Titik'}</option>
                                 {Object.values(network.curves).map((c) => (
@@ -1590,7 +1632,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                                 onChange={(e) =>
                                   onUpdateLink?.(l.id, { patternId: e.target.value || undefined })
                                 }
-                                className="min-w-[84px] max-w-[125px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                                className="min-w-[84px] max-w-[125px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0B6E8C] dark:focus:ring-cyan-400"
                               >
                                 <option value="">{isEn ? 'Constant' : 'Konstan'}</option>
                                 {Object.values(network.patterns).map((p) => (
@@ -1610,7 +1652,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                                 onChange={(e) =>
                                   onUpdateLink?.(l.id, { status: e.target.value as 'Open' | 'Closed' })
                                 }
-                                className="min-w-[82px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                                className="min-w-[82px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0B6E8C] dark:focus:ring-cyan-400"
                               >
                                 <option value="Open">{isEn ? 'Open' : 'Terbuka'}</option>
                                 <option value="Closed">{isEn ? 'Closed' : 'Tertutup'}</option>
@@ -1628,7 +1670,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
 
               {tableCat === 'valves' && (
                 <table data-testid="data-table-valves" className="w-full text-left border-collapse">
-                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
+                  <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
                     <tr>
                       <th className="py-1.5 px-2.5 whitespace-nowrap">ID</th>
                       <th className="py-1.5 px-2.5 whitespace-nowrap">{isEn ? 'From → To' : 'Dari → Ke'}</th>
@@ -1661,7 +1703,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                           <tr
                             key={l.id}
                             onClick={() => onSelectAsset('link', l.id)}
-                            className={`hover:bg-sky-50/60 dark:hover:bg-sky-950/30 cursor-pointer ${
+                            className={`hover:bg-slate-50/80 dark:hover:bg-sky-950/30 cursor-pointer ${
                               selectedSet.has(`link:${l.id}`) ? 'bg-sky-100/70 dark:bg-sky-900/40' : ''
                             }`}
                           >
@@ -1678,7 +1720,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                                 onChange={(e) =>
                                   onUpdateLink?.(l.id, { valveType: e.target.value as ValveType })
                                 }
-                                className="min-w-[74px] px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                                className="min-w-[74px] px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0B6E8C] dark:focus:ring-cyan-400"
                               >
                                 {(['PRV', 'PSV', 'PBV', 'FCV', 'TCV', 'GPV'] as ValveType[]).map((vt) => (
                                   <option key={vt} value={vt}>
@@ -1725,7 +1767,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                                     status: e.target.value as 'Active' | 'Open' | 'Closed',
                                   })
                                 }
-                                className="min-w-[82px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0E7490] dark:focus:ring-cyan-400"
+                                className="min-w-[82px] px-1.5 py-0.5 text-[11px] font-sans bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0B6E8C] dark:focus:ring-cyan-400"
                               >
                                 <option value="Active">{isEn ? 'Active' : 'Aktif'}</option>
                                 <option value="Open">{isEn ? 'Open' : 'Terbuka'}</option>
@@ -1744,7 +1786,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
 
               {tableCat === 'customers' && (
                 <table data-testid="data-table-customers" className="w-full text-left border-collapse">
-                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
+                  <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
                     <tr>
                       {srVisibleColumns.map((colKey) => (
                         <th key={colKey} className="py-1.5 px-2.5 whitespace-nowrap">
@@ -1769,7 +1811,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                         <tr
                           key={cp.id}
                           onClick={() => onSelectAsset('customer', cp.id)}
-                          className={`hover:bg-sky-50/60 dark:hover:bg-sky-950/30 cursor-pointer ${
+                          className={`hover:bg-slate-50/80 dark:hover:bg-sky-950/30 cursor-pointer ${
                             selectedSet.has(`customer:${cp.id}`) ? 'bg-sky-100/70 dark:bg-sky-900/40' : ''
                           }`}
                         >
@@ -1879,7 +1921,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
 
               {tableCat === 'zones' && (
                 <table className="w-full text-left border-collapse">
-                  <thead className="bg-sky-50/70 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
+                  <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-[11px] text-slate-500 sticky top-0 z-10">
                     <tr>
                       <th className="py-1.5 px-2.5">{isEn ? 'Zone' : 'Zona'}</th>
                       <th className="py-1.5 px-2.5">{isEn ? 'Nodes' : 'Jumlah Node'}</th>
@@ -1894,7 +1936,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                       <tr
                         key={z.name}
                         onClick={() => onOpenAssetDetail({ kind: 'zone', id: z.name })}
-                        className="hover:bg-sky-50/60 dark:hover:bg-sky-950/30 cursor-pointer"
+                        className="hover:bg-slate-50/80 dark:hover:bg-sky-950/30 cursor-pointer"
                       >
                         <td className="py-1.5 px-2.5 font-sans font-semibold">{z.name}</td>
                         <td className="py-1.5 px-2.5">{z.nodeCount}</td>
@@ -2492,7 +2534,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
             {ffResults && (
               <div className="border border-slate-200 dark:border-slate-800 rounded overflow-auto max-h-44">
                 <table className="w-full text-left border-collapse font-mono text-[11px] tabular-nums">
-                  <thead className="bg-sky-50/70 dark:bg-slate-800 text-slate-500 sticky top-0">
+                  <thead className="bg-slate-50/80 dark:bg-slate-800 text-slate-500 sticky top-0">
                     <tr>
                       <th className="py-1.5 px-2.5">Junction</th>
                       <th className="py-1.5 px-2.5">{isEn ? 'Static P' : 'P Statis'}</th>
@@ -2506,7 +2548,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                       <tr
                         key={r.nodeId}
                         onClick={() => onSelectAsset('node', r.nodeId)}
-                        className="hover:bg-sky-50/50 dark:hover:bg-sky-950/30 cursor-pointer"
+                        className="hover:bg-slate-50/80 dark:hover:bg-sky-950/30 cursor-pointer"
                       >
                         <td className="py-1.5 px-2.5 font-semibold">{r.nodeId}</td>
                         <td className="py-1.5 px-2.5">{r.staticPressure.toFixed(1)}</td>
@@ -2619,7 +2661,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
             {critResults ? (
               <div className="border border-slate-200 dark:border-slate-800 rounded overflow-auto max-h-44">
                 <table className="w-full text-left border-collapse font-mono text-[11px] tabular-nums">
-                  <thead className="bg-sky-50/70 dark:bg-slate-800 text-slate-500 sticky top-0">
+                  <thead className="bg-slate-50/80 dark:bg-slate-800 text-slate-500 sticky top-0">
                     <tr>
                       <th className="py-1.5 px-2.5 font-sans">
                         {isEn ? 'Isolation Asset' : 'Aset Isolasi'}
@@ -2649,7 +2691,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                           className={`cursor-pointer ${
                             isHighlighted
                               ? 'bg-sky-100/80 dark:bg-sky-900/40'
-                              : 'hover:bg-sky-50/50 dark:hover:bg-sky-950/30'
+                              : 'hover:bg-slate-50/80 dark:hover:bg-sky-950/30'
                           }`}
                         >
                           <td className="py-1.5 px-2.5 font-semibold">{c.targetLabel}</td>
@@ -2787,7 +2829,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                   </button>
                 )}
                 {calibrationAnalysis.comparisons.length > 0 && (
-                  <div className="flex items-center gap-3 font-mono text-[11px] bg-sky-50/80 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 px-3 py-1 rounded tabular-nums">
+                  <div className="flex items-center gap-3 font-mono text-[11px] bg-slate-50/80 dark:bg-sky-950/50 border border-slate-200 dark:border-slate-700 px-3 py-1 rounded tabular-nums">
                     <span>MAE: <strong>{calibrationAnalysis.mae}</strong></span>
                     <span>RMSE: <strong>{calibrationAnalysis.rmse}</strong></span>
                     <span>R²: <strong>{calibrationAnalysis.correlationR2}</strong></span>
@@ -2890,7 +2932,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                 {/* Observed vs Simulated Table */}
                 <div className="border border-slate-200 dark:border-slate-800 rounded overflow-auto max-h-44">
                   <table className="w-full text-left border-collapse font-mono text-[11px] tabular-nums">
-                    <thead className="bg-sky-50/70 dark:bg-slate-800 text-slate-500 sticky top-0">
+                    <thead className="bg-slate-50/80 dark:bg-slate-800 text-slate-500 sticky top-0">
                       <tr>
                         <th className="py-1.5 px-2">{isEn ? 'Asset' : 'Aset'}</th>
                         <th className="py-1.5 px-2">Parameter</th>
@@ -2979,7 +3021,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                               ? 'border-slate-200 dark:border-slate-800 opacity-50'
                               : decision === 'accepted'
                                 ? 'border-emerald-300 dark:border-emerald-700 bg-emerald-50/40 dark:bg-emerald-950/20'
-                                : 'border-sky-200 dark:border-sky-800 bg-sky-50/40 dark:bg-slate-950/50'
+                                : 'border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-950/50'
                           }`}
                         >
                           <div className="min-w-0 flex-1">
@@ -3060,7 +3102,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                           : `Selesai dalam ${scriptOutput.durationMs} ms`}
                     </span>
                     {scriptOutput.newSelection && scriptOutput.newSelection.length > 0 && (
-                      <span className="px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-cyan-300 text-[10px]">
+                      <span className="px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950/60 border border-slate-200 dark:border-slate-700 text-sky-700 dark:text-cyan-300 text-[10px]">
                         {scriptOutput.newSelection.length} {isEn ? 'selected' : 'dipilih'}
                       </span>
                     )}
@@ -3070,7 +3112,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                       type="button"
                       data-testid="bottom-open-script-modal"
                       onClick={onOpenScriptModal}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-cyan-300 hover:bg-sky-100 dark:hover:bg-sky-900/60"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-cyan-300 hover:bg-slate-200/70 dark:hover:bg-sky-900/60"
                     >
                       <Maximize2 className="w-3 h-3" />
                       <span>{isEn ? 'Open Execution Modal' : 'Buka Modal Eksekusi'}</span>
@@ -3091,7 +3133,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                         key={f.id}
                         type="button"
                         onClick={() => downloadTextFile(f.filename, f.content, f.mimeType)}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-sky-200 dark:border-sky-800 bg-sky-50/80 dark:bg-sky-950/50 text-sky-800 dark:text-cyan-300 hover:bg-sky-100 dark:hover:bg-sky-900/60 font-mono text-[11px]"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-sky-950/50 text-sky-800 dark:text-cyan-300 hover:bg-slate-200/70 dark:hover:bg-sky-900/60 font-mono text-[11px]"
                       >
                         <FileText className="w-3 h-3" />
                         <span>{f.filename}</span>
@@ -3109,7 +3151,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                 {scriptOutput.tableRows && scriptOutput.tableRows.length > 0 && (
                   <div className="border border-slate-200 dark:border-slate-800 rounded overflow-auto max-h-44">
                     <table className="w-full text-left border-collapse font-mono text-[11px] tabular-nums">
-                      <thead className="bg-sky-50/70 dark:bg-slate-800 text-slate-500 sticky top-0">
+                      <thead className="bg-slate-50/80 dark:bg-slate-800 text-slate-500 sticky top-0">
                         <tr>
                           {Object.keys(scriptOutput.tableRows[0]).map((k) => (
                             <th key={k} className="py-1.5 px-2.5 whitespace-nowrap">
@@ -3324,7 +3366,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
             {scenarioDeltaReport && (
               <div
                 data-testid="scenario-delta-banner"
-                className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-sky-300/80 dark:border-sky-800 bg-sky-50/80 dark:bg-sky-950/40 text-[11px]"
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-sky-300/80 dark:border-sky-800 bg-slate-50/80 dark:bg-sky-950/40 text-[11px]"
               >
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums">
                   <span className="font-semibold text-slate-900 dark:text-slate-100">
@@ -3379,7 +3421,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                         ? 'border-sky-500 ring-1 ring-cyan-400/50 bg-sky-100/60 dark:bg-sky-950/50'
                         : isCompared
                           ? 'border-rose-400/80 dark:border-rose-700 bg-rose-50/40 dark:bg-rose-950/25'
-                          : 'border-sky-200/80 dark:border-sky-800/70 bg-sky-50/30 dark:bg-slate-950/40'
+                          : 'border-slate-200 dark:border-slate-700 bg-sky-50/30 dark:bg-slate-950/40'
                     }`}
                   >
                     <div className="min-w-0">
@@ -3423,7 +3465,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                         onClick={() => onDuplicateScenario(sc)}
                         title={isEn ? 'Duplicate scenario' : 'Duplikat skenario'}
                         aria-label={`${isEn ? 'Duplicate' : 'Duplikat'} ${sc.name}`}
-                        className="p-1 text-slate-600 dark:text-slate-300 hover:bg-sky-100 dark:hover:bg-slate-800 rounded"
+                        className="p-1 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded"
                       >
                         <Copy className="w-3.5 h-3.5" />
                       </button>
@@ -3452,9 +3494,9 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
 
             {/* Scenario Comparison Matrix */}
             {(scenarios.length > 0 || baseSummary) && (
-              <div className="border border-sky-200/80 dark:border-sky-900/60 rounded-lg overflow-auto max-h-40">
+              <div className="border border-slate-200 dark:border-sky-900/60 rounded-lg overflow-auto max-h-40">
                 <table className="w-full text-left border-collapse font-mono text-[11px] tabular-nums">
-                  <thead className="bg-sky-50/90 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 sticky top-0">
+                  <thead className="bg-slate-50/80 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 sticky top-0">
                     <tr>
                       <th className="py-1.5 px-2.5 font-sans">
                         {isEn ? 'Scenario Branch' : 'Cabang Skenario'}
@@ -3475,7 +3517,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {baseSummary && (
-                      <tr className={!activeScenarioId ? 'bg-sky-50/50 dark:bg-sky-950/30 font-semibold' : ''}>
+                      <tr className={!activeScenarioId ? 'bg-slate-50/80 dark:bg-sky-950/30 font-semibold' : ''}>
                         <td className="py-1.5 px-2.5 font-sans">{isEn ? 'Main (Base)' : 'Utama (Dasar)'}</td>
                         <td className="py-1.5 px-2.5">×1.00</td>
                         <td className="py-1.5 px-2.5">{baseSummary.minPressure.toFixed(2)}</td>
@@ -3492,7 +3534,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                         className={`cursor-pointer ${
                           activeScenarioId === sc.id
                             ? 'bg-sky-100/60 dark:bg-sky-900/40 font-semibold'
-                            : 'hover:bg-sky-50/40 dark:hover:bg-sky-950/20'
+                            : 'hover:bg-slate-50/80 dark:hover:bg-sky-950/20'
                         }`}
                       >
                         <td className="py-1.5 px-2.5 font-sans">{sc.name}</td>
@@ -3585,7 +3627,7 @@ const TimeSeriesSvg: React.FC<{ data: Array<{ label: string; val: number }> }> =
   const line = data.map((d, i) => `${i === 0 ? 'M' : 'L'}${toX(i)},${toY(d.val)}`).join(' ');
 
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-38 bg-sky-50/40 dark:bg-slate-950/60 rounded border border-sky-200 dark:border-sky-800">
+    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-38 bg-slate-50/80 dark:bg-slate-950/60 rounded border border-slate-200 dark:border-slate-700">
       <path d={line} fill="none" stroke="#0284c7" strokeWidth="2.2" />
       {data.map((d, i) => (
         <circle key={d.label} cx={toX(i)} cy={toY(d.val)} r="2.8" fill="#06b6d4" />
@@ -3649,7 +3691,7 @@ const HglProfileSvg: React.FC<{
 
   let lastX = -999;
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-40 bg-sky-50/40 dark:bg-slate-950/60 rounded border border-sky-200 dark:border-sky-800">
+    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-40 bg-slate-50/80 dark:bg-slate-950/60 rounded border border-slate-200 dark:border-slate-700">
       {terrainArea && (
         <path d={terrainArea} fill="rgba(180, 83, 9, 0.14)" stroke="none" />
       )}

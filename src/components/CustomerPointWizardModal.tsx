@@ -158,11 +158,11 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
       role="dialog"
       aria-modal="true"
       aria-label={t.customerPoints.wizardTitle}
-      className="fixed inset-0 z-[920] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
+      className="fixed inset-0 z-[920] bg-slate-950/60 flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-sky-200 dark:border-sky-800 rounded-xl shadow-2xl w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden text-xs">
+      <div className="bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden text-xs">
         {/* Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-sky-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/60 flex items-center justify-between shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/60 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <Home className="w-4 h-4 text-sky-600 dark:text-cyan-400 shrink-0" />
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
@@ -195,7 +195,7 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
                 step === s.num
                   ? 'bg-sky-600 text-white border-sky-600'
                   : dataset && s.num < step
-                    ? 'bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-cyan-300 border-sky-200 dark:border-sky-800'
+                    ? 'bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-cyan-300 border-slate-200 dark:border-slate-700'
                     : 'bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800'
               }`}
             >
@@ -241,10 +241,10 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
                   setIsDragging(false);
                   handleFilesSelected(e.dataTransfer.files);
                 }}
-                className={`w-full py-10 px-6 border-2 border-dashed rounded-xl flex flex-col items-center justify-center gap-2 text-center transition-colors ${
+                className={`w-full py-10 px-6 border-2 border-dashed rounded-[8px] flex flex-col items-center justify-center gap-2 text-center transition-colors ${
                   isDragging
                     ? 'border-sky-600 bg-sky-100/70 dark:bg-sky-950/50'
-                    : 'border-sky-300 dark:border-sky-700 hover:border-sky-500 bg-sky-50/40 dark:bg-sky-950/20'
+                    : 'border-sky-300 dark:border-sky-700 hover:border-sky-500 bg-slate-50/80 dark:bg-sky-950/20'
                 }`}
               >
                 <FileUp className="w-8 h-8 text-sky-600 dark:text-cyan-400" />
@@ -338,7 +338,7 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
 
               <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-x-auto">
                 <table className="w-full text-[11px]">
-                  <thead className="bg-sky-50/70 dark:bg-slate-950/60 text-slate-600 dark:text-slate-300">
+                  <thead className="bg-slate-50/80 dark:bg-slate-950/60 text-slate-600 dark:text-slate-300">
                     <tr>
                       <th className="px-2.5 py-1.5 text-left">ID</th>
                       <th className="px-2.5 py-1.5 text-left">Label</th>
@@ -474,7 +474,7 @@ export const CustomerPointWizardModal: React.FC<CustomerPointWizardModalProps> =
               </div>
 
               {/* Conversion Sample Preview */}
-              <div className="p-3 rounded-lg bg-sky-50/70 dark:bg-slate-950/60 border border-sky-200 dark:border-sky-900/60 space-y-2">
+              <div className="p-3 rounded-lg bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200 dark:border-sky-900/60 space-y-2">
                 <div className="text-[11px] font-semibold text-sky-900 dark:text-cyan-200">
                   {isId ? 'Pratinjau Konversi Demand (5 Sampel Pertama)' : 'Converted Demand Preview'}
                 </div>

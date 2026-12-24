@@ -13,10 +13,18 @@ declare global {
 
 export function detectStandaloneMode(): boolean {
   if (typeof window === 'undefined') return false;
-  return (
-    window.matchMedia('(display-mode: standalone)').matches ||
-    (window.navigator as unknown as { standalone?: boolean }).standalone === true
-  );
+  const standaloneMq =
+    typeof window.matchMedia === 'function'
+      ? window.matchMedia('(display-mode: standalone)').matches
+      : false;
+  return standaloneMq || (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+}
+
+function detectIOSDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  const ua = window.navigator.userAgent || '';
+  if (/iphone|ipad|ipod/i.test(ua)) return true;
+  return /Macintosh/i.test(ua) && (window.navigator.maxTouchPoints || 0) > 1;
 }
 
 export function usePWAInstall() {
@@ -24,14 +32,11 @@ export function usePWAInstall() {
     typeof window !== 'undefined' ? window.__INDOPANET_DEFERRED_INSTALL_PROMPT__ ?? null : null
   );
   const [isInstalled, setIsInstalled] = useState<boolean>(() => detectStandaloneMode());
-  const [isIOS, setIsIOS] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return /iphone|ipad|ipod/i.test(window.navigator.userAgent);
-  });
+  const [isIOS, setIsIOS] = useState<boolean>(() => detectIOSDevice());
 
   useEffect(() => {
     setIsInstalled(detectStandaloneMode());
-    setIsIOS(/iphone|ipad|ipod/i.test(window.navigator.userAgent));
+    setIsIOS(detectIOSDevice());
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
@@ -46,19 +51,22 @@ export function usePWAInstall() {
       setDeferredPrompt(null);
     };
 
-    const mediaQuery = window.matchMedia('(display-mode: standalone)');
+    const mediaQuery =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(display-mode: standalone)')
+        : null;
     const handleDisplayModeChange = () => {
       setIsInstalled(detectStandaloneMode());
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('appinstalled', handleAppInstalled);
-    mediaQuery.addEventListener?.('change', handleDisplayModeChange);
+    mediaQuery?.addEventListener?.('change', handleDisplayModeChange);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
-      mediaQuery.removeEventListener?.('change', handleDisplayModeChange);
+      mediaQuery?.removeEventListener?.('change', handleDisplayModeChange);
     };
   }, []);
 

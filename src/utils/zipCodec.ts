@@ -67,6 +67,7 @@ export async function readZipEntries(buffer: ArrayBuffer): Promise<Map<string, U
     const commentLen = view.getUint16(cdOffset + 32, true);
     const localHeaderOffset = view.getUint32(cdOffset + 42, true);
 
+    if (cdOffset + 46 + fileNameLen > bytes.length) break;
     const fileName = decoder.decode(bytes.subarray(cdOffset + 46, cdOffset + 46 + fileNameLen));
     cdOffset += 46 + fileNameLen + extraLen + commentLen;
 
@@ -78,6 +79,7 @@ export async function readZipEntries(buffer: ArrayBuffer): Promise<Map<string, U
     const lfhNameLen = view.getUint16(localHeaderOffset + 26, true);
     const lfhExtraLen = view.getUint16(localHeaderOffset + 28, true);
     const dataStart = localHeaderOffset + 30 + lfhNameLen + lfhExtraLen;
+    if (dataStart < 0 || dataStart + compressedSize > bytes.length) continue;
     const rawSlice = bytes.subarray(dataStart, dataStart + compressedSize);
 
     if (compressionMethod === 0) {
