@@ -308,7 +308,7 @@ Seluruh file berikut tersimpan di `public/assets/help/` dan digunakan langsung o
 | **Simulasi Hidrolika** | `epanet-js` (EPANET 2.2 WASM) + Web Worker | Eksekusi hidrolika & kualitas air di browser serta dukungan worker |
 | **Peta & Indeks Spasial** | Leaflet 1.9, RBush 4 | Render kanvas GIS, 7 basemap, layer kustom, dan indeks spasial cepat |
 | **Ekspor Dokumen** | jsPDF 4, generator internal DXF/KML/Shapefile/XLSX | Pembuatan PDF eksekutif, buku panduan `help.indopanet`, cetak peta, dan file CAD/GIS/Excel |
-| **Ikon & Animasi** | Lucide React, Motion 12 | Sistem ikon UI konsisten dan transisi interaktif ringan |
+| **Ikon & Animasi** | Lucide React, Transisi CSS / Tailwind | Sistem ikon UI konsisten dan transisi interaktif ringan |
 | **AI Agent Backend** | `@google/genai` + router multi-provider | Route server `/api/agent/chat` (Gemini, opsional Groq/OpenRouter, fallback lokal) |
 | **Kolaborasi Cloud** | Firebase SDK 13 (Auth & Firestore) | Sinkronisasi tim real-time opsional, komentar spasial, revisi, dan `firestore.rules` |
 | **PWA & Desktop** | Web App Manifest, Service Worker, Electron Builder | Instalasi offline PWA dan pengemasan aplikasi desktop Windows |
@@ -325,7 +325,7 @@ Seluruh file berikut tersimpan di `public/assets/help/` dan digunakan langsung o
 
 ```bash
 # 1. Clone repositori
-git clone https://github.com/zeecdev/indopanet.git
+git clone https://github.com/ZikrilR/indopanet.git
 cd indopanet
 
 # 2. Pasang dependensi
@@ -420,7 +420,7 @@ Hak cipta © 2025–2026 **ZeecDev**. Proyek ini dirilis di bawah **[Lisensi MIT
 
 Komponen pihak ketiga utama tunduk pada lisensi masing-masing:
 - **EPANET 2.2** — U.S. EPA Public Domain / Open Water Analytics (melalui `epanet-js`, lisensi MIT)
-- **React / React DOM**, **Vite**, **Tailwind CSS**, **Express**, **RBush**, **jsPDF**, **Motion** — lisensi MIT
+- **React / React DOM**, **Vite**, **Tailwind CSS**, **Express**, **RBush**, **jsPDF** — lisensi MIT
 - **Leaflet** — lisensi BSD-2-Clause
 - **Lucide Icons** — lisensi ISC
 - **Firebase SDK** dan **`@google/genai`** — lisensi Apache License 2.0
