@@ -280,40 +280,60 @@ import {
 import { shouldShowWelcomeOnStartup } from './engine/startupState';
 import type { DemoSimulationScenario } from './engine/demoNetworks';
 
-const BottomWorkspacePanel = lazy(() =>
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>,
+  retries = 2
+) {
+  return lazy(async () => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await factory();
+      } catch (err) {
+        lastError = err;
+        if (attempt < retries) {
+          await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+        }
+      }
+    }
+    throw lastError;
+  });
+}
+
+const BottomWorkspacePanel = lazyWithRetry(() =>
   import('./components/BottomWorkspacePanel').then((m) => ({ default: m.BottomWorkspacePanel }))
 );
-const ScriptExecutionModal = lazy(() =>
+const ScriptExecutionModal = lazyWithRetry(() =>
   import('./components/ScriptExecutionModal').then((m) => ({ default: m.ScriptExecutionModal }))
 );
-const DemandsModal = lazy(() =>
+const DemandsModal = lazyWithRetry(() =>
   import('./components/DemandsModal').then((m) => ({ default: m.DemandsModal }))
 );
-const CustomerPointWizardModal = lazy(() =>
+const CustomerPointWizardModal = lazyWithRetry(() =>
   import('./components/CustomerPointWizardModal').then((m) => ({ default: m.CustomerPointWizardModal }))
 );
-const CustomerAllocationModal = lazy(() =>
+const CustomerAllocationModal = lazyWithRetry(() =>
   import('./components/CustomerAllocationModal').then((m) => ({ default: m.CustomerAllocationModal }))
 );
-const ZoneImportWizardModal = lazy(() =>
+const ZoneImportWizardModal = lazyWithRetry(() =>
   import('./components/ZoneImportWizardModal').then((m) => ({ default: m.ZoneImportWizardModal }))
 );
-const ModelBuilderModal = lazy(() =>
+const ModelBuilderModal = lazyWithRetry(() =>
   import('./components/ModelBuilderModal').then((m) => ({ default: m.ModelBuilderModal }))
 );
-const IndopanetAgentDrawer = lazy(() =>
+const IndopanetAgentDrawer = lazyWithRetry(() =>
   import('./components/IndopanetAgentDrawer').then((m) => ({ default: m.IndopanetAgentDrawer }))
 );
-const HelpIndopanetModal = lazy(() =>
+const HelpIndopanetModal = lazyWithRetry(() =>
   import('./components/HelpIndopanetModal').then((m) => ({ default: m.HelpIndopanetModal }))
 );
-const DemoSimulationModal = lazy(() =>
+const DemoSimulationModal = lazyWithRetry(() =>
   import('./components/DemoSimulationModal').then((m) => ({ default: m.DemoSimulationModal }))
 );
-const ElevationProfileModal = lazy(() =>
+const ElevationProfileModal = lazyWithRetry(() =>
   import('./components/ElevationProfileModal').then((m) => ({ default: m.ElevationProfileModal }))
 );
-const MapPrintLayoutModal = lazy(() =>
+const MapPrintLayoutModal = lazyWithRetry(() =>
   import('./components/MapPrintLayoutModal').then((m) => ({ default: m.MapPrintLayoutModal }))
 );
 

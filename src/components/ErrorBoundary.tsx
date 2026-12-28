@@ -15,6 +15,14 @@ function getStoredLanguage(): Language {
   }
 }
 
+const CHUNK_RELOAD_KEY = 'indopanet_chunk_reload_ts';
+
+function isDynamicImportError(message: string): boolean {
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading chunk [\w-]+ failed/i.test(
+    message
+  );
+}
+
 export class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
   ErrorBoundaryState
@@ -30,6 +38,20 @@ export class ErrorBoundary extends React.Component<
       hasError: true,
       message: error.message || tr.defaultMessage,
     };
+  }
+
+  componentDidCatch(error: Error) {
+    if (!isDynamicImportError(error.message || '')) return;
+    try {
+      const now = Date.now();
+      const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0');
+      if (!last || now - last > 15_000) {
+        sessionStorage.setItem(CHUNK_RELOAD_KEY, String(now));
+        window.location.reload();
+      }
+    } catch {
+      // ignore storage errors
+    }
   }
 
   handleResetAutosave = () => {
