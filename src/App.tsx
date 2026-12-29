@@ -3556,6 +3556,32 @@ export default function App() {
     showToast(lang === 'en' ? 'Symbology theme cleared.' : 'Simbologi tema dibersihkan.');
   }, [lang, showToast]);
 
+  const handleDeleteSymbologyTheme = useCallback(
+    (themeId: string) => {
+      if (themeId === 'new-theme') return;
+      const target = savedThemes.find((t) => t.id === themeId);
+      if (!target) return;
+      setSavedThemes((prev) => {
+        const next = prev.filter((t) => t.id !== themeId);
+        try {
+          localStorage.setItem(SYMBOLOGY_THEMES_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      if (activeThemeId === themeId) {
+        setActiveThemeId('new-theme');
+      }
+      showToast(
+        lang === 'en'
+          ? `Symbology theme "${target.name}" deleted.`
+          : `Tema simbologi "${target.name}" dihapus.`
+      );
+    },
+    [savedThemes, activeThemeId, lang, showToast]
+  );
+
   const handleLoadProjectRecord = useCallback(
     (record: LocalProjectRecord) => {
       userTouchedModelRef.current = true;
@@ -5572,6 +5598,7 @@ export default function App() {
     activeThemeId,
     onSelectTheme: handleSelectSymbologyTheme,
     onSaveTheme: handleSaveSymbologyTheme,
+    onDeleteTheme: handleDeleteSymbologyTheme,
     onClearTheme: handleClearSymbologyTheme,
     showZones,
     onToggleShowZones: () => setShowZones((v) => !v),

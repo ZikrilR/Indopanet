@@ -160,6 +160,7 @@ export interface RightSidePanelProps {
   activeThemeId: string;
   onSelectTheme: (themeId: string) => void;
   onSaveTheme: (name: string) => void;
+  onDeleteTheme: (themeId: string) => void;
   onClearTheme: () => void;
   showZones: boolean;
   onToggleShowZones: () => void;
@@ -306,6 +307,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
   activeThemeId,
   onSelectTheme,
   onSaveTheme,
+  onDeleteTheme,
   onClearTheme,
   showZones,
   onToggleShowZones,
@@ -701,6 +703,27 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                       </option>
                     ))}
                   </select>
+                  {activeThemeId !== 'new-theme' &&
+                    savedThemes.some((t) => t.id === activeThemeId) && (
+                      <button
+                        type="button"
+                        data-testid="delete-symbology-theme-btn"
+                        onClick={() => onDeleteTheme(activeThemeId)}
+                        title={
+                          lang === 'id'
+                            ? 'Hapus tema tersimpan ini'
+                            : 'Delete this saved theme'
+                        }
+                        aria-label={
+                          lang === 'id'
+                            ? 'Hapus tema tersimpan'
+                            : 'Delete saved theme'
+                        }
+                        className="p-1 text-rose-500 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   <button
                     type="button"
                     onClick={() => setSaveThemePrompt((v) => !v)}
@@ -768,6 +791,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                       onClick={() => {
                         if (themeDraftName.trim()) {
                           onSaveTheme(themeDraftName.trim());
+                          setThemeDraftName('');
                           setSaveThemePrompt(false);
                         }
                       }}
