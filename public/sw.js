@@ -40,6 +40,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (
     url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/__/') ||
     url.pathname.startsWith('/src/') ||
     url.pathname.startsWith('/@') ||
     url.pathname.includes('/node_modules/') ||

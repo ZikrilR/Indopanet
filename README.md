@@ -346,7 +346,15 @@ APP_URL="MY_APP_URL"
 # OPENROUTER_API_KEY="MY_OPENROUTER_API_KEY"
 ```
 
-> **Catatan Firebase:** Konfigurasi klien kolaborasi cloud dimuat dari `firebase-applet-config.json`, bukan variabel `VITE_FIREBASE_*`. Jika Anda menjalankan deployment mandiri dengan proyek Firebase sendiri, perbarui berkas konfigurasi tersebut dan deploy `firestore.rules` yang sesuai.
+> **Catatan Firebase & Vercel:** Secara default konfigurasi kolaborasi cloud dimuat dari `firebase-applet-config.json`, dan dapat di-override melalui variabel `VITE_FIREBASE_*` pada Environment Variables Vercel. Untuk mengaktifkan **Login Google** pada domain Vercel (`*.vercel.app` atau domain kustom), pastikan domain deployment Anda sudah ditambahkan pada daftar **Authorized domains** di **Firebase Console → Authentication → Settings → Authorized domains** (atau gunakan proyek Firebase sendiri beserta `firestore.rules`).
+
+### Deployment ke Vercel
+
+Repositori ini menyertakan `vercel.json` dan Vercel Serverless Functions pada folder `api/`:
+
+1. Hubungkan repositori ke Vercel (*Framework Preset:* `Vite`, *Build Command:* `npm run build`, *Output Directory:* `dist`).
+2. *(Opsional)* Tambahkan `GEMINI_API_KEY` (serta `GROQ_API_KEY` / `OPENROUTER_API_KEY`) pada **Project Settings → Environment Variables** di Vercel untuk mengaktifkan AI Agent sisi server.
+3. Agar **Login Google (Kolaborasi Tim)** berjalan tanpa galat `auth/unauthorized-domain`, salin hostname deployment Vercel (mis. `nama-proyek.vercel.app`) lalu tambahkan ke **Firebase Console → Authentication → Settings → Authorized domains**. Header `Cross-Origin-Opener-Policy: same-origin-allow-popups`, reverse-proxy `/__/auth/*`, serta fallback redirect otomatis sudah dikonfigurasi di `vercel.json`.
 
 ### Skrip & Pengujian
 
@@ -358,9 +366,9 @@ APP_URL="MY_APP_URL"
 | `npm run start` | Menjalankan server produksi (`NODE_ENV=production node server.ts`) |
 | `npm run preview` | Pratinjau lokal hasil build Vite |
 | `npm run build:exe` | Build paket desktop Windows menggunakan Electron Builder |
-| `bun test` | Menjalankan seluruh **56 file unit test** (260 pengujian) |
+| `bun test` | Menjalankan seluruh unit test di `src/**/*.test.ts` |
 
-Endpoint server aktif di `server.ts`:
+Endpoint server aktif (`server.ts` untuk Node lokal & `api/*` untuk Vercel Serverless):
 - `GET /api/health` — pemeriksaan status server
 - `GET /api/simulate/health` — pemeriksaan kesiapan endpoint simulasi
 - `POST /api/simulate` — eksekusi simulasi sisi server
@@ -373,6 +381,7 @@ Endpoint server aktif di `server.ts`:
 
 ```text
 indopanet/
+├── api/                   # Vercel Serverless Functions (/api/health, /api/simulate, /api/agent/chat)
 ├── docs/                  # Berkas dokumentasi historis repositori
 ├── electron/              # Entry point & konfigurasi desktop Electron
 ├── public/
@@ -396,6 +405,7 @@ indopanet/
 │   ├── App.tsx
 │   └── main.tsx
 ├── server.ts              # Entry point Express & middleware Vite
+├── vercel.json            # Konfigurasi build, header COOP, proxy auth & SPA rewrite Vercel
 ├── firestore.rules        # Aturan keamanan Cloud Firestore
 ├── firebase-blueprint.json
 ├── firebase-applet-config.json

@@ -107,10 +107,13 @@ import {
   addProjectMember,
   addSpatialComment,
   CloudProjectSummary,
+  consumeGoogleRedirectResult,
   createOrSaveCloudProject,
   deleteCloudProject,
   deleteProjectRevision,
   deleteSpatialComment,
+  getFirebaseProjectId,
+  hasPendingGoogleRedirect,
   isFirebaseConfigured,
   leaveCloudProject,
   listJoinedCloudProjects,
@@ -4212,13 +4215,46 @@ export default function App() {
     [lang, showToast]
   );
 
-  // --- Opt-In Cloud Collaboration Lifecycle (Zero Firebase calls until opened) ---
+  // --- Opt-In Cloud Collaboration Lifecycle (Zero Firebase calls until opened or redirect return) ---
   const cloudFirebaseReady = useMemo(() => isFirebaseConfigured(), []);
+  const cloudFirebaseProjectId = useMemo(() => getFirebaseProjectId(), []);
+
+  useEffect(() => {
+    if (!cloudFirebaseReady || !hasPendingGoogleRedirect()) return;
+    let cancelled = false;
+    setCloudCollabOpen(true);
+    setCloudAuthBusy(true);
+    void consumeGoogleRedirectResult().then(({ user, error }) => {
+      if (cancelled) return;
+      setCloudAuthBusy(false);
+      if (user) {
+        setCloudUser(user);
+        setCloudError(null);
+      } else if (error) {
+        setCloudError(
+          formatFirestoreCollabError(error, lang, { projectId: cloudFirebaseProjectId })
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudFirebaseReady, cloudFirebaseProjectId, lang]);
 
   useEffect(() => {
     if (!cloudCollabOpen || cloudAuthInitRef.current || !cloudFirebaseReady) return;
     cloudAuthInitRef.current = true;
     void testCloudConnection();
+    void consumeGoogleRedirectResult().then(({ user, error }) => {
+      if (user) {
+        setCloudUser(user);
+        setCloudError(null);
+      } else if (error) {
+        setCloudError(
+          formatFirestoreCollabError(error, lang, { projectId: cloudFirebaseProjectId })
+        );
+      }
+    });
     const unsub = subscribeAuthUser((u) => {
       setCloudUser(u);
     });
@@ -4226,7 +4262,7 @@ export default function App() {
       unsub();
       cloudAuthInitRef.current = false;
     };
-  }, [cloudCollabOpen, cloudFirebaseReady]);
+  }, [cloudCollabOpen, cloudFirebaseReady, cloudFirebaseProjectId, lang]);
 
   const refreshCloudProjects = useCallback(async () => {
     if (!cloudUser) return;
@@ -6993,6 +7029,7 @@ export default function App() {
         onClose={() => setCloudCollabOpen(false)}
         lang={lang}
         firebaseAvailable={cloudFirebaseReady}
+        firebaseProjectId={cloudFirebaseProjectId}
         user={cloudUser}
         authBusy={cloudAuthBusy}
         syncBusy={cloudSyncBusy}
@@ -7026,9 +7063,11 @@ export default function App() {
           setCloudError(null);
           try {
             const u = await signInWithGoogleCollab();
-            setCloudUser(u);
+            if (u) setCloudUser(u);
           } catch (err) {
-            setCloudError(formatFirestoreCollabError(err, lang));
+            setCloudError(
+              formatFirestoreCollabError(err, lang, { projectId: cloudFirebaseProjectId })
+            );
           } finally {
             setCloudAuthBusy(false);
           }

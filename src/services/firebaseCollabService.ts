@@ -1,8 +1,10 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import {
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   onAuthStateChanged,
   User,
@@ -28,7 +30,7 @@ import {
   serverTimestamp,
   Timestamp,
 } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
+import defaultFirebaseConfig from '../../firebase-applet-config.json';
 import {
   canAddMemberToTeam,
   COLLAB_EXTRAS_MAX_CHARS,
@@ -46,6 +48,7 @@ import {
   isValidGeoLatLng,
   makePatchId,
   MAX_COLLAB_TEAM_SIZE,
+  parseFirebaseAuthErrorCode,
   pickCollaboratorColor,
   ProjectRevisionMeta,
   RemotePresence,
@@ -56,6 +59,74 @@ import {
   summarizeDiffOps,
 } from '../engine/cloudCollabSync';
 import { BasemapStyle, FlowUnits, HeadlossFormula } from '../engine/types';
+
+export interface FirebaseClientConfigShape {
+  projectId: string;
+  appId: string;
+  apiKey: string;
+  authDomain: string;
+  firestoreDatabaseId?: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  measurementId?: string;
+}
+
+export interface FirebaseViteEnvOverrides {
+  VITE_FIREBASE_API_KEY?: string;
+  VITE_FIREBASE_AUTH_DOMAIN?: string;
+  VITE_FIREBASE_PROJECT_ID?: string;
+  VITE_FIREBASE_STORAGE_BUCKET?: string;
+  VITE_FIREBASE_MESSAGING_SENDER_ID?: string;
+  VITE_FIREBASE_APP_ID?: string;
+  VITE_FIREBASE_DATABASE_ID?: string;
+}
+
+function readEnvVal(val: unknown): string {
+  return typeof val === 'string' ? val.trim() : '';
+}
+
+export function resolveFirebaseClientConfig(
+  baseConfig: FirebaseClientConfigShape,
+  env: FirebaseViteEnvOverrides = {}
+): FirebaseClientConfigShape {
+  const customProjectId = readEnvVal(env.VITE_FIREBASE_PROJECT_ID);
+  const projectId = customProjectId || baseConfig.projectId;
+  const isCustomProject = Boolean(customProjectId && customProjectId !== baseConfig.projectId);
+  const customDbId = readEnvVal(env.VITE_FIREBASE_DATABASE_ID);
+
+  return {
+    projectId,
+    appId: readEnvVal(env.VITE_FIREBASE_APP_ID) || baseConfig.appId,
+    apiKey: readEnvVal(env.VITE_FIREBASE_API_KEY) || baseConfig.apiKey,
+    authDomain:
+      readEnvVal(env.VITE_FIREBASE_AUTH_DOMAIN) ||
+      (isCustomProject ? `${projectId}.firebaseapp.com` : baseConfig.authDomain),
+    firestoreDatabaseId:
+      customDbId || (isCustomProject ? undefined : baseConfig.firestoreDatabaseId),
+    storageBucket:
+      readEnvVal(env.VITE_FIREBASE_STORAGE_BUCKET) ||
+      (isCustomProject ? `${projectId}.firebasestorage.app` : baseConfig.storageBucket),
+    messagingSenderId:
+      readEnvVal(env.VITE_FIREBASE_MESSAGING_SENDER_ID) || baseConfig.messagingSenderId,
+    measurementId: baseConfig.measurementId,
+  };
+}
+
+function getActiveViteEnv(): FirebaseViteEnvOverrides {
+  try {
+    const metaEnv = (import.meta as unknown as { env?: FirebaseViteEnvOverrides }).env;
+    return metaEnv ?? {};
+  } catch {
+    return {};
+  }
+}
+
+const resolvedFirebaseConfig = resolveFirebaseClientConfig(
+  defaultFirebaseConfig,
+  getActiveViteEnv()
+);
+
+const AUTH_REDIRECT_PENDING_KEY = 'indopanet:auth-redirect-pending';
 
 export enum OperationType {
   CREATE = 'create',
@@ -118,26 +189,34 @@ let cachedApp: FirebaseApp | null = null;
 let cachedAuth: Auth | null = null;
 let cachedDb: Firestore | null = null;
 let connectionTested = false;
+let redirectResultConsumed = false;
+let redirectConsumePromise: Promise<{ user: User | null; error: unknown | null }> | null = null;
 const connectedUserInFlight = new Map<string, Promise<void>>();
 const connectedUserSyncedSig = new Map<string, string>();
 
+export function getFirebaseProjectId(): string {
+  return resolvedFirebaseConfig.projectId || '';
+}
+
 export function isFirebaseConfigured(): boolean {
   return Boolean(
-    firebaseConfig?.projectId &&
-      firebaseConfig?.apiKey &&
-      firebaseConfig?.projectId !== 'remixed-project-id'
+    resolvedFirebaseConfig?.projectId &&
+      resolvedFirebaseConfig?.apiKey &&
+      resolvedFirebaseConfig?.projectId !== 'remixed-project-id'
   );
 }
 
 function ensureFirebase(): { app: FirebaseApp; auth: Auth; db: Firestore } {
   if (!cachedApp) {
-    cachedApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+    cachedApp = getApps().length > 0 ? getApp() : initializeApp(resolvedFirebaseConfig);
   }
   if (!cachedAuth) {
     cachedAuth = getAuth(cachedApp);
   }
   if (!cachedDb) {
-    cachedDb = getFirestore(cachedApp, firebaseConfig.firestoreDatabaseId);
+    cachedDb = resolvedFirebaseConfig.firestoreDatabaseId
+      ? getFirestore(cachedApp, resolvedFirebaseConfig.firestoreDatabaseId)
+      : getFirestore(cachedApp);
   }
   return { app: cachedApp, auth: cachedAuth, db: cachedDb };
 }
@@ -209,23 +288,118 @@ export function subscribeAuthUser(cb: (user: User | null) => void): () => void {
   return onAuthStateChanged(auth, cb);
 }
 
-export async function signInWithGoogleCollab(): Promise<User> {
-  const { auth } = ensureFirebase();
+export function hasPendingGoogleRedirect(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.sessionStorage.getItem(AUTH_REDIRECT_PENDING_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function clearPendingGoogleRedirect(): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.removeItem(AUTH_REDIRECT_PENDING_KEY);
+    }
+  } catch {
+    // Ignore storage access errors in restricted frames
+  }
+}
+
+function markPendingGoogleRedirect(): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem(AUTH_REDIRECT_PENDING_KEY, '1');
+    }
+  } catch {
+    // Ignore storage access errors in restricted frames
+  }
+}
+
+function buildGoogleProvider(): GoogleAuthProvider {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  const cred = await signInWithPopup(auth, provider);
+  return provider;
+}
+
+function finalizeSignedInUser(user: User): void {
   if (!connectionTested) {
     void testCloudConnection();
   }
-  if (cred.user.emailVerified) {
-    void upsertUserProfile(cred.user).catch(() => {
+  if (user.emailVerified) {
+    void upsertUserProfile(user).catch(() => {
       // Non-blocking profile sync
     });
   }
-  return cred.user;
+}
+
+export async function consumeGoogleRedirectResult(): Promise<{
+  user: User | null;
+  error: unknown | null;
+}> {
+  if (!isFirebaseConfigured()) {
+    clearPendingGoogleRedirect();
+    return { user: null, error: null };
+  }
+  if (redirectResultConsumed) {
+    return { user: getFirebaseAuthSafe()?.currentUser ?? null, error: null };
+  }
+  if (redirectConsumePromise) {
+    return redirectConsumePromise;
+  }
+
+  redirectConsumePromise = (async () => {
+    try {
+      const { auth } = ensureFirebase();
+      const result = await getRedirectResult(auth);
+      redirectResultConsumed = true;
+      clearPendingGoogleRedirect();
+      if (result?.user) {
+        finalizeSignedInUser(result.user);
+        return { user: result.user, error: null };
+      }
+      return { user: null, error: null };
+    } catch (error) {
+      redirectResultConsumed = true;
+      clearPendingGoogleRedirect();
+      return { user: null, error };
+    } finally {
+      redirectConsumePromise = null;
+    }
+  })();
+
+  return redirectConsumePromise;
+}
+
+export async function signInWithGoogleCollab(): Promise<User | null> {
+  const { auth } = ensureFirebase();
+  const provider = buildGoogleProvider();
+  try {
+    const cred = await signInWithPopup(auth, provider);
+    clearPendingGoogleRedirect();
+    finalizeSignedInUser(cred.user);
+    return cred.user;
+  } catch (err) {
+    const raw = err instanceof Error ? err.message : String(err ?? '');
+    const codeProp =
+      err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+        ? String((err as { code: string }).code)
+        : '';
+    const authCode = parseFirebaseAuthErrorCode(`${codeProp} ${raw}`);
+    if (
+      authCode === 'auth/popup-blocked' ||
+      authCode === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      markPendingGoogleRedirect();
+      await signInWithRedirect(auth, provider);
+      return null;
+    }
+    throw err;
+  }
 }
 
 export async function signOutCollab(): Promise<void> {
+  clearPendingGoogleRedirect();
   connectedUserInFlight.clear();
   connectedUserSyncedSig.clear();
   const auth = getFirebaseAuthSafe();

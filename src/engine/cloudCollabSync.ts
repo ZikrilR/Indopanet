@@ -962,11 +962,39 @@ interface ParsedFirestoreErrorShape {
   };
 }
 
-export function formatFirestoreCollabError(error: unknown, lang: 'id' | 'en'): string {
+export interface CollabErrorContext {
+  hostname?: string;
+  projectId?: string;
+}
+
+export function parseFirebaseAuthErrorCode(raw: string): string | null {
+  const match = raw.match(/auth\/[a-z0-9-]+/i);
+  return match ? match[0].toLowerCase() : null;
+}
+
+export function isUnauthorizedDomainErrorMessage(msg: string | null | undefined): boolean {
+  if (!msg) return false;
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes('auth/unauthorized-domain') ||
+    lower.includes('authorized domains') ||
+    lower.includes('belum terdaftar di authorized domains')
+  );
+}
+
+export function formatFirestoreCollabError(
+  error: unknown,
+  lang: 'id' | 'en',
+  context?: CollabErrorContext
+): string {
   if (isTeamLimitError(error)) {
     return getTeamLimitReachedMessage(lang);
   }
   const rawMessage = error instanceof Error ? error.message : String(error ?? '');
+  const codeField =
+    error && typeof error === 'object' && 'code' in error && typeof (error as { code?: unknown }).code === 'string'
+      ? String((error as { code: string }).code)
+      : '';
   let parsed: ParsedFirestoreErrorShape | null = null;
   if (rawMessage.trim().startsWith('{')) {
     try {
@@ -978,6 +1006,64 @@ export function formatFirestoreCollabError(error: unknown, lang: 'id' | 'en'): s
 
   const baseError = parsed?.error ?? rawMessage;
   const lower = baseError.toLowerCase();
+  const authCode = parseFirebaseAuthErrorCode(`${codeField} ${baseError}`);
+
+  if (authCode) {
+    const activeHost =
+      context?.hostname ||
+      (typeof globalThis !== 'undefined' &&
+      'location' in globalThis &&
+      typeof (globalThis as { location?: { hostname?: string } }).location?.hostname === 'string'
+        ? (globalThis as { location: { hostname: string } }).location.hostname
+        : '');
+    const projectHint = context?.projectId ? ` (${context.projectId})` : '';
+
+    switch (authCode) {
+      case 'auth/unauthorized-domain':
+        return lang === 'id'
+          ? `Domain "${activeHost || 'ini'}" belum terdaftar di Firebase Authorized domains${projectHint}. Tambahkan domain ini di Firebase Console → Authentication → Settings → Authorized domains agar login Google di Vercel berhasil.`
+          : `Domain "${activeHost || 'this host'}" is not listed in Firebase Authorized domains${projectHint}. Add this domain under Firebase Console → Authentication → Settings → Authorized domains to enable Google Sign-In on Vercel.`;
+      case 'auth/popup-blocked':
+        return lang === 'id'
+          ? 'Popup login Google diblokir oleh browser. Mengalihkan ke mode redirect atau izinkan popup untuk situs ini.'
+          : 'Google sign-in popup was blocked by the browser. Switching to redirect or allow popups for this site.';
+      case 'auth/popup-closed-by-user':
+      case 'auth/cancelled-popup-request':
+      case 'auth/redirect-cancelled-by-user':
+        return lang === 'id'
+          ? 'Jendela login Google ditutup sebelum selesai. Silakan klik Masuk Google kembali.'
+          : 'The Google sign-in window was closed before completion. Please try signing in again.';
+      case 'auth/operation-not-supported-in-this-environment':
+        return lang === 'id'
+          ? 'Browser atau konteks saat ini tidak mendukung popup login. Coba gunakan mode redirect atau buka langsung di tab browser utama.'
+          : 'Popup login is not supported in this browser environment. Try redirect mode or open in a standard browser tab.';
+      case 'auth/operation-not-allowed':
+        return lang === 'id'
+          ? `Penyedia login Google belum diaktifkan pada proyek Firebase${projectHint}. Aktifkan Google Sign-In di Firebase Console → Authentication → Sign-in method.`
+          : `Google Sign-In provider is not enabled on Firebase project${projectHint}. Enable Google under Firebase Console → Authentication → Sign-in method.`;
+      case 'auth/network-request-failed':
+        return lang === 'id'
+          ? 'Permintaan login Google gagal karena koneksi terputus atau ekstensi pemblokir skrip/cookie pihak ketiga.'
+          : 'Google sign-in network request failed. Check your connection or browser script/cookie blockers.';
+      case 'auth/invalid-api-key':
+      case 'auth/api-key-not-valid':
+      case 'auth/configuration-not-found':
+        return lang === 'id'
+          ? 'Konfigurasi Firebase Auth / API Key tidak valid. Periksa firebase-applet-config.json atau variabel VITE_FIREBASE_* di Vercel.'
+          : 'Invalid Firebase Auth configuration or API key. Verify firebase-applet-config.json or VITE_FIREBASE_* variables on Vercel.';
+      case 'auth/account-exists-with-different-credential':
+        return lang === 'id'
+          ? 'Email ini sudah terdaftar dengan metode login lain di proyek Firebase ini.'
+          : 'This email is already registered with a different sign-in provider.';
+      case 'auth/user-disabled':
+        return lang === 'id'
+          ? 'Akun Google ini dinonaktifkan pada proyek Firebase ini.'
+          : 'This Google account has been disabled for this Firebase project.';
+      default:
+        break;
+    }
+  }
+
   const isPermissionDenied =
     lower.includes('missing or insufficient permissions') || lower.includes('permission-denied');
 

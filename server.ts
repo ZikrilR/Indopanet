@@ -34,6 +34,7 @@ async function startServer() {
   const app = express();
   app.disable('x-powered-by');
   app.use((_req: Request, res: Response, next) => {
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     next();

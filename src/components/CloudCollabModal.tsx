@@ -38,6 +38,7 @@ import {
   getCollaboratorOnlineStatus,
   getRegisteredTeamCount,
   getTeamLimitReachedMessage,
+  isUnauthorizedDomainErrorMessage,
   MAX_COLLAB_TEAM_SIZE,
   mergeCollaboratorAccessRows,
   ProjectRevisionMeta,
@@ -86,6 +87,7 @@ export interface CloudCollabModalProps {
   onClose: () => void;
   lang: 'id' | 'en';
   firebaseAvailable: boolean;
+  firebaseProjectId?: string;
   user: User | null;
   authBusy: boolean;
   syncBusy: boolean;
@@ -156,6 +158,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
   onClose,
   lang,
   firebaseAvailable,
+  firebaseProjectId,
   user,
   authBusy,
   syncBusy,
@@ -400,8 +403,39 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
           {errorMessage && (
-            <div className="px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300 text-[11px]">
-              {errorMessage}
+            <div className="px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300 text-[11px] space-y-2">
+              <p>{errorMessage}</p>
+              {isUnauthorizedDomainErrorMessage(errorMessage) &&
+                typeof window !== 'undefined' &&
+                window.location.hostname && (
+                  <div className="pt-1.5 border-t border-rose-200/80 dark:border-rose-800/60 flex flex-wrap items-center gap-2">
+                    <code className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-slate-900 border border-rose-200 dark:border-rose-800 text-[10px] font-mono">
+                      {window.location.hostname}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => copyText('auth-domain', window.location.hostname)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900 hover:bg-rose-100/70 dark:hover:bg-rose-900/40 text-[10px] font-semibold"
+                    >
+                      {copiedKey === 'auth-domain' ? (
+                        <Check className="w-3 h-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3 h-3" />
+                      )}
+                      <span>{isId ? 'Salin Domain' : 'Copy Domain'}</span>
+                    </button>
+                    {firebaseProjectId && (
+                      <a
+                        href={`https://console.firebase.google.com/project/${encodeURIComponent(firebaseProjectId)}/authentication/settings`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-700 hover:bg-rose-800 text-white text-[10px] font-semibold"
+                      >
+                        <span>{isId ? 'Buka Authorized Domains' : 'Open Authorized Domains'}</span>
+                      </a>
+                    )}
+                  </div>
+                )}
             </div>
           )}
 

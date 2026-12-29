@@ -6,9 +6,12 @@ import {
   computeNetworkDiff,
   createRevisionSnapshot,
   deserializePatchOps,
+  formatFirestoreCollabError,
   getActiveAssetLocks,
+  isUnauthorizedDomainErrorMessage,
   isValidCollabId,
   isValidGeoLatLng,
+  parseFirebaseAuthErrorCode,
   pickCollaboratorColor,
   RemotePresence,
   restoreNetworkFromRevision,
@@ -16,6 +19,7 @@ import {
   serializePatchOps,
   summarizeDiffOps,
 } from './cloudCollabSync';
+import { resolveFirebaseClientConfig } from '../services/firebaseCollabService';
 import { HydraulicNetwork } from './types';
 import { createDefaultOptions } from './inpParser';
 
@@ -250,5 +254,57 @@ describe('Tahap 6 — Cloud Collaboration Sync Engine', () => {
     assert.equal(isValidGeoLatLng(-6.2, 106.8), true);
     assert.equal(isValidGeoLatLng(120, 106.8), false);
     assert.equal(isValidGeoLatLng(NaN, 106.8), false);
+  });
+
+  it('decodes Firebase Auth errors and unauthorized-domain guidance for Vercel', () => {
+    assert.equal(
+      parseFirebaseAuthErrorCode('Firebase: Error (auth/unauthorized-domain).'),
+      'auth/unauthorized-domain'
+    );
+
+    const idMsg = formatFirestoreCollabError(
+      { code: 'auth/unauthorized-domain', message: 'Firebase: Error (auth/unauthorized-domain).' },
+      'id',
+      { hostname: 'indopanet.vercel.app', projectId: 'core-scene-6pd8p' }
+    );
+    assert.ok(idMsg.includes('indopanet.vercel.app'));
+    assert.ok(idMsg.includes('Authorized domains'));
+    assert.ok(idMsg.includes('core-scene-6pd8p'));
+    assert.equal(isUnauthorizedDomainErrorMessage(idMsg), true);
+
+    const popupMsg = formatFirestoreCollabError(
+      new Error('Firebase: Error (auth/popup-closed-by-user).'),
+      'en'
+    );
+    assert.ok(popupMsg.toLowerCase().includes('closed'));
+    assert.equal(isUnauthorizedDomainErrorMessage(popupMsg), false);
+  });
+
+  it('preserves default AI Studio database ID unless project ID is overridden via VITE_FIREBASE_*', () => {
+    const base = {
+      projectId: 'core-scene-6pd8p',
+      appId: '1:123:web:abc',
+      apiKey: 'AIzaTest',
+      authDomain: 'core-scene-6pd8p.firebaseapp.com',
+      firestoreDatabaseId: 'ai-studio-1e2910bd-f85e-468e-9908-6933a21a21bf',
+      storageBucket: 'core-scene-6pd8p.firebasestorage.app',
+      messagingSenderId: '123',
+    };
+
+    const sameProject = resolveFirebaseClientConfig(base, {});
+    assert.equal(sameProject.projectId, 'core-scene-6pd8p');
+    assert.equal(
+      sameProject.firestoreDatabaseId,
+      'ai-studio-1e2910bd-f85e-468e-9908-6933a21a21bf'
+    );
+
+    const customProject = resolveFirebaseClientConfig(base, {
+      VITE_FIREBASE_PROJECT_ID: 'my-vercel-proj',
+      VITE_FIREBASE_API_KEY: 'AIzaCustom',
+    });
+    assert.equal(customProject.projectId, 'my-vercel-proj');
+    assert.equal(customProject.apiKey, 'AIzaCustom');
+    assert.equal(customProject.authDomain, 'my-vercel-proj.firebaseapp.com');
+    assert.equal(customProject.firestoreDatabaseId, undefined);
   });
 });
