@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildLegendSection,
+  buildPrintHeatmapLayer,
   computeGridTicks,
   computeNetworkGeoBounds,
   computePrintHydraulicSummary,
@@ -13,6 +14,10 @@ import {
   getPaperDimensionsMm,
   getSheetPixelSize,
   pickNiceScaleDistanceMeters,
+  resolvePrintAccessorySizeMm,
+  resolvePrintCustomerRadiusMm,
+  resolvePrintLinkWidthMm,
+  resolvePrintNodeRadiusMm,
 } from './mapPrintLayout';
 import type { HydraulicNetwork, TimestepResult } from './types';
 
@@ -205,4 +210,111 @@ test('buildLegendSection and computePrintHydraulicSummary produce accurate metri
   const defCfg = createDefaultPrintConfig(net, 'id');
   assert.equal(defCfg.paperSize, 'A3');
   assert.equal(defCfg.title, 'SPAM Uji Bandung');
+  assert.equal(defCfg.showHeatmap, false);
+  assert.equal(defCfg.showHeatmapContours, true);
 });
+
+test('buildPrintHeatmapLayer generates IDW grid, Marching Squares contours, and continuous legend', () => {
+  const net = makeSampleNetwork();
+  net.nodes.J3 = { id: 'J3', type: 'junction', lat: -6.915, lng: 107.602, elevation: 728, baseDemand: 2.5 };
+  const ts: TimestepResult = {
+    timeHours: 0,
+    timeLabel: '00:00',
+    nodes: {
+      R1: { head: 785, pressure: 25, demand: -10.2, waterAge: 0, quality: 0 },
+      J1: { head: 778, pressure: 33, demand: 3.5, waterAge: 1, quality: 0 },
+      J2: { head: 772, pressure: 37, demand: 4.2, waterAge: 2, quality: 0 },
+      J3: { head: 769, pressure: 41, demand: 2.5, waterAge: 3, quality: 0 },
+    },
+    links: {
+      P1: { flow: 7.7, velocity: 0.25, unitHeadloss: 0.5, headloss: 0.4, frictionFactor: 0.02, status: 'Open' },
+      P2: { flow: 4.2, velocity: 0.24, unitHeadloss: 0.6, headloss: 0.55, frictionFactor: 0.02, status: 'Open' },
+    },
+    totalDemand: 10.2,
+    totalSupply: 10.2,
+    minPressure: 33,
+    maxPressure: 41,
+    avgPressure: 37,
+    maxVelocity: 0.25,
+    totalPumpKw: 0,
+    converged: true,
+    iterations: 3,
+    maxHeadError: 0.0001,
+  };
+
+  const baseCfg = createDefaultPrintConfig(net, 'id');
+  assert.equal(buildPrintHeatmapLayer(net, ts, baseCfg, 'id'), null);
+
+  const enabledCfg = {
+    ...baseCfg,
+    showHeatmap: true,
+    showHeatmapContours: true,
+    heatmapMetric: 'pressure' as const,
+    heatmapContourBands: 8,
+  };
+  const layer = buildPrintHeatmapLayer(net, ts, enabledCfg, 'id');
+  assert.ok(layer, 'Expected non-null print heatmap layer');
+  assert.equal(layer.grid.sampleCount, 3); // R1 excluded for pressure
+  assert.equal(layer.rgba.length, layer.grid.cols * layer.grid.rows * 4);
+  assert.ok(layer.contourSegments.length > 0, 'Expected Marching Squares contour segments');
+  assert.equal(layer.legendSection.mode, 'continuous');
+  assert.ok(layer.legendSection.title.includes('Tekanan'));
+  assert.ok(layer.legendSection.entries[0]?.label.includes('Kontur Δ'));
+
+  const noContoursLayer = buildPrintHeatmapLayer(
+    net,
+    ts,
+    { ...enabledCfg, showHeatmapContours: false },
+    'id'
+  );
+  assert.ok(noContoursLayer);
+  assert.equal(noContoursLayer.contourSegments.length, 0);
+
+  // Elevation heatmap works even without simulation timestep
+  const elevLayer = buildPrintHeatmapLayer(
+    net,
+    null,
+    { ...enabledCfg, heatmapMetric: 'elevation', heatmapRampId: 'yl-gn-bu' },
+    'en'
+  );
+  assert.ok(elevLayer);
+  assert.equal(elevLayer.grid.sampleCount, 4);
+  assert.ok(elevLayer.legendSection.title.includes('Elevation'));
+});
+
+test('resolvePrintNodeRadiusMm and resolvePrintLinkWidthMm honor size modes and scale multipliers', () => {
+  const net = makeSampleNetwork();
+  const { scale } = buildLegendSection('Tekanan', 'm', [20, 40], 'pretty', 'epanet-jet', 'id');
+
+  const smallJunc = resolvePrintNodeRadiusMm('junction', 20, 'pressure', scale, '1-20', 1);
+  const bigJunc = resolvePrintNodeRadiusMm('junction', 40, 'pressure', scale, '1-20', 1);
+  const doubledBigJunc = resolvePrintNodeRadiusMm('junction', 40, 'pressure', scale, '1-20', 2);
+  const uniformJunc = resolvePrintNodeRadiusMm('junction', 40, 'pressure', scale, 'uniform', 1);
+
+  assert.ok(bigJunc > smallJunc, 'Proportional nodeSizeMode should scale higher values larger');
+  assert.ok(Math.abs(doubledBigJunc - bigJunc * 2) < 1e-6);
+  assert.equal(uniformJunc, 1.45);
+  assert.equal(resolvePrintNodeRadiusMm('reservoir', 40, 'pressure', scale, '1-20', 1.5), 2.4 * 1.5);
+
+  const pipeSmall = net.links.P2; // diameter 150
+  const pipeBig = net.links.P1; // diameter 250
+  const wSmall = resolvePrintLinkWidthMm(pipeSmall, 0.001, 'diameter', 1);
+  const wBig = resolvePrintLinkWidthMm(pipeBig, 0.001, 'diameter', 1);
+  assert.ok(wBig > wSmall, 'Diameter link size mode should draw wider pipes thicker');
+
+  const wUniformA = resolvePrintLinkWidthMm(pipeSmall, 0.001, 'uniform', 1.5);
+  const wUniformB = resolvePrintLinkWidthMm(pipeBig, 0.001, 'uniform', 1.5);
+  assert.equal(wUniformA, wUniformB);
+
+  const wFlowLow = resolvePrintLinkWidthMm(pipeBig, 0.001, 'flow', 1, { min: 1, max: 10 }, 1, 0.2);
+  const wFlowHigh = resolvePrintLinkWidthMm(pipeBig, 0.001, 'flow', 1, { min: 1, max: 10 }, 10, 0.2);
+  assert.ok(wFlowHigh > wFlowLow, 'Flow link size mode should scale with flow magnitude');
+
+  assert.equal(resolvePrintNodeRadiusMm('reservoir', 40, 'pressure', scale, '1-20', 0.8, 2.0), 2.4 * 2.0);
+  assert.equal(resolvePrintNodeRadiusMm('tank', 40, 'pressure', scale, '1-20', 0.8, 0.5), 2.3 * 0.5);
+  assert.ok(resolvePrintCustomerRadiusMm(2.0) > resolvePrintCustomerRadiusMm(0.5));
+  assert.ok(resolvePrintAccessorySizeMm('pump', 1.8) > resolvePrintAccessorySizeMm('pump', 0.6));
+  assert.ok(resolvePrintAccessorySizeMm('valve', 1.8) > resolvePrintAccessorySizeMm('valve', 0.6));
+  assert.ok(resolvePrintAccessorySizeMm('arrow', 1.8) > resolvePrintAccessorySizeMm('arrow', 0.6));
+});
+

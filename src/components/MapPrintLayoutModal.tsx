@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronRight,
   Download,
   FileImage,
   FileText,
@@ -14,7 +16,22 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { HydraulicNetwork, TimestepResult } from '../engine/types';
+import {
+  ColorRampId,
+  HydraulicNetwork,
+  TimestepResult,
+} from '../engine/types';
+import {
+  getDefaultRampForMetric,
+  HeatmapConfig,
+  HeatmapMetric,
+  ScenarioDeltaReport,
+} from '../engine/pressureHeatmap';
+import {
+  COLOR_RAMPS,
+  resampleRampColors,
+} from '../utils/colorScales';
+import { getUnitConversion } from '../engine/units';
 import {
   createDefaultPrintConfig,
   formatScaleRatio,
@@ -34,6 +51,10 @@ import {
   MapPrintSymbology,
   renderMapPrintSheet,
 } from '../services/mapPrintExporter';
+import {
+  PrintLinkSymbologyCheckbox,
+  PrintNodeSymbologyCheckbox,
+} from './MapPrintSymbologyCheckboxes';
 
 const SAVED_KOP_DEFAULTS_KEY = 'indopanet_map_print_kop_v1';
 
@@ -87,7 +108,11 @@ export interface MapPrintLayoutModalProps {
   lang: 'id' | 'en';
   network: HydraulicNetwork;
   timestep: TimestepResult | null;
+  timesteps?: TimestepResult[];
+  initialTimestepIndex?: number;
   symbology: MapPrintSymbology;
+  heatmapConfig?: HeatmapConfig;
+  heatmapDeltaReport?: ScenarioDeltaReport | null;
   viewportBounds?: GeoBounds | null;
   onClose: () => void;
   onToast?: (msg: string, tone?: 'info' | 'success' | 'error') => void;
@@ -100,7 +125,11 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
   lang,
   network,
   timestep,
+  timesteps,
+  initialTimestepIndex = 0,
   symbology,
+  heatmapConfig,
+  heatmapDeltaReport,
   viewportBounds,
   onClose,
   onToast,
@@ -125,6 +154,23 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
   });
   const [renderError, setRenderError] = useState<string | null>(null);
   const [lastExportLabel, setLastExportLabel] = useState<string | null>(null);
+  const availableTimesteps = useMemo(
+    () => (timesteps && timesteps.length > 0 ? timesteps : timestep ? [timestep] : []),
+    [timesteps, timestep]
+  );
+  const [selectedTimestepIndex, setSelectedTimestepIndex] = useState<number>(initialTimestepIndex);
+  const activeTimestep = useMemo(() => {
+    if (availableTimesteps.length === 0) return null;
+    const clamped = Math.min(availableTimesteps.length - 1, Math.max(0, selectedTimestepIndex));
+    return availableTimesteps[clamped] ?? timestep ?? null;
+  }, [availableTimesteps, selectedTimestepIndex, timestep]);
+
+  const [printSymbology, setPrintSymbology] = useState<MapPrintSymbology>(() => symbology);
+  const [sizeAdjustmentsOpen, setSizeAdjustmentsOpen] = useState<boolean>(false);
+  const units = useMemo(
+    () => getUnitConversion(network.options.flowUnits),
+    [network.options.flowUnits]
+  );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const renderSeqRef = useRef(0);
@@ -134,12 +180,30 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
     if (!isOpen) return;
     const base = createDefaultPrintConfig(network, lang);
     const saved = loadSavedKopDefaults();
+    const maxIdx = Math.max(0, availableTimesteps.length - 1);
+    setSelectedTimestepIndex(Math.min(maxIdx, Math.max(0, initialTimestepIndex)));
+    setPrintSymbology(symbology);
+    const resolvedMetric: HeatmapMetric =
+      heatmapConfig?.metric === 'deltaPressure' && !heatmapDeltaReport
+        ? 'pressure'
+        : (heatmapConfig?.metric ?? base.heatmapMetric);
     setConfig({
       ...base,
       ...saved,
       title: base.title,
       dateText: base.dateText,
-      useCurrentTimestep: timestep !== null,
+      showNodeSymbology: symbology.nodeColorBy !== 'none',
+      showLinkSymbology: symbology.linkColorBy !== 'none',
+      useCurrentTimestep: availableTimesteps.length > 0 || timestep !== null,
+      showHeatmap: Boolean(heatmapConfig?.enabled),
+      showHeatmapContours: heatmapConfig?.showContours ?? base.showHeatmapContours,
+      heatmapMetric: resolvedMetric,
+      heatmapRampId:
+        heatmapConfig?.rampId ??
+        (heatmapConfig?.metric ? getDefaultRampForMetric(resolvedMetric) : base.heatmapRampId),
+      heatmapOpacity: heatmapConfig?.opacity ?? base.heatmapOpacity,
+      heatmapContourBands: heatmapConfig?.contourBands ?? base.heatmapContourBands,
+      heatmapRadiusFactor: heatmapConfig?.influenceRadiusFactor ?? base.heatmapRadiusFactor,
     });
     setPreviewZoom(1);
     setRenderError(null);
@@ -166,10 +230,69 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
     });
   }, []);
 
-  const symbologyKey = useMemo(() => JSON.stringify(symbology), [symbology]);
+  const updatePrintSymbology = useCallback(
+    <K extends keyof MapPrintSymbology>(key: K, val: MapPrintSymbology[K]) => {
+      setPrintSymbology((prev) => ({ ...prev, [key]: val }));
+    },
+    []
+  );
+
+  const nodePreviewColors = useMemo(() => {
+    if (
+      printSymbology.nodeRangeMode === 'manual' &&
+      printSymbology.nodeManualColors &&
+      printSymbology.nodeManualColors.length > 0
+    ) {
+      return printSymbology.nodeManualColors;
+    }
+    return resampleRampColors(
+      printSymbology.nodeRamp,
+      printSymbology.nodeClasses ?? 5,
+      Boolean(printSymbology.nodeReversed),
+      printSymbology.nodePaletteMode ?? 'continuous'
+    );
+  }, [printSymbology]);
+
+  const linkPreviewColors = useMemo(() => {
+    if (
+      printSymbology.linkRangeMode === 'manual' &&
+      printSymbology.linkManualColors &&
+      printSymbology.linkManualColors.length > 0
+    ) {
+      return printSymbology.linkManualColors;
+    }
+    return resampleRampColors(
+      printSymbology.linkRamp,
+      printSymbology.linkClasses ?? 5,
+      Boolean(printSymbology.linkReversed),
+      printSymbology.linkPaletteMode ?? 'continuous'
+    );
+  }, [printSymbology]);
+
+  const effectivePrintSymbology = useMemo<MapPrintSymbology>(
+    () => ({
+      ...printSymbology,
+      nodeColorBy: config.showNodeSymbology ? printSymbology.nodeColorBy : 'none',
+      nodeSizeMode: config.showNodeSymbology ? printSymbology.nodeSizeMode : 'uniform',
+      linkColorBy: config.showLinkSymbology ? printSymbology.linkColorBy : 'none',
+    }),
+    [printSymbology, config.showNodeSymbology, config.showLinkSymbology]
+  );
+
+  const symbologyKey = useMemo(
+    () => JSON.stringify(effectivePrintSymbology),
+    [effectivePrintSymbology]
+  );
   const viewportKey = useMemo(
     () => (viewportBounds ? JSON.stringify(viewportBounds) : ''),
     [viewportBounds]
+  );
+  const deltaKey = useMemo(
+    () =>
+      heatmapDeltaReport
+        ? `${heatmapDeltaReport.scenarioId}:${heatmapDeltaReport.timestepHours}:${heatmapDeltaReport.maxAbsDelta}`
+        : '',
+    [heatmapDeltaReport]
   );
 
   // Live debounced WYSIWYG canvas preview
@@ -183,10 +306,11 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
       try {
         const res = await renderMapPrintSheet({
           network,
-          timestep,
+          timestep: activeTimestep,
           config,
-          symbology,
+          symbology: effectivePrintSymbology,
           lang,
+          heatmapDeltaReport,
           viewportBounds,
           targetCanvas: canvasRef.current!,
           previewMaxEdgePx: 1400,
@@ -226,7 +350,7 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
 
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, network, timestep, config, symbologyKey, lang, viewportKey]);
+  }, [isOpen, network, activeTimestep, config, symbologyKey, lang, viewportKey, deltaKey]);
 
   const paperDims = useMemo(
     () => getPaperDimensionsMm(config.paperSize, config.orientation),
@@ -242,10 +366,11 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
         if (format === 'png') {
           const out = await exportMapPrintPng({
             network,
-            timestep,
+            timestep: activeTimestep,
             config,
-            symbology,
+            symbology: effectivePrintSymbology,
             lang,
+            heatmapDeltaReport,
             viewportBounds,
           });
           setLastExportLabel(out.filename);
@@ -258,10 +383,11 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
         } else {
           const out = await exportMapPrintPdf({
             network,
-            timestep,
+            timestep: activeTimestep,
             config,
-            symbology,
+            symbology: effectivePrintSymbology,
             lang,
+            heatmapDeltaReport,
             viewportBounds,
           });
           setLastExportLabel(out.filename);
@@ -285,14 +411,51 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
         setIsExporting(null);
       }
     },
-    [isExporting, network, timestep, config, symbology, lang, viewportBounds, onToast]
+    [
+      isExporting,
+      network,
+      activeTimestep,
+      config,
+      effectivePrintSymbology,
+      lang,
+      heatmapDeltaReport,
+      viewportBounds,
+      onToast,
+    ]
   );
 
   const handleResetDefaults = useCallback(() => {
     const base = createDefaultPrintConfig(network, lang);
-    setConfig({ ...base, useCurrentTimestep: timestep !== null });
+    const maxIdx = Math.max(0, availableTimesteps.length - 1);
+    setSelectedTimestepIndex(Math.min(maxIdx, Math.max(0, initialTimestepIndex)));
+    setPrintSymbology(symbology);
+    setConfig({
+      ...base,
+      showNodeSymbology: symbology.nodeColorBy !== 'none',
+      showLinkSymbology: symbology.linkColorBy !== 'none',
+      useCurrentTimestep: availableTimesteps.length > 0 || timestep !== null,
+      showHeatmap: Boolean(heatmapConfig?.enabled),
+      showHeatmapContours: heatmapConfig?.showContours ?? base.showHeatmapContours,
+      heatmapMetric:
+        heatmapConfig?.metric === 'deltaPressure' && !heatmapDeltaReport
+          ? 'pressure'
+          : (heatmapConfig?.metric ?? base.heatmapMetric),
+      heatmapRampId: heatmapConfig?.rampId ?? base.heatmapRampId,
+      heatmapOpacity: heatmapConfig?.opacity ?? base.heatmapOpacity,
+      heatmapContourBands: heatmapConfig?.contourBands ?? base.heatmapContourBands,
+      heatmapRadiusFactor: heatmapConfig?.influenceRadiusFactor ?? base.heatmapRadiusFactor,
+    });
     saveKopDefaults(base);
-  }, [network, lang, timestep]);
+  }, [
+    network,
+    lang,
+    timestep,
+    availableTimesteps.length,
+    initialTimestepIndex,
+    symbology,
+    heatmapConfig,
+    heatmapDeltaReport,
+  ]);
 
   if (!isOpen) return null;
 
@@ -765,15 +928,45 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
                         ['showLogo', lang === 'id' ? 'Logo resmi Indopanet' : 'Official Indopanet logo'],
                       ] as const
                     ).map(([key, text]) => (
-                      <label key={key} className="flex items-center gap-2.5 cursor-pointer py-0.5 text-xs text-slate-700 dark:text-slate-300">
-                        <input
-                          type="checkbox"
-                          checked={config[key]}
-                          onChange={(e) => updateConfig(key, e.target.checked)}
-                          className="rounded border-slate-300 text-[#0B6E8C] focus:ring-[#0B6E8C]"
-                        />
-                        <span>{text}</span>
-                      </label>
+                      <React.Fragment key={key}>
+                        <label className="flex items-center gap-2.5 cursor-pointer py-0.5 text-xs text-slate-700 dark:text-slate-300">
+                          <input
+                            type="checkbox"
+                            checked={config[key]}
+                            onChange={(e) => updateConfig(key, e.target.checked)}
+                            className="rounded border-slate-300 text-[#0B6E8C] focus:ring-[#0B6E8C]"
+                          />
+                          <span>{text}</span>
+                        </label>
+                        {key === 'showLegend' && (
+                          <div className="space-y-2 pt-0.5">
+                            <PrintNodeSymbologyCheckbox
+                              lang={lang}
+                              network={network}
+                              activeTimestep={activeTimestep}
+                              config={config}
+                              printSymbology={printSymbology}
+                              units={units}
+                              previewColors={nodePreviewColors}
+                              updateConfig={updateConfig}
+                              updatePrintSymbology={updatePrintSymbology}
+                              setPrintSymbology={setPrintSymbology}
+                            />
+                            <PrintLinkSymbologyCheckbox
+                              lang={lang}
+                              network={network}
+                              activeTimestep={activeTimestep}
+                              config={config}
+                              printSymbology={printSymbology}
+                              units={units}
+                              previewColors={linkPreviewColors}
+                              updateConfig={updateConfig}
+                              updatePrintSymbology={updatePrintSymbology}
+                              setPrintSymbology={setPrintSymbology}
+                            />
+                          </div>
+                        )}
+                      </React.Fragment>
                     ))}
                   </div>
 
@@ -794,27 +987,409 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
                         <input
                           type="checkbox"
                           checked={config[key]}
-                          onChange={(e) => updateConfig(key, e.target.checked)}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            updateConfig(key, checked);
+                            if (key === 'showNodeLabels' && checked && printSymbology.nodeLabelBy === 'none') {
+                              updatePrintSymbology('nodeLabelBy', 'id');
+                            }
+                            if (key === 'showLinkLabels' && checked && printSymbology.linkLabelBy === 'none') {
+                              updatePrintSymbology('linkLabelBy', 'id');
+                            }
+                          }}
                           className="rounded border-slate-300 text-[#0B6E8C] focus:ring-[#0B6E8C]"
                         />
                         <span>{text}</span>
                       </label>
                     ))}
-                    {timestep && (
+                    {availableTimesteps.length > 0 && (
+                      <div className="flex items-center justify-between gap-2 py-0.5">
+                        <label className="flex items-center gap-2.5 cursor-pointer text-xs text-slate-700 dark:text-slate-300 min-w-0">
+                          <input
+                            type="checkbox"
+                            data-testid="map-print-timestep-checkbox"
+                            checked={config.useCurrentTimestep}
+                            onChange={(e) => updateConfig('useCurrentTimestep', e.target.checked)}
+                            className="rounded border-slate-300 text-[#0B6E8C] focus:ring-[#0B6E8C] shrink-0"
+                          />
+                          <span className="truncate">
+                            {lang === 'id' ? 'Tampilkan hasil jam' : 'Include simulation step'}
+                          </span>
+                        </label>
+                        {availableTimesteps.length > 1 ? (
+                          <select
+                            aria-label={lang === 'id' ? 'Pilih jam simulasi cetak' : 'Select print simulation step'}
+                            data-testid="map-print-timestep-select"
+                            value={Math.min(availableTimesteps.length - 1, Math.max(0, selectedTimestepIndex))}
+                            onChange={(e) => {
+                              setSelectedTimestepIndex(Number(e.target.value));
+                              if (!config.useCurrentTimestep) {
+                                updateConfig('useCurrentTimestep', true);
+                              }
+                            }}
+                            className={`px-2 py-0.5 bg-white dark:bg-[#0B1220] border border-slate-200 dark:border-slate-700 rounded text-[11px] font-mono tabular-nums text-slate-800 dark:text-slate-100 shrink-0 transition-opacity ${
+                              config.useCurrentTimestep ? '' : 'opacity-65'
+                            }`}
+                          >
+                            {availableTimesteps.map((ts, idx) => (
+                              <option key={`${idx}-${ts.timeHours}`} value={idx}>
+                                {ts.timeLabel}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span className="font-mono text-[11px] tabular-nums text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 shrink-0">
+                            {activeTimestep?.timeLabel}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="pt-1 space-y-2">
                       <label className="flex items-center gap-2.5 cursor-pointer py-0.5 text-xs text-slate-700 dark:text-slate-300">
                         <input
                           type="checkbox"
-                          checked={config.useCurrentTimestep}
-                          onChange={(e) => updateConfig('useCurrentTimestep', e.target.checked)}
+                          data-testid="map-print-heatmap-checkbox"
+                          checked={config.showHeatmap}
+                          onChange={(e) => updateConfig('showHeatmap', e.target.checked)}
                           className="rounded border-slate-300 text-[#0B6E8C] focus:ring-[#0B6E8C]"
                         />
-                        <span>
-                          {lang === 'id'
-                            ? `Tampilkan hasil jam ${timestep.timeLabel}`
-                            : `Include simulation step ${timestep.timeLabel}`}
+                        <span className="font-medium">
+                          {lang === 'id' ? 'Heatmap & Kontur (IDW)' : 'Heatmap & Contours (IDW)'}
                         </span>
                       </label>
-                    )}
+
+                      {config.showHeatmap && (
+                        <div
+                          data-testid="map-print-heatmap-options"
+                          className="ml-5 pl-2.5 border-l-2 border-[#0B6E8C]/35 dark:border-cyan-500/35 space-y-2 py-0.5 text-[11px]"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="w-20 text-slate-500 dark:text-slate-400 shrink-0">
+                              {lang === 'id' ? 'Metrik' : 'Metric'}
+                            </span>
+                            <select
+                              aria-label={lang === 'id' ? 'Metrik heatmap cetak' : 'Print heatmap metric'}
+                              data-testid="map-print-heatmap-metric"
+                              value={config.heatmapMetric}
+                              onChange={(e) => {
+                                const nextMetric = e.target.value as HeatmapMetric;
+                                setConfig((prev) => ({
+                                  ...prev,
+                                  heatmapMetric: nextMetric,
+                                  heatmapRampId: getDefaultRampForMetric(nextMetric),
+                                }));
+                              }}
+                              className="flex-1 min-w-0 px-2 py-1 bg-white dark:bg-[#0B1220] border border-slate-200 dark:border-slate-700 rounded text-[11px] text-slate-800 dark:text-slate-100"
+                            >
+                              <option value="pressure">{lang === 'id' ? 'Tekanan' : 'Pressure'}</option>
+                              <option value="head">{lang === 'id' ? 'Head Hidrolik' : 'Hydraulic Head'}</option>
+                              <option value="elevation">{lang === 'id' ? 'Elevasi' : 'Elevation'}</option>
+                              <option value="waterAge">{lang === 'id' ? 'Umur Air' : 'Water Age'}</option>
+                              <option value="deltaPressure" disabled={!heatmapDeltaReport}>
+                                {lang === 'id'
+                                  ? heatmapDeltaReport
+                                    ? 'Δ Tekanan (Skenario)'
+                                    : 'Δ Tekanan (butuh skenario)'
+                                  : heatmapDeltaReport
+                                    ? 'Δ Pressure (Scenario)'
+                                    : 'Δ Pressure (needs scenario)'}
+                              </option>
+                            </select>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="w-20 text-slate-500 dark:text-slate-400 shrink-0">
+                              {lang === 'id' ? 'Palet warna' : 'Color ramp'}
+                            </span>
+                            <select
+                              aria-label={lang === 'id' ? 'Palet warna heatmap cetak' : 'Print heatmap color ramp'}
+                              value={config.heatmapRampId}
+                              onChange={(e) => updateConfig('heatmapRampId', e.target.value as ColorRampId)}
+                              className="flex-1 min-w-0 px-2 py-1 bg-white dark:bg-[#0B1220] border border-slate-200 dark:border-slate-700 rounded text-[11px] text-slate-800 dark:text-slate-100"
+                            >
+                              <option value="epanet-jet">EPANET Classic</option>
+                              <option value="viridis">Viridis</option>
+                              <option value="plasma">Plasma</option>
+                              <option value="yl-gn-bu">Yellow – Navy</option>
+                              <option value="amber-crimson">Amber – Crimson</option>
+                              <option value="diverging-rd-bu">Red – Blue (Δ)</option>
+                            </select>
+                          </div>
+
+                          <div
+                            className="h-2 w-full rounded border border-slate-200 dark:border-slate-700"
+                            style={{
+                              background: `linear-gradient(90deg, ${(
+                                COLOR_RAMPS[config.heatmapRampId]?.colors ?? COLOR_RAMPS['epanet-jet'].colors
+                              ).join(', ')})`,
+                            }}
+                          />
+
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="w-20 text-slate-500 dark:text-slate-400 shrink-0">
+                              {lang === 'id' ? 'Transparansi' : 'Opacity'}
+                            </span>
+                            <div className="flex-1 flex items-center gap-2">
+                              <input
+                                type="range"
+                                aria-label={lang === 'id' ? 'Transparansi heatmap cetak' : 'Print heatmap opacity'}
+                                min={0.15}
+                                max={0.9}
+                                step={0.05}
+                                value={config.heatmapOpacity}
+                                onChange={(e) => updateConfig('heatmapOpacity', Number(e.target.value))}
+                                className="flex-1 accent-[#0B6E8C]"
+                              />
+                              <span className="font-mono text-[10px] tabular-nums text-slate-600 dark:text-slate-300 w-7 text-right">
+                                {Math.round(config.heatmapOpacity * 100)}%
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="flex items-center gap-1.5 cursor-pointer text-slate-700 dark:text-slate-300">
+                              <input
+                                type="checkbox"
+                                data-testid="map-print-heatmap-contours-checkbox"
+                                checked={config.showHeatmapContours}
+                                onChange={(e) => updateConfig('showHeatmapContours', e.target.checked)}
+                                className="rounded border-slate-300 text-[#0B6E8C] focus:ring-[#0B6E8C]"
+                              />
+                              <span>{lang === 'id' ? 'Garis kontur (IDW)' : 'Contour lines (IDW)'}</span>
+                            </label>
+                            <select
+                              aria-label={lang === 'id' ? 'Jumlah interval kontur cetak' : 'Print contour intervals'}
+                              value={config.heatmapContourBands}
+                              disabled={!config.showHeatmapContours}
+                              onChange={(e) => updateConfig('heatmapContourBands', Number(e.target.value))}
+                              className="px-1.5 py-0.5 bg-white dark:bg-[#0B1220] border border-slate-200 dark:border-slate-700 rounded text-[10.5px] font-mono text-slate-800 dark:text-slate-100 disabled:opacity-50"
+                            >
+                              {[5, 8, 10, 12].map((b) => (
+                                <option key={b} value={b}>
+                                  {b} {lang === 'id' ? 'band' : 'bands'}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          {(!activeTimestep || !config.useCurrentTimestep) &&
+                            config.heatmapMetric !== 'elevation' &&
+                            config.heatmapMetric !== 'deltaPressure' && (
+                              <div className="p-2 rounded bg-amber-50 dark:bg-amber-950/35 border border-amber-200/80 dark:border-amber-800/50 text-[10.5px] text-amber-800 dark:text-amber-200 space-y-1">
+                                <div>
+                                  {!activeTimestep
+                                    ? lang === 'id'
+                                      ? 'Metrik ini membutuhkan hasil simulasi. Jalankan simulasi atau ganti ke Elevasi.'
+                                      : 'This metric requires simulation results. Run a simulation or switch to Elevation.'
+                                    : lang === 'id'
+                                      ? 'Centang "Tampilkan hasil jam" atau ganti metrik ke Elevasi agar heatmap tampil.'
+                                      : 'Enable "Include simulation step" or switch metric to Elevation.'}
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {activeTimestep && !config.useCurrentTimestep && (
+                                    <button
+                                      type="button"
+                                      onClick={() => updateConfig('useCurrentTimestep', true)}
+                                      className="px-1.5 py-0.5 rounded bg-amber-600 text-white font-medium hover:bg-amber-700"
+                                    >
+                                      {lang === 'id' ? 'Aktifkan hasil jam' : 'Enable step results'}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setConfig((prev) => ({
+                                        ...prev,
+                                        heatmapMetric: 'elevation',
+                                        heatmapRampId: getDefaultRampForMetric('elevation'),
+                                      }))
+                                    }
+                                    className="px-1.5 py-0.5 rounded border border-amber-400/70 bg-white/80 dark:bg-slate-900/70 text-amber-900 dark:text-amber-200 font-medium hover:bg-white"
+                                  >
+                                    {lang === 'id' ? 'Pakai Elevasi' : 'Use Elevation'}
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Penyesuaian Ukuran */}
+                  <div className="border-t border-slate-100 dark:border-slate-800 pt-3 space-y-2.5">
+                    <div data-testid="map-print-size-adjustments" className="space-y-2">
+                      <button
+                        type="button"
+                        data-testid="map-print-size-adjustments-toggle"
+                        aria-expanded={sizeAdjustmentsOpen}
+                        onClick={() => setSizeAdjustmentsOpen((v) => !v)}
+                        className="w-full flex items-center justify-between gap-2 py-1 px-1.5 -mx-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-xs text-slate-800 dark:text-slate-200"
+                      >
+                        <span className="flex items-center gap-1.5 font-medium">
+                          {sizeAdjustmentsOpen ? (
+                            <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                          )}
+                          <span>{lang === 'id' ? 'Penyesuaian Ukuran' : 'Size Adjustments'}</span>
+                        </span>
+                        <span className="font-mono text-[10px] tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                          {[
+                            config.nodeSizeScale,
+                            config.linkSizeScale,
+                            config.customerSizeScale,
+                            config.assetSizeScale,
+                            config.flowArrowScale,
+                            config.labelSizeScale,
+                          ].some((v) => Math.abs(v - 1) > 0.01)
+                            ? lang === 'id'
+                              ? 'Kustom'
+                              : 'Custom'
+                            : '100%'}
+                        </span>
+                      </button>
+
+                      {sizeAdjustmentsOpen && (
+                        <div className="ml-2 pl-2.5 border-l-2 border-[#0B6E8C]/35 dark:border-cyan-500/35 space-y-2 py-0.5 text-[11px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="w-24 text-slate-500 dark:text-slate-400 shrink-0">
+                              {lang === 'id' ? 'Node' : 'Nodes'}
+                            </span>
+                            <div className="flex-1 flex items-center gap-2">
+                              <input
+                                type="range"
+                                aria-label={lang === 'id' ? 'Skala ukuran node cetak' : 'Print node size scale'}
+                                data-testid="map-print-node-size-scale"
+                                min={0.4}
+                                max={2.6}
+                                step={0.1}
+                                value={config.nodeSizeScale}
+                                onChange={(e) => updateConfig('nodeSizeScale', Number(e.target.value))}
+                                className="flex-1 accent-[#0B6E8C]"
+                              />
+                              <span className="font-mono text-[10px] tabular-nums text-slate-600 dark:text-slate-300 w-9 text-right">
+                                {Math.round(config.nodeSizeScale * 100)}%
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="w-24 text-slate-500 dark:text-slate-400 shrink-0">
+                              {lang === 'id' ? 'Pipa / Link' : 'Links / Pipes'}
+                            </span>
+                            <div className="flex-1 flex items-center gap-2">
+                              <input
+                                type="range"
+                                aria-label={lang === 'id' ? 'Skala ketebalan tautan cetak' : 'Print link width scale'}
+                                data-testid="map-print-link-size-scale"
+                                min={0.4}
+                                max={2.6}
+                                step={0.1}
+                                value={config.linkSizeScale}
+                                onChange={(e) => updateConfig('linkSizeScale', Number(e.target.value))}
+                                className="flex-1 accent-[#0B6E8C]"
+                              />
+                              <span className="font-mono text-[10px] tabular-nums text-slate-600 dark:text-slate-300 w-9 text-right">
+                                {Math.round(config.linkSizeScale * 100)}%
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="w-24 text-slate-500 dark:text-slate-400 shrink-0">
+                              {lang === 'id' ? 'Pelanggan (SR)' : 'Customers (SR)'}
+                            </span>
+                            <div className="flex-1 flex items-center gap-2">
+                              <input
+                                type="range"
+                                aria-label={lang === 'id' ? 'Skala ukuran pelanggan SR cetak' : 'Print customer marker scale'}
+                                data-testid="map-print-customer-size-scale"
+                                min={0.4}
+                                max={2.6}
+                                step={0.1}
+                                value={config.customerSizeScale}
+                                onChange={(e) => updateConfig('customerSizeScale', Number(e.target.value))}
+                                className="flex-1 accent-[#0B6E8C]"
+                              />
+                              <span className="font-mono text-[10px] tabular-nums text-slate-600 dark:text-slate-300 w-9 text-right">
+                                {Math.round(config.customerSizeScale * 100)}%
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className="w-24 text-slate-500 dark:text-slate-400 shrink-0"
+                              title={lang === 'id' ? 'Reservoir, Tangki, Pompa, Katup & Garis Zona' : 'Reservoir, Tank, Pump, Valve & Zone border'}
+                            >
+                              {lang === 'id' ? 'Res/Tangki/Pompa' : 'Res/Tank/Pump'}
+                            </span>
+                            <div className="flex-1 flex items-center gap-2">
+                              <input
+                                type="range"
+                                aria-label={lang === 'id' ? 'Skala aset khusus cetak' : 'Print special assets scale'}
+                                data-testid="map-print-asset-size-scale"
+                                min={0.4}
+                                max={2.6}
+                                step={0.1}
+                                value={config.assetSizeScale}
+                                onChange={(e) => updateConfig('assetSizeScale', Number(e.target.value))}
+                                className="flex-1 accent-[#0B6E8C]"
+                              />
+                              <span className="font-mono text-[10px] tabular-nums text-slate-600 dark:text-slate-300 w-9 text-right">
+                                {Math.round(config.assetSizeScale * 100)}%
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="w-24 text-slate-500 dark:text-slate-400 shrink-0">
+                              {lang === 'id' ? 'Panah aliran' : 'Flow arrows'}
+                            </span>
+                            <div className="flex-1 flex items-center gap-2">
+                              <input
+                                type="range"
+                                aria-label={lang === 'id' ? 'Skala panah arah aliran cetak' : 'Print flow arrow scale'}
+                                data-testid="map-print-flow-arrow-scale"
+                                min={0.4}
+                                max={2.6}
+                                step={0.1}
+                                value={config.flowArrowScale}
+                                onChange={(e) => updateConfig('flowArrowScale', Number(e.target.value))}
+                                className="flex-1 accent-[#0B6E8C]"
+                              />
+                              <span className="font-mono text-[10px] tabular-nums text-slate-600 dark:text-slate-300 w-9 text-right">
+                                {Math.round(config.flowArrowScale * 100)}%
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="w-24 text-slate-500 dark:text-slate-400 shrink-0">
+                              {lang === 'id' ? 'Label node & pipa' : 'Map labels'}
+                            </span>
+                            <div className="flex-1 flex items-center gap-2">
+                              <input
+                                type="range"
+                                aria-label={lang === 'id' ? 'Skala ukuran label peta cetak' : 'Print map label size scale'}
+                                data-testid="map-print-label-size-scale"
+                                min={0.5}
+                                max={2.2}
+                                step={0.1}
+                                value={config.labelSizeScale}
+                                onChange={(e) => updateConfig('labelSizeScale', Number(e.target.value))}
+                                className="flex-1 accent-[#0B6E8C]"
+                              />
+                              <span className="font-mono text-[10px] tabular-nums text-slate-600 dark:text-slate-300 w-9 text-right">
+                                {Math.round(config.labelSizeScale * 100)}%
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}

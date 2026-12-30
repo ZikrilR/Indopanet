@@ -5514,6 +5514,7 @@ export default function App() {
       nodeReversed,
       nodeManualBreaks,
       nodeManualColors,
+      nodeSizeMode,
       linkColorBy,
       linkRangeMode,
       linkRamp,
@@ -5537,6 +5538,7 @@ export default function App() {
       nodeReversed,
       nodeManualBreaks,
       nodeManualColors,
+      nodeSizeMode,
       linkColorBy,
       linkRangeMode,
       linkRamp,
@@ -6938,7 +6940,11 @@ export default function App() {
             lang={lang}
             network={network}
             timestep={currentTimestep ?? null}
+            timesteps={simResult?.timesteps}
+            initialTimestepIndex={timestepIndex}
             symbology={mapPrintSymbology}
+            heatmapConfig={heatmapConfig}
+            heatmapDeltaReport={scenarioDeltaReport}
             viewportBounds={mapPrintViewportBounds}
             onClose={() => setMapPrintOpen(false)}
             onToast={(msg) => showToast(msg)}

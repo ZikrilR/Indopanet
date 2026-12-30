@@ -1,7 +1,9 @@
 import {
   HydraulicNetwork,
   LinkColorBy,
+  NetworkLink,
   NodeColorBy,
+  NodeSizeMode,
   TimestepResult,
   ColorRampId,
   SymbologyPaletteMode,
@@ -11,6 +13,7 @@ import {
   ClassifiedScale,
   classifyValueColor,
   computeClassifiedScale,
+  computeNodeRadiusPx,
   formatLegendBreak,
   LINK_COLOR_LABELS,
   NODE_COLOR_LABELS,
@@ -22,6 +25,18 @@ import {
   utmToLatLng,
 } from './utmProjection';
 import { getUnitConversion } from './units';
+import {
+  buildIdwGrid,
+  collectHeatmapSamples,
+  ContourSegment,
+  extractContourSegments,
+  getHeatmapMetricUnit,
+  HeatmapMetric,
+  IdwGrid,
+  renderIdwGridToRgba,
+  ScenarioDeltaReport,
+} from './pressureHeatmap';
+import { COLOR_RAMPS } from '../utils/colorScales';
 
 export type PrintPaperSize = 'A4' | 'A3' | 'A2';
 export type PrintOrientation = 'landscape' | 'portrait';
@@ -29,6 +44,7 @@ export type PrintTitleBlockStyle = 'sidebar' | 'bottom';
 export type PrintGridMode = 'utm' | 'wgs84' | 'none';
 export type PrintDpi = 150 | 200 | 300;
 export type PrintBackgroundMode = 'basemap' | 'white' | 'blueprint';
+export type PrintLinkSizeMode = 'diameter' | 'flow' | 'velocity' | 'uniform';
 
 export interface MapPrintConfig {
   paperSize: PrintPaperSize;
@@ -51,6 +67,8 @@ export interface MapPrintConfig {
   showNorthArrow: boolean;
   showScaleBar: boolean;
   showLegend: boolean;
+  showNodeSymbology: boolean;
+  showLinkSymbology: boolean;
   showSummary: boolean;
   showLogo: boolean;
   showNodeLabels: boolean;
@@ -59,6 +77,20 @@ export interface MapPrintConfig {
   showCustomerPoints: boolean;
   showZones: boolean;
   showAssetCounts: boolean;
+  showHeatmap: boolean;
+  showHeatmapContours: boolean;
+  heatmapMetric: HeatmapMetric;
+  heatmapRampId: ColorRampId;
+  heatmapOpacity: number;
+  heatmapContourBands: number;
+  heatmapRadiusFactor: number;
+  nodeSizeScale: number;
+  linkSizeMode: PrintLinkSizeMode;
+  linkSizeScale: number;
+  customerSizeScale: number;
+  assetSizeScale: number;
+  flowArrowScale: number;
+  labelSizeScale: number;
   useCurrentTimestep: boolean;
   fitMode: 'network' | 'viewport';
 }
@@ -793,6 +825,101 @@ export function resolveLinkPrintColor(
   return classifyValueColor(value, scale, mode);
 }
 
+/**
+ * Computes print marker radius (in paper millimeters) for a node, mirroring
+ * canvas proportional scaling (`nodeSizeMode`) multiplied by user print `nodeSizeScale`.
+ */
+export function resolvePrintNodeRadiusMm(
+  nodeType: 'junction' | 'reservoir' | 'tank',
+  metricVal: number | null,
+  nodeColorBy: NodeColorBy,
+  nodeScale: ClassifiedScale | null,
+  nodeSizeMode: NodeSizeMode | undefined,
+  nodeSizeScale: number,
+  assetSizeScale?: number
+): number {
+  const scale = Math.max(0.4, Math.min(2.6, Number.isFinite(nodeSizeScale) ? nodeSizeScale : 1));
+  const specialScale =
+    assetSizeScale !== undefined
+      ? Math.max(0.4, Math.min(2.6, Number.isFinite(assetSizeScale) ? assetSizeScale : 1))
+      : scale;
+  if (nodeType === 'reservoir') return 2.4 * specialScale;
+  if (nodeType === 'tank') return 2.3 * specialScale;
+
+  const baseMm = 1.45;
+  if (
+    nodeSizeMode &&
+    nodeSizeMode !== 'uniform' &&
+    nodeColorBy !== 'none' &&
+    nodeScale &&
+    metricVal !== null &&
+    Number.isFinite(metricVal)
+  ) {
+    const pxR = computeNodeRadiusPx(metricVal, nodeScale.min, nodeScale.max, nodeSizeMode, 5.3);
+    const factor = pxR / 5.3;
+    return Math.max(0.55, baseMm * factor * scale);
+  }
+  return baseMm * scale;
+}
+
+export function resolvePrintCustomerRadiusMm(customerSizeScale: number): number {
+  const scale = Math.max(0.4, Math.min(2.6, Number.isFinite(customerSizeScale) ? customerSizeScale : 1));
+  return 0.72 * scale;
+}
+
+export function resolvePrintAccessorySizeMm(
+  kind: 'pump' | 'valve' | 'arrow',
+  scaleFactor: number
+): number {
+  const scale = Math.max(0.4, Math.min(2.6, Number.isFinite(scaleFactor) ? scaleFactor : 1));
+  const base = kind === 'pump' ? 1.8 : kind === 'valve' ? 1.65 : 1.45;
+  return base * scale;
+}
+
+/**
+ * Computes print link stroke width (in paper millimeters) based on diameter,
+ * active flow/velocity, or uniform thickness, scaled by `linkSizeScale`.
+ */
+export function resolvePrintLinkWidthMm(
+  link: NetworkLink,
+  diamToM: number,
+  linkSizeMode: PrintLinkSizeMode | undefined,
+  linkSizeScale: number,
+  metricRange?: { min: number; max: number } | null,
+  flow?: number | null,
+  velocity?: number | null
+): number {
+  const scale = Math.max(0.4, Math.min(2.6, Number.isFinite(linkSizeScale) ? linkSizeScale : 1));
+  const mode = linkSizeMode ?? 'diameter';
+
+  let baseMm: number;
+  if (mode === 'uniform') {
+    baseMm = 0.72;
+  } else if (mode === 'flow' || mode === 'velocity') {
+    const val =
+      mode === 'flow'
+        ? flow !== null && flow !== undefined && Number.isFinite(flow)
+          ? Math.abs(flow)
+          : null
+        : velocity !== null && velocity !== undefined && Number.isFinite(velocity)
+          ? Math.abs(velocity)
+          : null;
+    if (val !== null && metricRange) {
+      const span = Math.max(1e-6, metricRange.max - metricRange.min);
+      const t = Math.max(0, Math.min(1, (val - metricRange.min) / span));
+      baseMm = 0.42 + t * 1.18;
+    } else {
+      baseMm = 0.65;
+    }
+  } else {
+    const diamMm =
+      link.type === 'pipe' || link.type === 'valve' ? link.diameter * diamToM * 1000 : 150;
+    baseMm = Math.max(0.45, Math.min(1.45, 0.35 + (diamMm / 400) * 0.85));
+  }
+
+  return Math.max(0.25, Math.min(3.8, baseMm * scale));
+}
+
 export function createDefaultPrintConfig(
   network: HydraulicNetwork,
   lang: 'id' | 'en'
@@ -830,6 +957,8 @@ export function createDefaultPrintConfig(
     showNorthArrow: true,
     showScaleBar: true,
     showLegend: true,
+    showNodeSymbology: true,
+    showLinkSymbology: true,
     showSummary: true,
     showLogo: true,
     showNodeLabels: true,
@@ -838,7 +967,133 @@ export function createDefaultPrintConfig(
     showCustomerPoints: true,
     showZones: true,
     showAssetCounts: true,
+    showHeatmap: false,
+    showHeatmapContours: true,
+    heatmapMetric: 'pressure',
+    heatmapRampId: 'epanet-jet',
+    heatmapOpacity: 0.55,
+    heatmapContourBands: 8,
+    heatmapRadiusFactor: 0.42,
+    nodeSizeScale: 1,
+    linkSizeMode: 'diameter',
+    linkSizeScale: 1,
+    customerSizeScale: 1,
+    assetSizeScale: 1,
+    flowArrowScale: 1,
+    labelSizeScale: 1,
     useCurrentTimestep: true,
     fitMode: 'network',
   };
 }
+
+export interface PrintHeatmapLayer {
+  grid: IdwGrid;
+  rgba: Uint8ClampedArray;
+  domainMin: number;
+  domainMax: number;
+  contourInterval: number;
+  contourSegments: ContourSegment[];
+  legendSection: PrintLegendSection;
+}
+
+export function getPrintHeatmapMetricTitle(
+  metric: HeatmapMetric,
+  lang: 'id' | 'en'
+): string {
+  switch (metric) {
+    case 'pressure':
+      return lang === 'en' ? 'IDW Heatmap: Pressure' : 'Heatmap IDW: Tekanan';
+    case 'head':
+      return lang === 'en' ? 'IDW Heatmap: Hydraulic Head' : 'Heatmap IDW: Head Hidrolik';
+    case 'elevation':
+      return lang === 'en' ? 'IDW Heatmap: Elevation' : 'Heatmap IDW: Elevasi';
+    case 'waterAge':
+      return lang === 'en' ? 'IDW Heatmap: Water Age' : 'Heatmap IDW: Umur Air';
+    case 'deltaPressure':
+      return lang === 'en' ? 'IDW Heatmap: Δ Pressure' : 'Heatmap IDW: Δ Tekanan';
+  }
+}
+
+/**
+ * Pure computation of the IDW heatmap raster, Marching Squares contour segments,
+ * and continuous legend section for print layout rendering & unit tests.
+ */
+export function buildPrintHeatmapLayer(
+  network: HydraulicNetwork,
+  timestep: TimestepResult | null | undefined,
+  config: MapPrintConfig,
+  lang: 'id' | 'en',
+  options?: {
+    deltaReport?: ScenarioDeltaReport | null;
+    darkMode?: boolean;
+  }
+): PrintHeatmapLayer | null {
+  if (!config.showHeatmap) return null;
+  const metric = config.heatmapMetric ?? 'pressure';
+  const deltaReport = options?.deltaReport ?? null;
+  if (metric === 'deltaPressure' && !deltaReport) return null;
+
+  const samples = collectHeatmapSamples(network, timestep, metric, deltaReport);
+  if (samples.length === 0) return null;
+
+  const grid = buildIdwGrid(samples, {
+    resolution: 180,
+    power: 2,
+    influenceRadiusFactor: config.heatmapRadiusFactor ?? 0.42,
+  });
+  if (!grid) return null;
+
+  const isDiverging = metric === 'deltaPressure';
+  const rampId = config.heatmapRampId ?? 'epanet-jet';
+  const contourBands = config.heatmapContourBands ?? 8;
+
+  const rendered = renderIdwGridToRgba(grid, rampId, {
+    divergingZeroCentered: isDiverging,
+    domainMin: isDiverging && deltaReport ? -deltaReport.maxAbsDelta : grid.min,
+    domainMax: isDiverging && deltaReport ? deltaReport.maxAbsDelta : grid.max,
+    showContours: false,
+    contourBands,
+    darkMode: Boolean(options?.darkMode),
+  });
+
+  const showContours = config.showHeatmapContours ?? true;
+  const contourSegments = showContours
+    ? extractContourSegments(grid, rendered.domainMin, rendered.domainMax, contourBands)
+    : [];
+
+  const unit = getHeatmapMetricUnit(metric, network);
+  const minTxt = formatLegendBreak(rendered.domainMin, lang);
+  const maxTxt = formatLegendBreak(rendered.domainMax, lang);
+  const maxPrefix = isDiverging && rendered.domainMax > 0 ? '+' : '';
+  const contourSuffix =
+    showContours && contourSegments.length > 0
+      ? lang === 'en'
+        ? ` · Contour Δ ${formatLegendBreak(rendered.contourInterval, lang)}`
+        : ` · Kontur Δ ${formatLegendBreak(rendered.contourInterval, lang)}`
+      : '';
+  const rampColors = COLOR_RAMPS[rampId]?.colors ?? COLOR_RAMPS['epanet-jet'].colors;
+
+  const legendSection: PrintLegendSection = {
+    title: getPrintHeatmapMetricTitle(metric, lang),
+    unit,
+    mode: 'continuous',
+    colors: [...rampColors],
+    entries: [
+      {
+        color: rampColors[0],
+        label: `${minTxt} – ${maxPrefix}${maxTxt} ${unit}${contourSuffix}`.trim(),
+      },
+    ],
+  };
+
+  return {
+    grid,
+    rgba: rendered.rgba,
+    domainMin: rendered.domainMin,
+    domainMax: rendered.domainMax,
+    contourInterval: rendered.contourInterval,
+    contourSegments,
+    legendSection,
+  };
+}
+

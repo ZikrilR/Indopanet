@@ -6,12 +6,14 @@ import {
   LinkLabelBy,
   NodeColorBy,
   NodeLabelBy,
+  NodeSizeMode,
   SymbologyPaletteMode,
   SymbologyRangeMode,
   TimestepResult,
 } from '../engine/types';
 import {
   buildLegendSection,
+  buildPrintHeatmapLayer,
   computeGridTicks,
   computeNetworkGeoBounds,
   computePrintHydraulicSummary,
@@ -25,18 +27,33 @@ import {
   getNodeMetricValue,
   getSheetPixelSize,
   MapPrintConfig,
+  PrintHeatmapLayer,
   PrintLegendSection,
   ProjectedMapWindow,
   RectMm,
   resolveEffectiveUtmZoneId,
   resolveLinkPrintColor,
   resolveNodePrintColor,
+  resolvePrintAccessorySizeMm,
+  resolvePrintCustomerRadiusMm,
+  resolvePrintLinkWidthMm,
+  resolvePrintNodeRadiusMm,
 } from '../engine/mapPrintLayout';
+import { ScenarioDeltaReport } from '../engine/pressureHeatmap';
 import { getUtmZoneInfo } from '../engine/utmProjection';
 import { getUnitConversion } from '../engine/units';
 import { formatLegendBreak } from '../utils/colorScales';
 import { INDOPANET_LOGO_SRC } from '../components/IndopanetLogo';
 import { downloadBlobFile } from './localFileService';
+import {
+  computeMapHudExclusionBoxes,
+  ObstacleBox,
+  placeLinkLabel,
+  placeNodeLabel,
+  Point2D,
+  RectBox,
+  Segment2D,
+} from '../engine/mapPrintLabels';
 
 export interface MapPrintSymbology {
   basemap: BasemapStyle;
@@ -48,6 +65,7 @@ export interface MapPrintSymbology {
   nodeReversed?: boolean;
   nodeManualBreaks?: number[];
   nodeManualColors?: string[];
+  nodeSizeMode?: NodeSizeMode;
   linkColorBy: LinkColorBy;
   linkRangeMode: SymbologyRangeMode;
   linkRamp: ColorRampId;
@@ -68,6 +86,7 @@ export interface RenderMapSheetParams {
   config: MapPrintConfig;
   symbology: MapPrintSymbology;
   lang: 'id' | 'en';
+  heatmapDeltaReport?: ScenarioDeltaReport | null;
   viewportBounds?: GeoBounds | null;
   targetCanvas?: HTMLCanvasElement;
   previewMaxEdgePx?: number;
@@ -969,19 +988,23 @@ function drawTitleBlockBottom(
   const c2X = rect.x + c1W + 3.5;
   const c2InnerW = c2W - 7;
   if (config.showLegend && legendSections.length > 0) {
-    const compactSections = legendSections.map((s) => ({
-      ...s,
-      mode: 'continuous' as SymbologyRangeMode,
-      entries: [
-        {
-          color: s.colors[0],
-          label:
-            s.entries.length > 0
-              ? `${s.entries[0].label.split('–')[0].trim()} – ${s.entries[s.entries.length - 1].label.split('–').pop()?.trim() ?? ''} ${s.unit}`
-              : '',
-        },
-      ],
-    }));
+    const compactSections = legendSections.map((s) =>
+      s.mode === 'continuous'
+        ? s
+        : {
+            ...s,
+            mode: 'continuous' as SymbologyRangeMode,
+            entries: [
+              {
+                color: s.colors[0],
+                label:
+                  s.entries.length > 0
+                    ? `${s.entries[0].label.split('–')[0].trim()} – ${s.entries[s.entries.length - 1].label.split('–').pop()?.trim() ?? ''} ${s.unit}`
+                    : '',
+              },
+            ],
+          }
+    );
     drawLegendBlock(ctx, c2X, rect.y + 3.2, c2InnerW, pxPerMm, compactSections, false, lang, rect.y + rect.h - 10);
   }
   if (config.showSummary) {
@@ -1026,6 +1049,61 @@ function drawTitleBlockBottom(
   drawMeta(c3X + third * 2, my, third - 1, lang === 'id' ? 'DISETUJUI' : 'APPROVED', config.approvedBy);
 
   ctx.restore();
+}
+
+function drawPrintHeatmapOverlay(
+  ctx: CanvasRenderingContext2D,
+  layer: PrintHeatmapLayer,
+  proj: ProjectedMapWindow,
+  pxPerMm: number,
+  opacity: number,
+  darkBackdrop: boolean
+) {
+  const { grid, rgba, contourSegments } = layer;
+  const srcCanvas = document.createElement('canvas');
+  srcCanvas.width = grid.cols;
+  srcCanvas.height = grid.rows;
+  const srcCtx = srcCanvas.getContext('2d');
+  if (!srcCtx) return;
+
+  srcCtx.putImageData(
+    new ImageData(new Uint8ClampedArray(rgba), grid.cols, grid.rows),
+    0,
+    0
+  );
+
+  const tl = proj.project(grid.bounds.north, grid.bounds.west);
+  const br = proj.project(grid.bounds.south, grid.bounds.east);
+  const destX = tl.xMm * pxPerMm;
+  const destY = tl.yMm * pxPerMm;
+  const destW = (br.xMm - tl.xMm) * pxPerMm;
+  const destH = (br.yMm - tl.yMm) * pxPerMm;
+  if (!(destW > 0 && destH > 0)) return;
+
+  ctx.save();
+  ctx.globalAlpha = Math.max(0.1, Math.min(0.95, opacity));
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(srcCanvas, destX, destY, destW, destH);
+  ctx.restore();
+
+  if (contourSegments.length > 0) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(0.75, 0.22 * pxPerMm);
+    ctx.strokeStyle = darkBackdrop
+      ? 'rgba(241, 245, 249, 0.62)'
+      : 'rgba(15, 23, 42, 0.48)';
+    ctx.beginPath();
+    for (let i = 0; i < contourSegments.length; i++) {
+      const s = contourSegments[i];
+      ctx.moveTo(destX + s.x1 * destW, destY + s.y1 * destH);
+      ctx.lineTo(destX + s.x2 * destW, destY + s.y2 * destH);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 export async function renderMapPrintSheet(
@@ -1176,6 +1254,23 @@ export async function renderMapPrintSheet(
     ctx.fillRect(mx, my, mw, mh);
   }
 
+  // 4B. IDW Heatmap & Marching Squares Contour Overlay (between basemap and pipes/nodes)
+  const heatmapLayer = buildPrintHeatmapLayer(network, timestep, config, lang, {
+    deltaReport: params.heatmapDeltaReport ?? null,
+    darkMode: darkBackdrop,
+  });
+  if (heatmapLayer) {
+    drawPrintHeatmapOverlay(
+      ctx,
+      heatmapLayer,
+      proj,
+      pxPerMm,
+      config.heatmapOpacity ?? 0.55,
+      darkBackdrop
+    );
+    legendSections.push(heatmapLayer.legendSection);
+  }
+
   // 5. Coordinate grid lines inside map frame
   const gridTicks = computeGridTicks(proj, layout.mapRect, config.showGrid, utmZoneId);
   if (gridTicks.length > 0) {
@@ -1197,6 +1292,14 @@ export async function renderMapPrintSheet(
     ctx.restore();
   }
 
+  const linkSizeMode = config.linkSizeMode ?? 'diameter';
+  const linkSizeScale = config.linkSizeScale ?? 1;
+  const nodeSizeScale = config.nodeSizeScale ?? 1;
+  const customerSizeScale = config.customerSizeScale ?? 1;
+  const assetSizeScale = config.assetSizeScale ?? 1;
+  const flowArrowScale = config.flowArrowScale ?? 1;
+  const labelSizeScale = Math.max(0.5, Math.min(2.2, config.labelSizeScale ?? 1));
+
   // 6. Zones
   if (config.showZones && network.zones && network.zones.length > 0) {
     network.zones.forEach((z) => {
@@ -1212,7 +1315,7 @@ export async function renderMapPrintSheet(
       ctx.fillStyle = `${z.color || '#0e7490'}22`;
       ctx.fill();
       ctx.strokeStyle = z.color || '#0e7490';
-      ctx.lineWidth = Math.max(0.8, 0.28 * pxPerMm);
+      ctx.lineWidth = Math.max(0.6, 0.28 * Math.max(0.65, assetSizeScale) * pxPerMm);
       ctx.setLineDash([2 * pxPerMm, 1.2 * pxPerMm]);
       ctx.stroke();
       ctx.restore();
@@ -1220,8 +1323,11 @@ export async function renderMapPrintSheet(
   }
 
   // 7. Customer Points & Dashed Service Connectors
+  const customerSoftBoxes: RectBox[] = [];
   if (config.showCustomerPoints && network.customerPoints) {
     const customers = Object.values(network.customerPoints);
+    const custR = resolvePrintCustomerRadiusMm(customerSizeScale) * pxPerMm;
+    const connWidth = Math.max(0.35, 0.14 * Math.max(0.6, customerSizeScale) * pxPerMm);
     ctx.save();
     customers.forEach((c) => {
       const cp = proj.project(c.lat, c.lng);
@@ -1229,7 +1335,7 @@ export async function renderMapPrintSheet(
         const tn = network.nodes[c.allocatedNodeId];
         const tp = proj.project(tn.lat, tn.lng);
         ctx.strokeStyle = darkBackdrop ? 'rgba(134, 239, 172, 0.45)' : 'rgba(22, 163, 74, 0.4)';
-        ctx.lineWidth = Math.max(0.45, 0.14 * pxPerMm);
+        ctx.lineWidth = connWidth;
         ctx.setLineDash([0.8 * pxPerMm, 0.8 * pxPerMm]);
         ctx.beginPath();
         ctx.moveTo(cp.xMm * pxPerMm, cp.yMm * pxPerMm);
@@ -1240,12 +1346,19 @@ export async function renderMapPrintSheet(
     ctx.setLineDash([]);
     customers.forEach((c) => {
       const cp = proj.project(c.lat, c.lng);
-      const r = 0.72 * pxPerMm;
+      const cx = cp.xMm * pxPerMm;
+      const cy = cp.yMm * pxPerMm;
       ctx.fillStyle = '#16a34a';
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(0.5, 0.14 * pxPerMm);
-      ctx.fillRect(cp.xMm * pxPerMm - r, cp.yMm * pxPerMm - r, r * 2, r * 2);
-      ctx.strokeRect(cp.xMm * pxPerMm - r, cp.yMm * pxPerMm - r, r * 2, r * 2);
+      ctx.lineWidth = Math.max(0.45, 0.14 * Math.max(0.6, customerSizeScale) * pxPerMm);
+      ctx.fillRect(cx - custR, cy - custR, custR * 2, custR * 2);
+      ctx.strokeRect(cx - custR, cy - custR, custR * 2, custR * 2);
+      customerSoftBoxes.push({
+        x1: cx - custR,
+        y1: cy - custR,
+        x2: cx + custR,
+        y2: cy + custR,
+      });
     });
     ctx.restore();
   }
@@ -1254,6 +1367,32 @@ export async function renderMapPrintSheet(
   const units = getUnitConversion(network.options.flowUnits, network.options.specificGravity);
   const labelHalo = darkBackdrop ? 'rgba(15, 23, 42, 0.9)' : 'rgba(255, 255, 255, 0.92)';
   const labelInk = darkBackdrop ? '#f8fafc' : '#0f172a';
+  const pipeSegmentsPx: Segment2D[] = [];
+  const hardObstacles: ObstacleBox[] = [];
+  const pendingLinkLabels: Array<{
+    ptsPx: Point2D[];
+    widthPx: number;
+    totalLenPx: number;
+    isPipe: boolean;
+    text: string;
+  }> = [];
+
+  let linkSizeRange: { min: number; max: number } | null = null;
+  if ((linkSizeMode === 'flow' || linkSizeMode === 'velocity') && timestep) {
+    const sizeVals = Object.keys(network.links)
+      .map((id) => {
+        const lr = timestep.links[id];
+        if (!lr) return null;
+        return Math.abs(linkSizeMode === 'flow' ? lr.flow : lr.velocity);
+      })
+      .filter((v): v is number => v !== null && Number.isFinite(v));
+    if (sizeVals.length > 0) {
+      linkSizeRange = {
+        min: Math.min(...sizeVals),
+        max: Math.max(...sizeVals),
+      };
+    }
+  }
 
   Object.values(network.links).forEach((link) => {
     const nFrom = network.nodes[link.fromNode];
@@ -1276,13 +1415,20 @@ export async function renderMapPrintSheet(
       symbology.defaultLinkColor
     );
 
-    const diamMm = link.type === 'pipe' || link.type === 'valve' ? link.diameter * units.diamToM * 1000 : 150;
-    const widthMm = Math.max(0.45, Math.min(1.45, 0.35 + (diamMm / 400) * 0.85));
+    const widthMm = resolvePrintLinkWidthMm(
+      link,
+      units.diamToM,
+      linkSizeMode,
+      linkSizeScale,
+      linkSizeRange,
+      linkRes?.flow,
+      linkRes?.velocity
+    );
 
     ctx.save();
     // Subtle contrast halo under pipe
     ctx.strokeStyle = darkBackdrop ? 'rgba(15,23,42,0.72)' : 'rgba(255,255,255,0.78)';
-    ctx.lineWidth = (widthMm + 0.36) * pxPerMm;
+    ctx.lineWidth = (widthMm + Math.max(0.24, widthMm * 0.36)) * pxPerMm;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
@@ -1327,18 +1473,30 @@ export async function renderMapPrintSheet(
       }
     }
 
+    const ptsPx: Point2D[] = pts.map((p) => ({ x: p.xMm * pxPerMm, y: p.yMm * pxPerMm }));
+    for (let i = 0; i < ptsPx.length - 1; i++) {
+      pipeSegmentsPx.push({
+        x1: ptsPx[i].x,
+        y1: ptsPx[i].y,
+        x2: ptsPx[i + 1].x,
+        y2: ptsPx[i + 1].y,
+      });
+    }
+
     // Pump / Valve symbol
     if (link.type === 'pump') {
-      const pr = 1.8 * pxPerMm;
+      const pr = resolvePrintAccessorySizeMm('pump', assetSizeScale) * pxPerMm;
+      const cx = midX * pxPerMm;
+      const cy = midY * pxPerMm;
       ctx.fillStyle = '#7c3aed';
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = Math.max(0.8, 0.25 * pxPerMm);
       ctx.beginPath();
-      ctx.arc(midX * pxPerMm, midY * pxPerMm, pr, 0, Math.PI * 2);
+      ctx.arc(cx, cy, pr, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.save();
-      ctx.translate(midX * pxPerMm, midY * pxPerMm);
+      ctx.translate(cx, cy);
       ctx.rotate(angle);
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
@@ -1348,10 +1506,13 @@ export async function renderMapPrintSheet(
       ctx.closePath();
       ctx.fill();
       ctx.restore();
+      hardObstacles.push({ x1: cx - pr, y1: cy - pr, x2: cx + pr, y2: cy + pr });
     } else if (link.type === 'valve') {
-      const vr = 1.65 * pxPerMm;
+      const vr = resolvePrintAccessorySizeMm('valve', assetSizeScale) * pxPerMm;
+      const cx = midX * pxPerMm;
+      const cy = midY * pxPerMm;
       ctx.save();
-      ctx.translate(midX * pxPerMm, midY * pxPerMm);
+      ctx.translate(cx, cy);
       ctx.rotate(angle);
       ctx.fillStyle = '#d97706';
       ctx.strokeStyle = '#ffffff';
@@ -1365,11 +1526,14 @@ export async function renderMapPrintSheet(
       ctx.fill();
       ctx.stroke();
       ctx.restore();
+      hardObstacles.push({ x1: cx - vr, y1: cy - vr, x2: cx + vr, y2: cy + vr });
     } else if (config.showFlowArrows && linkRes && Math.abs(linkRes.flow) > 1e-4 && totalLen > 7) {
       const dirAngle = linkRes.flow >= 0 ? angle : angle + Math.PI;
-      const ar = 1.45 * pxPerMm;
+      const ar = resolvePrintAccessorySizeMm('arrow', flowArrowScale) * pxPerMm;
+      const cx = midX * pxPerMm;
+      const cy = midY * pxPerMm;
       ctx.save();
-      ctx.translate(midX * pxPerMm, midY * pxPerMm);
+      ctx.translate(cx, cy);
       ctx.rotate(dirAngle);
       ctx.fillStyle = strokeColor;
       ctx.strokeStyle = '#ffffff';
@@ -1383,10 +1547,11 @@ export async function renderMapPrintSheet(
       ctx.fill();
       ctx.stroke();
       ctx.restore();
+      hardObstacles.push({ x1: cx - ar, y1: cy - ar, x2: cx + ar, y2: cy + ar });
     }
 
-    // Optional link label
-    if (config.showLinkLabels && symbology.linkLabelBy !== 'none' && totalLen > 9) {
+    // Queue link label for collision-free placement after node markers & node labels
+    if (config.showLinkLabels && symbology.linkLabelBy !== 'none' && totalLen > 5) {
       let txt = '';
       if (symbology.linkLabelBy === 'id') txt = link.id;
       else if (symbology.linkLabelBy === 'diameter' && (link.type === 'pipe' || link.type === 'valve'))
@@ -1402,28 +1567,50 @@ export async function renderMapPrintSheet(
       else txt = link.id;
 
       if (txt) {
-        ctx.font = `600 ${Math.round(1.85 * pxPerMm)}px "JetBrains Mono", ui-monospace, monospace`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'bottom';
-        ctx.lineWidth = Math.max(1.8, 0.55 * pxPerMm);
-        ctx.strokeStyle = labelHalo;
-        ctx.strokeText(txt, midX * pxPerMm, (midY - 1.3) * pxPerMm);
-        ctx.fillStyle = labelInk;
-        ctx.fillText(txt, midX * pxPerMm, (midY - 1.3) * pxPerMm);
+        pendingLinkLabels.push({
+          ptsPx,
+          widthPx: widthMm * pxPerMm,
+          totalLenPx: totalLen * pxPerMm,
+          isPipe: link.type === 'pipe',
+          text: txt,
+        });
       }
     }
 
     ctx.restore();
   });
 
+  // Register corner HUD footprints (North Arrow, Scale Bar, UTM badge) so labels never collide with them
+  let utmLabelWidthPx = 0;
+  if (config.showGrid !== 'none') {
+    ctx.save();
+    ctx.font = `600 ${Math.round(1.85 * pxPerMm)}px "JetBrains Mono", ui-monospace, monospace`;
+    utmLabelWidthPx = ctx.measureText(utmZoneLabel).width;
+    ctx.restore();
+  }
+  hardObstacles.push(
+    ...computeMapHudExclusionBoxes(
+      layout.mapRect,
+      {
+        showNorthArrow: config.showNorthArrow,
+        showScaleBar: config.showScaleBar,
+        showUtmBadge: config.showGrid !== 'none',
+        scaleBarMm: proj.scaleBarMm,
+        utmLabelWidthPx,
+      },
+      pxPerMm
+    )
+  );
+
   // 9. Nodes (Junction, Reservoir, Tank) with collision-free label placement
-  const placedLabelBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
   const sortedNodes = Object.values(network.nodes).sort((a, b) => {
     const rank = (t: string) => (t === 'reservoir' ? 0 : t === 'tank' ? 1 : 2);
     return rank(a.type) - rank(b.type);
   });
 
-  // First pass: draw node markers
+  const nodeRadiusMmMap = new Map<string, number>();
+
+  // First pass: draw node markers and register their footprints
   sortedNodes.forEach((node) => {
     const p = proj.project(node.lat, node.lng);
     const metricVal = getNodeMetricValue(network, node.id, symbology.nodeColorBy, timestep);
@@ -1434,13 +1621,23 @@ export async function renderMapPrintSheet(
       symbology.nodeRangeMode,
       symbology.defaultNodeColor
     );
+    const rMm = resolvePrintNodeRadiusMm(
+      node.type,
+      metricVal,
+      symbology.nodeColorBy,
+      nodeScale,
+      symbology.nodeSizeMode,
+      nodeSizeScale,
+      assetSizeScale
+    );
+    nodeRadiusMmMap.set(node.id, rMm);
 
     ctx.save();
     const nx = p.xMm * pxPerMm;
     const ny = p.yMm * pxPerMm;
+    const r = rMm * pxPerMm;
 
     if (node.type === 'reservoir') {
-      const r = 2.4 * pxPerMm;
       ctx.fillStyle = '#0369a1';
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = Math.max(1.0, 0.32 * pxPerMm);
@@ -1452,8 +1649,14 @@ export async function renderMapPrintSheet(
       ctx.moveTo(nx - r * 0.65, ny);
       ctx.lineTo(nx + r * 0.65, ny);
       ctx.stroke();
+      hardObstacles.push({
+        ownerId: node.id,
+        x1: nx - r,
+        y1: ny - r * 0.85,
+        x2: nx + r,
+        y2: ny + r * 0.85,
+      });
     } else if (node.type === 'tank') {
-      const r = 2.3 * pxPerMm;
       ctx.fillStyle = '#0891b2';
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = Math.max(1.0, 0.32 * pxPerMm);
@@ -1466,8 +1669,14 @@ export async function renderMapPrintSheet(
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      hardObstacles.push({
+        ownerId: node.id,
+        x1: nx - r,
+        y1: ny - r,
+        x2: nx + r,
+        y2: ny + r,
+      });
     } else {
-      const r = 1.45 * pxPerMm;
       ctx.fillStyle = fill;
       ctx.strokeStyle = darkBackdrop ? '#0f172a' : '#ffffff';
       ctx.lineWidth = Math.max(0.8, 0.28 * pxPerMm);
@@ -1475,18 +1684,32 @@ export async function renderMapPrintSheet(
       ctx.arc(nx, ny, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      hardObstacles.push({
+        ownerId: node.id,
+        x1: nx - r,
+        y1: ny - r,
+        x2: nx + r,
+        y2: ny + r,
+      });
     }
     ctx.restore();
   });
 
-  // Second pass: collision-aware node labels
+  const mapPixelBounds: RectBox = {
+    x1: mx,
+    y1: my,
+    x2: mx + mw,
+    y2: my + mh,
+  };
+
+  // Second pass: collision-aware node labels (multi-ring with leader lines on outer rings)
   if (config.showNodeLabels) {
     ctx.save();
-    const fontPx = Math.round(1.95 * pxPerMm);
+    const fontPx = Math.max(6, Math.round(1.95 * labelSizeScale * pxPerMm));
     ctx.font = `600 ${fontPx}px "Plus Jakarta Sans", system-ui, sans-serif`;
     ctx.textBaseline = 'middle';
     const boxH = fontPx * 1.15;
-    const padX = 1.2 * pxPerMm;
+    const padX = 1.05 * pxPerMm;
 
     sortedNodes.forEach((node) => {
       const p = proj.project(node.lat, node.lng);
@@ -1515,31 +1738,87 @@ export async function renderMapPrintSheet(
       }
 
       const tw = ctx.measureText(lbl).width;
-      const off = (node.type === 'junction' ? 2.1 : 2.9) * pxPerMm;
-      const candidates: Array<{ tx: number; ty: number; align: CanvasTextAlign; x1: number; x2: number; y1: number; y2: number }> = [
-        { tx: nx + off, ty: ny, align: 'left', x1: nx + off - padX, x2: nx + off + tw + padX, y1: ny - boxH / 2, y2: ny + boxH / 2 },
-        { tx: nx, ty: ny - off - boxH * 0.45, align: 'center', x1: nx - tw / 2 - padX, x2: nx + tw / 2 + padX, y1: ny - off - boxH, y2: ny - off },
-        { tx: nx, ty: ny + off + boxH * 0.45, align: 'center', x1: nx - tw / 2 - padX, x2: nx + tw / 2 + padX, y1: ny + off, y2: ny + off + boxH },
-        { tx: nx - off, ty: ny, align: 'right', x1: nx - off - tw - padX, x2: nx - off + padX, y1: ny - boxH / 2, y2: ny + boxH / 2 },
-        { tx: nx + off, ty: ny - off - boxH * 0.35, align: 'left', x1: nx + off - padX, x2: nx + off + tw + padX, y1: ny - off - boxH * 0.85, y2: ny - off + boxH * 0.15 },
-        { tx: nx + off, ty: ny + off + boxH * 0.35, align: 'left', x1: nx + off - padX, x2: nx + off + tw + padX, y1: ny + off - boxH * 0.15, y2: ny + off + boxH * 0.85 },
-      ];
+      const rMm = nodeRadiusMmMap.get(node.id) ?? (node.type === 'junction' ? 1.45 : 2.35);
+      const placed = placeNodeLabel({
+        nodeId: node.id,
+        nx,
+        ny,
+        radiusPx: rMm * pxPerMm,
+        textWidth: tw,
+        textHeight: boxH,
+        padX,
+        pxPerMm,
+        bounds: mapPixelBounds,
+        hardObstacles,
+        softObstacles: customerSoftBoxes,
+        pipeSegments: pipeSegmentsPx,
+      });
 
-      const chosen = candidates.find((c) => {
-        if (c.x1 < mx + 2 || c.x2 > mx + mw - 2 || c.y1 < my + 2 || c.y2 > my + mh - 2) return false;
-        return !placedLabelBoxes.some(
-          (b) => !(c.x2 < b.x1 || c.x1 > b.x2 || c.y2 < b.y1 || c.y1 > b.y2)
-        );
-      }) ?? candidates[0];
+      if (!placed.placed) return;
+      hardObstacles.push(placed.box);
 
-      placedLabelBoxes.push({ x1: chosen.x1, y1: chosen.y1, x2: chosen.x2, y2: chosen.y2 });
+      if (placed.usesLeader && placed.leaderFrom && placed.leaderTo) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(placed.leaderFrom.x, placed.leaderFrom.y);
+        ctx.lineTo(placed.leaderTo.x, placed.leaderTo.y);
+        ctx.strokeStyle = labelHalo;
+        ctx.lineWidth = Math.max(1.4, 0.45 * pxPerMm);
+        ctx.stroke();
+        ctx.strokeStyle = darkBackdrop ? 'rgba(226, 232, 240, 0.72)' : 'rgba(51, 65, 85, 0.65)';
+        ctx.lineWidth = Math.max(0.65, 0.18 * pxPerMm);
+        ctx.stroke();
+        ctx.restore();
+      }
 
-      ctx.textAlign = chosen.align;
+      ctx.textAlign = placed.align;
       ctx.lineWidth = Math.max(1.8, 0.6 * pxPerMm);
       ctx.strokeStyle = labelHalo;
-      ctx.strokeText(lbl, chosen.tx, chosen.ty);
+      ctx.strokeText(lbl, placed.tx, placed.ty);
       ctx.fillStyle = labelInk;
-      ctx.fillText(lbl, chosen.tx, chosen.ty);
+      ctx.fillText(lbl, placed.tx, placed.ty);
+    });
+    ctx.restore();
+  }
+
+  // 9B. Collision-aware link labels (placed longest-first in remaining clear spaces)
+  if (pendingLinkLabels.length > 0) {
+    ctx.save();
+    const linkFontPx = Math.max(6, Math.round(1.85 * labelSizeScale * pxPerMm));
+    ctx.font = `600 ${linkFontPx}px "JetBrains Mono", ui-monospace, monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const boxH = linkFontPx * 1.12;
+    const padX = 0.95 * pxPerMm;
+
+    const orderedLinks = [...pendingLinkLabels].sort((a, b) => {
+      if (a.isPipe !== b.isPipe) return a.isPipe ? -1 : 1;
+      return b.totalLenPx - a.totalLenPx;
+    });
+
+    orderedLinks.forEach((item) => {
+      const tw = ctx.measureText(item.text).width;
+      const placed = placeLinkLabel({
+        pts: item.ptsPx,
+        widthPx: item.widthPx,
+        textWidth: tw,
+        textHeight: boxH,
+        padX,
+        pxPerMm,
+        bounds: mapPixelBounds,
+        hardObstacles,
+        softObstacles: customerSoftBoxes,
+        pipeSegments: pipeSegmentsPx,
+      });
+      if (!placed.placed) return;
+      hardObstacles.push(placed.box);
+
+      ctx.lineWidth = Math.max(1.8, 0.55 * pxPerMm);
+      ctx.strokeStyle = labelHalo;
+      ctx.strokeText(item.text, placed.tx, placed.ty);
+      ctx.fillStyle = labelInk;
+      ctx.fillText(item.text, placed.tx, placed.ty);
     });
     ctx.restore();
   }
