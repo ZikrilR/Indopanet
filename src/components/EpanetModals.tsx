@@ -241,6 +241,42 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
                 </div>
               </button>
             </div>
+
+            <details className="mt-3 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-[#F8FAFC] dark:bg-[#111929]/70 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-400">
+              <summary className="cursor-pointer select-none font-medium text-slate-700 dark:text-slate-300 hover:text-[#0B6E8C] dark:hover:text-cyan-300 transition-colors">
+                {lang === 'id'
+                  ? 'Info & FAQ: Alternatif epanet.js, EPANET Web & Dukungan File .inp'
+                  : 'Info & FAQ: epanet.js Alternative, EPANET Web & .inp Support'}
+              </summary>
+              <div className="mt-2 space-y-1.5 leading-relaxed border-t border-slate-200/70 dark:border-slate-800 pt-2">
+                <p>
+                  {lang === 'id' ? (
+                    <>
+                      <strong className="text-slate-800 dark:text-slate-200">INDOPANET vs epanet.js &amp; EPANET Desktop:</strong>{' '}
+                      Jika <em>epanet.js</em> adalah pustaka JavaScript untuk developer dan EPANET desktop butuh instalasi Windows, INDOPANET hadir sebagai aplikasi <strong>EPANET web</strong> siap pakai langsung di browser.
+                    </>
+                  ) : (
+                    <>
+                      <strong className="text-slate-800 dark:text-slate-200">INDOPANET vs epanet.js &amp; EPANET Desktop:</strong>{' '}
+                      While <em>epanet.js</em> is a developer JavaScript library and EPANET desktop requires Windows installation, INDOPANET is a ready-to-use <strong>EPANET web</strong> studio in your browser.
+                    </>
+                  )}
+                </p>
+                <p>
+                  {lang === 'id' ? (
+                    <>
+                      <strong className="text-slate-800 dark:text-slate-200">Dukungan .inp &amp; EPANET 2.2 WASM:</strong>{' '}
+                      Buka dan ekspor file <code>.inp</code> serta jalankan simulasi hidrolika dan kualitas air berbasis EPANET 2.2 WASM 100% lokal di browser tanpa unggah data ke server.
+                    </>
+                  ) : (
+                    <>
+                      <strong className="text-slate-800 dark:text-slate-200">.inp &amp; EPANET 2.2 WASM Support:</strong>{' '}
+                      Import/export <code>.inp</code> models and run EPANET 2.2 WASM hydraulic &amp; water quality simulations 100% locally in your browser.
+                    </>
+                  )}
+                </p>
+              </div>
+            </details>
           </div>
 
           <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-3">
@@ -1550,6 +1586,35 @@ export const AboutLicenseModal: React.FC<{
               <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
                 {isEn ? '100% Free & Open' : 'Terbuka 100% Gratis'}
               </div>
+            </div>
+          </div>
+          <div className="p-3.5 rounded-lg bg-[#F4F7FA] dark:bg-[#090E17] border border-slate-200 dark:border-slate-800 space-y-2.5 text-[11px]">
+            <div className="font-semibold text-slate-900 dark:text-slate-100">
+              {isEn ? 'FAQ: INDOPANET Web, epanet.js & .inp Files' : 'FAQ: INDOPANET Web, epanet.js & Berkas .inp'}
+            </div>
+            <div>
+              <div className="font-medium text-slate-800 dark:text-slate-200">
+                {isEn
+                  ? 'How does INDOPANET differ from epanet.js and EPANET desktop?'
+                  : 'Apa perbedaan INDOPANET dengan epanet.js maupun EPANET desktop?'}
+              </div>
+              <p className="text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
+                {isEn
+                  ? 'epanet.js is a JavaScript library for developers, and EPANET desktop requires a Windows install. INDOPANET is a complete EPANET 2.2 browser application with GIS mapping, SRTM elevation, CAD editing, and SPAM/PDAM reports ready to use without setup.'
+                  : 'epanet.js adalah pustaka pemrograman JavaScript untuk developer, sedangkan EPANET desktop memerlukan instalasi di Windows. INDOPANET adalah aplikasi web EPANET 2.2 siap pakai dengan peta GIS, elevasi DEM SRTM, editor jaringan pipa, dan laporan SPAM/PDAM langsung di browser tanpa instalasi.'}
+              </p>
+            </div>
+            <div>
+              <div className="font-medium text-slate-800 dark:text-slate-200">
+                {isEn
+                  ? 'Does it support .inp files and local EPANET 2.2 WASM simulation?'
+                  : 'Apakah mendukung file .inp dan simulasi EPANET 2.2 WASM di browser?'}
+              </div>
+              <p className="text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
+                {isEn
+                  ? 'Yes. INDOPANET supports importing and exporting standard EPANET .inp files and executes full hydraulic (pressure, flow, headloss, DDA/PDA, HGL) and water quality (chlorine, water age, trace) simulations locally in your browser via WebAssembly (WASM).'
+                  : 'Ya. INDOPANET mendukung penuh impor dan ekspor berkas standar .inp EPANET 2.2 serta menjalankan simulasi hidrolika (tekanan, debit, headloss, DDA/PDA, HGL) dan kualitas air (sisa klorin, umur air, trace) 100% lokal di browser menggunakan WebAssembly (WASM).'}
+              </p>
             </div>
           </div>
           <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#090E17] border border-slate-200 dark:border-slate-800 font-mono text-[10px] space-y-1 text-slate-600 dark:text-slate-400">

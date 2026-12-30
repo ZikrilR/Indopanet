@@ -44,6 +44,7 @@ import {
   extractCloudProjectIdInput,
   getConnectedUserProfileSignature,
   getRegisteredTeamCount,
+  isDesktopUserAgent,
   isTeamLimitError,
   isValidGeoLatLng,
   makePatchId,
@@ -190,12 +191,23 @@ let cachedAuth: Auth | null = null;
 let cachedDb: Firestore | null = null;
 let connectionTested = false;
 let redirectResultConsumed = false;
-let redirectConsumePromise: Promise<{ user: User | null; error: unknown | null }> | null = null;
+let redirectConsumePromise: Promise<{
+  user: User | null;
+  error: unknown | null;
+  hadPendingRedirectButEmpty: boolean;
+}> | null = null;
 const connectedUserInFlight = new Map<string, Promise<void>>();
 const connectedUserSyncedSig = new Map<string, string>();
 
+const AUTH_REDIRECT_PENDING_TTL_MS = 5 * 60_000;
+
 export function getFirebaseProjectId(): string {
   return resolvedFirebaseConfig.projectId || '';
+}
+
+export function isSameOriginAuthProxyEnabled(): boolean {
+  if (typeof window === 'undefined' || !window.location?.hostname) return false;
+  return resolvedFirebaseConfig.authDomain === window.location.hostname;
 }
 
 export function isFirebaseConfigured(): boolean {
@@ -290,7 +302,16 @@ export function subscribeAuthUser(cb: (user: User | null) => void): () => void {
 
 export function hasPendingGoogleRedirect(): boolean {
   try {
-    return typeof window !== 'undefined' && window.sessionStorage.getItem(AUTH_REDIRECT_PENDING_KEY) === '1';
+    if (typeof window === 'undefined') return false;
+    if (window.sessionStorage.getItem(AUTH_REDIRECT_PENDING_KEY) === '1') return true;
+    const rawTs = window.localStorage.getItem(AUTH_REDIRECT_PENDING_KEY);
+    if (!rawTs) return false;
+    const ts = Number(rawTs);
+    if (!Number.isFinite(ts) || Date.now() - ts > AUTH_REDIRECT_PENDING_TTL_MS) {
+      window.localStorage.removeItem(AUTH_REDIRECT_PENDING_KEY);
+      return false;
+    }
+    return true;
   } catch {
     return false;
   }
@@ -300,6 +321,7 @@ export function clearPendingGoogleRedirect(): void {
   try {
     if (typeof window !== 'undefined') {
       window.sessionStorage.removeItem(AUTH_REDIRECT_PENDING_KEY);
+      window.localStorage.removeItem(AUTH_REDIRECT_PENDING_KEY);
     }
   } catch {
     // Ignore storage access errors in restricted frames
@@ -310,6 +332,7 @@ function markPendingGoogleRedirect(): void {
   try {
     if (typeof window !== 'undefined') {
       window.sessionStorage.setItem(AUTH_REDIRECT_PENDING_KEY, '1');
+      window.localStorage.setItem(AUTH_REDIRECT_PENDING_KEY, String(Date.now()));
     }
   } catch {
     // Ignore storage access errors in restricted frames
@@ -336,33 +359,48 @@ function finalizeSignedInUser(user: User): void {
 export async function consumeGoogleRedirectResult(): Promise<{
   user: User | null;
   error: unknown | null;
+  hadPendingRedirectButEmpty: boolean;
 }> {
   if (!isFirebaseConfigured()) {
     clearPendingGoogleRedirect();
-    return { user: null, error: null };
+    return { user: null, error: null, hadPendingRedirectButEmpty: false };
   }
   if (redirectResultConsumed) {
-    return { user: getFirebaseAuthSafe()?.currentUser ?? null, error: null };
+    return {
+      user: getFirebaseAuthSafe()?.currentUser ?? null,
+      error: null,
+      hadPendingRedirectButEmpty: false,
+    };
   }
   if (redirectConsumePromise) {
     return redirectConsumePromise;
   }
 
+  const wasPendingRedirect = hasPendingGoogleRedirect();
+
   redirectConsumePromise = (async () => {
     try {
       const { auth } = ensureFirebase();
       const result = await getRedirectResult(auth);
+      if (typeof auth.authStateReady === 'function') {
+        await auth.authStateReady();
+      }
+      const resolvedUser = result?.user ?? auth.currentUser ?? null;
       redirectResultConsumed = true;
       clearPendingGoogleRedirect();
-      if (result?.user) {
-        finalizeSignedInUser(result.user);
-        return { user: result.user, error: null };
+      if (resolvedUser) {
+        finalizeSignedInUser(resolvedUser);
+        return { user: resolvedUser, error: null, hadPendingRedirectButEmpty: false };
       }
-      return { user: null, error: null };
+      return {
+        user: null,
+        error: null,
+        hadPendingRedirectButEmpty: wasPendingRedirect,
+      };
     } catch (error) {
       redirectResultConsumed = true;
       clearPendingGoogleRedirect();
-      return { user: null, error };
+      return { user: null, error, hadPendingRedirectButEmpty: false };
     } finally {
       redirectConsumePromise = null;
     }
@@ -371,7 +409,9 @@ export async function consumeGoogleRedirectResult(): Promise<{
   return redirectConsumePromise;
 }
 
-export async function signInWithGoogleCollab(): Promise<User | null> {
+export async function signInWithGoogleCollab(options?: {
+  allowCrossOriginRedirect?: boolean;
+}): Promise<User | null> {
   const { auth } = ensureFirebase();
   const provider = buildGoogleProvider();
   try {
@@ -386,9 +426,15 @@ export async function signInWithGoogleCollab(): Promise<User | null> {
         ? String((err as { code: string }).code)
         : '';
     const authCode = parseFirebaseAuthErrorCode(`${codeProp} ${raw}`);
+    const canFallbackToRedirect =
+      isSameOriginAuthProxyEnabled() ||
+      !isDesktopUserAgent() ||
+      Boolean(options?.allowCrossOriginRedirect);
+
     if (
-      authCode === 'auth/popup-blocked' ||
-      authCode === 'auth/operation-not-supported-in-this-environment'
+      canFallbackToRedirect &&
+      (authCode === 'auth/popup-blocked' ||
+        authCode === 'auth/operation-not-supported-in-this-environment')
     ) {
       markPendingGoogleRedirect();
       await signInWithRedirect(auth, provider);
@@ -396,6 +442,13 @@ export async function signInWithGoogleCollab(): Promise<User | null> {
     }
     throw err;
   }
+}
+
+export async function signInWithGoogleRedirectCollab(): Promise<void> {
+  const { auth } = ensureFirebase();
+  const provider = buildGoogleProvider();
+  markPendingGoogleRedirect();
+  await signInWithRedirect(auth, provider);
 }
 
 export async function signOutCollab(): Promise<void> {

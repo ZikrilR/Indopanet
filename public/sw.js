@@ -1,4 +1,4 @@
-const CACHE_NAME = 'indopanet-app-shell-v2';
+const CACHE_NAME = 'indopanet-app-shell-v3';
 const APP_SHELL_URLS = [
   './',
   './index.html',
@@ -46,7 +46,10 @@ self.addEventListener('fetch', (event) => {
     url.pathname.includes('/node_modules/') ||
     url.pathname.endsWith('.ts') ||
     url.pathname.endsWith('.tsx') ||
-    url.pathname.endsWith('/sw.js')
+    url.pathname.endsWith('/sw.js') ||
+    url.searchParams.has('code') ||
+    url.searchParams.has('state') ||
+    url.searchParams.has('apiKey')
   ) {
     return;
   }

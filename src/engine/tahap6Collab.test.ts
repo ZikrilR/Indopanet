@@ -8,6 +8,9 @@ import {
   deserializePatchOps,
   formatFirestoreCollabError,
   getActiveAssetLocks,
+  isDesktopUserAgent,
+  isPopupBlockedErrorMessage,
+  isRedirectSessionLostErrorMessage,
   isUnauthorizedDomainErrorMessage,
   isValidCollabId,
   isValidGeoLatLng,
@@ -306,5 +309,34 @@ describe('Tahap 6 — Cloud Collaboration Sync Engine', () => {
     assert.equal(customProject.apiKey, 'AIzaCustom');
     assert.equal(customProject.authDomain, 'my-vercel-proj.firebaseapp.com');
     assert.equal(customProject.firestoreDatabaseId, undefined);
+  });
+
+  it('distinguishes desktop browsers and surfaces PC popup-blocked / redirect-session-lost diagnostics', () => {
+    assert.equal(
+      isDesktopUserAgent(
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36'
+      ),
+      true
+    );
+    assert.equal(
+      isDesktopUserAgent(
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36'
+      ),
+      false
+    );
+    assert.equal(
+      isDesktopUserAgent(
+        'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'
+      ),
+      false
+    );
+
+    const popupBlockedId = formatFirestoreCollabError({ code: 'auth/popup-blocked' }, 'id');
+    assert.equal(isPopupBlockedErrorMessage(popupBlockedId), true);
+    assert.ok(popupBlockedId.includes('Storage Partitioning'));
+
+    const redirectLostId = formatFirestoreCollabError({ code: 'auth/redirect-session-lost' }, 'id');
+    assert.equal(isRedirectSessionLostErrorMessage(redirectLostId), true);
+    assert.ok(redirectLostId.includes('Popup'));
   });
 });

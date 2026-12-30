@@ -982,6 +982,40 @@ export function isUnauthorizedDomainErrorMessage(msg: string | null | undefined)
   );
 }
 
+export function isDesktopUserAgent(userAgent?: string): boolean {
+  const ua =
+    typeof userAgent === 'string'
+      ? userAgent
+      : typeof globalThis !== 'undefined' &&
+          'navigator' in globalThis &&
+          typeof (globalThis as { navigator?: { userAgent?: string } }).navigator?.userAgent ===
+            'string'
+        ? (globalThis as { navigator: { userAgent: string } }).navigator.userAgent
+        : '';
+  if (!ua) return true;
+  return !/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+}
+
+export function isPopupBlockedErrorMessage(msg: string | null | undefined): boolean {
+  if (!msg) return false;
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes('auth/popup-blocked') ||
+    lower.includes('popup login google diblokir') ||
+    lower.includes('popup was blocked')
+  );
+}
+
+export function isRedirectSessionLostErrorMessage(msg: string | null | undefined): boolean {
+  if (!msg) return false;
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes('auth/redirect-session-lost') ||
+    lower.includes('storage partitioning') ||
+    lower.includes('kembali dari google tanpa sesi')
+  );
+}
+
 export function formatFirestoreCollabError(
   error: unknown,
   lang: 'id' | 'en',
@@ -1025,8 +1059,12 @@ export function formatFirestoreCollabError(
           : `Domain "${activeHost || 'this host'}" is not listed in Firebase Authorized domains${projectHint}. Add this domain under Firebase Console → Authentication → Settings → Authorized domains to enable Google Sign-In on Vercel.`;
       case 'auth/popup-blocked':
         return lang === 'id'
-          ? 'Popup login Google diblokir oleh browser. Mengalihkan ke mode redirect atau izinkan popup untuk situs ini.'
-          : 'Google sign-in popup was blocked by the browser. Switching to redirect or allow popups for this site.';
+          ? 'Popup login Google diblokir oleh browser. Izinkan pop-up untuk situs ini lalu klik Masuk Google lagi (di browser PC, mode redirect lintas-domain diblokir oleh Storage Partitioning).'
+          : 'Google sign-in popup was blocked by the browser. Allow pop-ups for this site and click Sign in with Google again (desktop browsers block cross-origin redirect tokens via Storage Partitioning).';
+      case 'auth/redirect-session-lost':
+        return lang === 'id'
+          ? 'Login redirect kembali dari Google tanpa sesi karena browser PC memblokir penyimpanan lintas-domain (Storage Partitioning). Izinkan pop-up pada browser lalu klik "Masuk Google (Popup)" di bawah.'
+          : 'Google redirect returned without an active session because your desktop browser blocked cross-origin storage (Storage Partitioning). Allow pop-ups in your browser and click "Sign in with Google (Popup)" below.';
       case 'auth/popup-closed-by-user':
       case 'auth/cancelled-popup-request':
       case 'auth/redirect-cancelled-by-user':
@@ -1035,8 +1073,8 @@ export function formatFirestoreCollabError(
           : 'The Google sign-in window was closed before completion. Please try signing in again.';
       case 'auth/operation-not-supported-in-this-environment':
         return lang === 'id'
-          ? 'Browser atau konteks saat ini tidak mendukung popup login. Coba gunakan mode redirect atau buka langsung di tab browser utama.'
-          : 'Popup login is not supported in this browser environment. Try redirect mode or open in a standard browser tab.';
+          ? 'Browser atau konteks saat ini tidak mendukung popup login. Buka langsung di tab browser utama atau izinkan pop-up.'
+          : 'Popup login is not supported in this browser environment. Open in a standard browser tab or allow pop-ups.';
       case 'auth/operation-not-allowed':
         return lang === 'id'
           ? `Penyedia login Google belum diaktifkan pada proyek Firebase${projectHint}. Aktifkan Google Sign-In di Firebase Console → Authentication → Sign-in method.`

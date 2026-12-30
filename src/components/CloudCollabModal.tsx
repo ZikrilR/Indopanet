@@ -38,6 +38,8 @@ import {
   getCollaboratorOnlineStatus,
   getRegisteredTeamCount,
   getTeamLimitReachedMessage,
+  isPopupBlockedErrorMessage,
+  isRedirectSessionLostErrorMessage,
   isUnauthorizedDomainErrorMessage,
   MAX_COLLAB_TEAM_SIZE,
   mergeCollaboratorAccessRows,
@@ -122,6 +124,7 @@ export interface CloudCollabModalProps {
   selectedAssetId: string | null;
   errorMessage: string | null;
   onSignIn: () => void;
+  onSignInRedirect?: () => void;
   onSignOut: () => void;
   onToggleAutoSync: (enabled: boolean) => void;
   onToggleLiveCursor: (enabled: boolean) => void;
@@ -188,6 +191,7 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
   selectedAssetId,
   errorMessage,
   onSignIn,
+  onSignInRedirect,
   onSignOut,
   onToggleAutoSync,
   onToggleLiveCursor,
@@ -433,6 +437,33 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
                       >
                         <span>{isId ? 'Buka Authorized Domains' : 'Open Authorized Domains'}</span>
                       </a>
+                    )}
+                  </div>
+                )}
+              {(isPopupBlockedErrorMessage(errorMessage) ||
+                isRedirectSessionLostErrorMessage(errorMessage)) &&
+                !user && (
+                  <div className="pt-1.5 border-t border-rose-200/80 dark:border-rose-800/60 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={!firebaseAvailable || authBusy}
+                      onClick={onSignIn}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0B6E8C] hover:bg-[#0B5E75] text-white dark:bg-cyan-500 dark:text-slate-950 text-[10px] font-semibold disabled:opacity-50"
+                    >
+                      <LogIn className="w-3 h-3" />
+                      <span>
+                        {isId ? 'Masuk Google (Popup)' : 'Sign in with Google (Popup)'}
+                      </span>
+                    </button>
+                    {onSignInRedirect && isPopupBlockedErrorMessage(errorMessage) && (
+                      <button
+                        type="button"
+                        disabled={!firebaseAvailable || authBusy}
+                        onClick={onSignInRedirect}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded border border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900 hover:bg-rose-100/70 dark:hover:bg-rose-900/40 text-[10px] font-medium disabled:opacity-50"
+                      >
+                        <span>{isId ? 'Coba Mode Redirect' : 'Try Redirect Mode'}</span>
+                      </button>
                     )}
                   </div>
                 )}

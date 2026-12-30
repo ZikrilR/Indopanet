@@ -129,6 +129,7 @@ import {
   setCloudProjectPublic,
   setSpatialCommentStatus,
   signInWithGoogleCollab,
+  signInWithGoogleRedirectCollab,
   signOutCollab,
   subscribeAuthUser,
   subscribeConnectedUsers,
@@ -4224,7 +4225,7 @@ export default function App() {
     let cancelled = false;
     setCloudCollabOpen(true);
     setCloudAuthBusy(true);
-    void consumeGoogleRedirectResult().then(({ user, error }) => {
+    void consumeGoogleRedirectResult().then(({ user, error, hadPendingRedirectButEmpty }) => {
       if (cancelled) return;
       setCloudAuthBusy(false);
       if (user) {
@@ -4233,6 +4234,14 @@ export default function App() {
       } else if (error) {
         setCloudError(
           formatFirestoreCollabError(error, lang, { projectId: cloudFirebaseProjectId })
+        );
+      } else if (hadPendingRedirectButEmpty) {
+        setCloudError(
+          formatFirestoreCollabError(
+            { code: 'auth/redirect-session-lost' },
+            lang,
+            { projectId: cloudFirebaseProjectId }
+          )
         );
       }
     });
@@ -4245,13 +4254,21 @@ export default function App() {
     if (!cloudCollabOpen || cloudAuthInitRef.current || !cloudFirebaseReady) return;
     cloudAuthInitRef.current = true;
     void testCloudConnection();
-    void consumeGoogleRedirectResult().then(({ user, error }) => {
+    void consumeGoogleRedirectResult().then(({ user, error, hadPendingRedirectButEmpty }) => {
       if (user) {
         setCloudUser(user);
         setCloudError(null);
       } else if (error) {
         setCloudError(
           formatFirestoreCollabError(error, lang, { projectId: cloudFirebaseProjectId })
+        );
+      } else if (hadPendingRedirectButEmpty) {
+        setCloudError(
+          formatFirestoreCollabError(
+            { code: 'auth/redirect-session-lost' },
+            lang,
+            { projectId: cloudFirebaseProjectId }
+          )
         );
       }
     });
@@ -7069,6 +7086,18 @@ export default function App() {
               formatFirestoreCollabError(err, lang, { projectId: cloudFirebaseProjectId })
             );
           } finally {
+            setCloudAuthBusy(false);
+          }
+        }}
+        onSignInRedirect={async () => {
+          setCloudAuthBusy(true);
+          setCloudError(null);
+          try {
+            await signInWithGoogleRedirectCollab();
+          } catch (err) {
+            setCloudError(
+              formatFirestoreCollabError(err, lang, { projectId: cloudFirebaseProjectId })
+            );
             setCloudAuthBusy(false);
           }
         }}

@@ -3,17 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Indopanet — Simulasi Hidrolika EPANET 2.2 Indonesia</title>
+    <title>INDOPANET - Alternatif epanet.js &amp; Pemodelan Hidrolika EPANET 2.2 di Browser</title>
     <meta
       name="description"
-      content="Modelkan dan simulasikan jaringan air minum Indonesia dengan EPANET 2.2 WASM, DEM SRTM, peta GIS, dan ekspor laporan. Gratis & 100% lokal di browser."
+      content="INDOPANET adalah aplikasi pemodelan hidrolika dan kualitas air berbasis web (EPANET 2.2 WASM) yang berjalan 100% lokal di browser tanpa instalasi. Alternatif epanet.js untuk analisis jaringan pipa air minum (.inp)."
     />
     <meta
       name="keywords"
-      content="Indopanet, EPANET Indonesia, simulasi hidrolika, jaringan air minum, PDAM, SPAM, pipa air bersih, analisis tekanan pipa, EPANET 2.2 WASM, GIS air minum, DEM SRTM Indonesia, software pipa air"
+      content="INDOPANET, epanet.js, alternatif epanet.js, EPANET web, EPANET 2.2 browser, EPANET 2.2 WASM, file .inp, EPANET Indonesia, simulasi hidrolika, kualitas air, jaringan air minum, PDAM, SPAM, pipa air bersih, analisis tekanan pipa, GIS air minum, DEM SRTM Indonesia"
     />
     <meta name="author" content="ZeecDev" />
-    <meta name="application-name" content="Indopanet" />
+    <meta name="application-name" content="INDOPANET" />
     <meta
       name="robots"
       content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
@@ -31,68 +31,45 @@
 
     <!-- OpenGraph Social Cards (WhatsApp, Facebook, LinkedIn, Telegram) -->
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Indopanet" />
+    <meta property="og:site_name" content="INDOPANET" />
     <meta property="og:locale" content="id_ID" />
-    <meta property="og:title" content="Indopanet — Simulasi Hidrolika EPANET 2.2 Indonesia" />
+    <meta
+      property="og:title"
+      content="INDOPANET - Alternatif epanet.js &amp; Pemodelan Hidrolika EPANET 2.2 di Browser"
+    />
     <meta
       property="og:description"
-      content="Modelkan dan simulasikan jaringan air minum Indonesia dengan EPANET 2.2 WASM, DEM SRTM, peta GIS, dan ekspor laporan. Gratis & 100% lokal di browser."
+      content="INDOPANET adalah aplikasi pemodelan hidrolika dan kualitas air berbasis web (EPANET 2.2 WASM) yang berjalan 100% lokal di browser tanpa instalasi. Alternatif epanet.js untuk analisis jaringan pipa air minum (.inp)."
     />
-    <meta property="og:image" content="./images/og-indopanet.jpg" />
+    <meta property="og:url" content="https://indopanet.vercel.app/" />
+    <meta property="og:image" content="https://indopanet.vercel.app/images/og-indopanet.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Indopanet — Simulasi Hidrolika EPANET 2.2 Indonesia dengan Peta GIS dan DEMNAS/SRTM"
+      content="INDOPANET — Alternatif epanet.js &amp; Pemodelan Hidrolika EPANET 2.2 WASM di Browser"
     />
 
     <!-- Twitter / X Cards -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Indopanet — Simulasi Hidrolika EPANET 2.2 Indonesia" />
+    <meta
+      name="twitter:title"
+      content="INDOPANET - Alternatif epanet.js &amp; Pemodelan Hidrolika EPANET 2.2 di Browser"
+    />
     <meta
       name="twitter:description"
-      content="Modelkan dan simulasikan jaringan air minum Indonesia dengan EPANET 2.2 WASM, DEM SRTM, peta GIS, dan ekspor laporan. Gratis & 100% lokal di browser."
+      content="INDOPANET adalah aplikasi pemodelan hidrolika dan kualitas air berbasis web (EPANET 2.2 WASM) yang berjalan 100% lokal di browser tanpa instalasi. Alternatif epanet.js untuk analisis jaringan pipa air minum (.inp)."
     />
-    <meta name="twitter:image" content="./images/og-indopanet.jpg" />
+    <meta name="twitter:image" content="https://indopanet.vercel.app/images/og-indopanet.jpg" />
     <meta
       name="twitter:image:alt"
-      content="Indopanet — Simulasi Hidrolika EPANET 2.2 Indonesia dengan Peta GIS dan DEMNAS/SRTM"
+      content="INDOPANET — Alternatif epanet.js &amp; Pemodelan Hidrolika EPANET 2.2 WASM di Browser"
     />
 
-    <!-- Canonical, hreflang id-ID, og:url & absolute image URL resolver -->
-    <script>
-      (function () {
-        try {
-          var origin = window.location.origin;
-          var canonicalUrl = origin + window.location.pathname;
-          var head = document.head;
-          if (!head || !origin || origin === 'null') return;
-
-          var canonical = document.createElement('link');
-          canonical.rel = 'canonical';
-          canonical.href = canonicalUrl;
-          head.appendChild(canonical);
-
-          var altId = document.createElement('link');
-          altId.rel = 'alternate';
-          altId.hreflang = 'id-ID';
-          altId.href = canonicalUrl;
-          head.appendChild(altId);
-
-          var ogUrl = document.createElement('meta');
-          ogUrl.setAttribute('property', 'og:url');
-          ogUrl.content = canonicalUrl;
-          head.appendChild(ogUrl);
-
-          var absImg = new URL('./images/og-indopanet.jpg', canonicalUrl).href;
-          var ogImg = head.querySelector('meta[property="og:image"]');
-          if (ogImg) ogImg.content = absImg;
-          var twImg = head.querySelector('meta[name="twitter:image"]');
-          if (twImg) twImg.content = absImg;
-        } catch (e) {}
-      })();
-    </script>
+    <!-- Canonical & hreflang id-ID -->
+    <link rel="canonical" href="https://indopanet.vercel.app/" />
+    <link rel="alternate" hreflang="id-ID" href="https://indopanet.vercel.app/" />
 
     <!-- Schema.org Structured Data (JSON-LD) -->
     <script type="application/ld+json">
@@ -100,14 +77,31 @@
         "@context": "https://schema.org",
         "@graph": [
           {
-            "@type": "WebApplication",
-            "name": "Indopanet",
-            "alternateName": "Indopanet EPANET 2.2 Indonesia",
+            "@type": "SoftwareApplication",
+            "name": "INDOPANET",
+            "url": "https://indopanet.vercel.app/",
+            "alternateName": [
+              "Indopanet",
+              "INDOPANET EPANET 2.2 Web",
+              "Alternatif epanet.js di Browser"
+            ],
             "applicationCategory": "EngineeringApplication",
-            "operatingSystem": "All",
-            "inLanguage": "id-ID",
+            "applicationSubCategory": "Hydraulic & Water Distribution Network Modeling (EPANET 2.2 WebAssembly)",
+            "operatingSystem": "Web Browser (Windows, macOS, Linux, Android, iOS)",
+            "softwareRequirements": "Browser modern dengan dukungan WebAssembly (WASM)",
+            "inLanguage": ["id-ID", "en"],
             "isAccessibleForFree": true,
-            "description": "Modelkan dan simulasikan jaringan distribusi air minum Indonesia dengan EPANET 2.2 WASM, DEM SRTM/DEMNAS, peta GIS, dan ekspor laporan. Gratis & 100% lokal di browser.",
+            "description": "INDOPANET adalah aplikasi web gratis untuk pemodelan hidrolika dan kualitas air EPANET 2.2 berbasis WebAssembly (WASM) yang berjalan 100% lokal-pertama (local-first) di browser tanpa instalasi. Alternatif siap pakai untuk epanet.js dengan editor peta GIS, impor/ekspor file .inp, elevasi DEM SRTM, dan pelaporan SPAM/PDAM.",
+            "keywords": [
+              "INDOPANET",
+              "epanet.js",
+              "alternatif epanet.js",
+              "EPANET web",
+              "EPANET 2.2 browser",
+              "EPANET 2.2 WASM",
+              "file .inp",
+              "local-first hydraulic modeling"
+            ],
             "areaServed": {
               "@type": "Country",
               "name": "Indonesia",
@@ -115,7 +109,7 @@
             },
             "audience": {
               "@type": "Audience",
-              "audienceType": "Insinyur Air Minum, PDAM, SPAM, Konsultan Teknik, Mahasiswa Teknik Lingkungan & Sipil Indonesia"
+              "audienceType": "Insinyur Air Minum, PDAM, SPAM, Konsultan Teknik, Peneliti, Mahasiswa Teknik Lingkungan & Sipil"
             },
             "author": {
               "@type": "Organization",
@@ -128,11 +122,11 @@
               "priceCurrency": "IDR"
             },
             "featureList": [
-              "Simulasi hidrolika dan kualitas air berbasis EPANET 2.2 WASM langsung di browser",
-              "Integrasi elevasi DEMNAS/SRTM Indonesia dan proyeksi koordinat WGS84 / UTM",
-              "Peta GIS interaktif, profil ketinggian (HGL), heatmap tekanan, dan edit simpul pipa",
-              "Audit standar SPAM/PDAM, perbandingan skenario, dan analisis keandalan jaringan",
-              "Impor dan ekspor berkas INP, GeoJSON, DXF, KML/KMZ, Excel, dan laporan PDF"
+              "Alternatif siap pakai untuk epanet.js dengan antarmuka studio GIS dan CAD lengkap di browser",
+              "Mesin simulasi hidrolika dan kualitas air resmi US EPA EPANET 2.2 WebAssembly (WASM) 100% lokal (local-first)",
+              "Impor dan ekspor penuh berkas standar EPANET (.inp) beserta georeferensi WGS84 / UTM Indonesia",
+              "Integrasi elevasi DEM SRTM/DEMNAS, profil ketinggian (HGL), peta tekanan, dan audit standar SPAM/PDAM",
+              "Ekspor GeoJSON, Shapefile, DXF, KML/KMZ, Excel, dan laporan PDF langsung dari browser tanpa instalasi"
             ]
           },
           {
@@ -141,26 +135,26 @@
             "mainEntity": [
               {
                 "@type": "Question",
-                "name": "Apa itu Indopanet?",
+                "name": "Apa itu INDOPANET dan apa perbedaannya dengan epanet.js maupun EPANET desktop?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Indopanet adalah aplikasi web dan PWA buatan ZeecDev untuk pemodelan serta simulasi hidrolika dan kualitas air jaringan distribusi air minum wilayah Indonesia berbasis EPANET 2.2 WASM."
+                  "text": "INDOPANET adalah aplikasi web pemodelan jaringan distribusi air minum berbasis EPANET 2.2 WASM yang siap pakai langsung di browser. Berbeda dengan epanet.js yang merupakan pustaka/library pemrograman JavaScript untuk developer, INDOPANET menyediakan antarmuka visual GIS/CAD lengkap. Berbeda pula dengan EPANET desktop yang memerlukan instalasi di Windows, INDOPANET berjalan lintas platform di browser tanpa instalasi."
                 }
               },
               {
                 "@type": "Question",
-                "name": "Apakah Indopanet gratis dan mendukung data lokal?",
+                "name": "Apakah INDOPANET mendukung file .inp dan simulasi EPANET 2.2 WASM langsung di browser?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Ya, Indopanet gratis di bawah lisensi MIT dan bekerja 100% lokal di browser tanpa wajib login atau mengunggah data jaringan ke server eksternal."
+                  "text": "Ya. INDOPANET mendukung penuh impor dan ekspor file .inp standar EPANET 2.2 serta menjalankan simulasi hidrolika (tekanan, debit, headloss, DDA/PDA, HGL) dan kualitas air (sisa klorin, umur air, trace) langsung di browser menggunakan WebAssembly (WASM)."
                 }
               },
               {
                 "@type": "Question",
-                "name": "Format file dan elevasi apa saja yang didukung Indopanet?",
+                "name": "Apakah INDOPANET gratis dan berjalan lokal di browser?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Indopanet mendukung impor/ekspor EPANET (.inp), GeoJSON, DXF, KML/KMZ, Excel, dan PDF, serta mendukung sinkronisasi elevasi DEMNAS/SRTM Indonesia dengan proyeksi WGS84 dan UTM."
+                  "text": "Ya, INDOPANET gratis di bawah lisensi MIT dan bekerja secara local-first 100% di browser tanpa wajib login atau mengunggah model jaringan pipa ke server eksternal."
                 }
               }
             ]
@@ -173,7 +167,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="Indopanet" />
+    <meta name="apple-mobile-web-app-title" content="INDOPANET" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link
       rel="icon"
@@ -194,10 +188,13 @@
   </head>
   <body class="bg-[#F4F7FA] text-slate-900 dark:bg-[#070B12] dark:text-slate-100 antialiased selection:bg-cyan-600/20 selection:text-cyan-800 dark:selection:text-cyan-300">
     <noscript>
-      <main style="max-width:720px;margin:0 auto;padding:32px 20px;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;line-height:1.6;">
-        <h1>Indopanet — Simulasi Hidrolika EPANET 2.2 Indonesia</h1>
-        <p>Indopanet adalah aplikasi pemodelan dan simulasi hidrolika serta kualitas air jaringan distribusi air minum untuk wilayah Indonesia berbasis EPANET 2.2 WASM, DEM SRTM/DEMNAS, dan peta GIS interaktif.</p>
-        <p>Aktifkan JavaScript di browser Anda untuk menjalankan simulasi tekanan, aliran, profil HGL, audit SPAM/PDAM, serta impor dan ekspor berkas INP, GeoJSON, DXF, KML/KMZ, Excel, dan PDF secara lokal.</p>
+      <main style="max-width:760px;margin:0 auto;padding:32px 20px;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;line-height:1.6;">
+        <h1>INDOPANET — Alternatif epanet.js &amp; Pemodelan Hidrolika EPANET 2.2 di Browser</h1>
+        <p>INDOPANET adalah aplikasi web gratis untuk pemodelan hidrolika dan kualitas air jaringan pipa air minum berbasis <strong>EPANET 2.2 WebAssembly (WASM)</strong> yang berjalan 100% lokal di browser (local-first) tanpa instalasi.</p>
+        <h2>Perbedaan INDOPANET dengan epanet.js dan EPANET Desktop</h2>
+        <p>Jika <strong>epanet.js</strong> merupakan library kode JavaScript bagi pengembang perangkat lunak dan EPANET desktop memerlukan instalasi aplikasi Windows, INDOPANET hadir sebagai studio EPANET web siap pakai dengan peta GIS, elevasi DEM SRTM, serta alat gambar dan pelaporan langsung di browser Anda.</p>
+        <h2>Dukungan File .inp &amp; Simulasi EPANET 2.2 WASM</h2>
+        <p>Aktifkan JavaScript di browser Anda untuk membuka maupun mengekspor file <strong>.inp</strong>, menjalankan simulasi hidrolika dan kualitas air EPANET 2.2 WASM secara lokal, melihat profil HGL, audit SPAM/PDAM, serta ekspor ke GeoJSON, DXF, KML/KMZ, Excel, dan PDF.</p>
       </main>
     </noscript>
     <div id="root"></div>
