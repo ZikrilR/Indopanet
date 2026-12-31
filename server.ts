@@ -144,6 +144,11 @@ async function startServer() {
   const chatRateBuckets = new Map<string, number[]>();
 
   app.post('/api/agent/chat', async (req: Request, res: Response) => {
+    if (req.headers['x-requested-with'] !== 'Indopanet') {
+      res.status(403).json({ error: 'Missing required client header.' });
+      return;
+    }
+
     const now = Date.now();
     const clientIp =
       (typeof req.headers['x-forwarded-for'] === 'string'
@@ -254,12 +259,17 @@ async function startServer() {
     const baseUrl = resolvePublicBaseUrl(req);
     const loc = baseUrl ? `${baseUrl}/` : '/';
     const lastmod = new Date().toISOString().slice(0, 10);
+    const escapedLoc = loc
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
-    <loc>${loc.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</loc>
-    <xhtml:link rel="alternate" hreflang="id-ID" href="${loc.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}" />
+    <loc>${escapedLoc}</loc>
+    <xhtml:link rel="alternate" hreflang="id-ID" href="${escapedLoc}" />
     <lastmod>${lastmod}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
@@ -276,6 +286,9 @@ async function startServer() {
 
   if (isProd) {
     app.use((req: Request, res: Response, next) => {
+      if (req.path === '/' || req.path === '/sw.js' || req.path.endsWith('.html')) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      }
       if (req.path === '/' || req.path.endsWith('.html')) {
         res.setHeader('Content-Language', 'id-ID');
       }
@@ -283,6 +296,7 @@ async function startServer() {
     });
     app.use(express.static(distDir));
     app.get('*', (_req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.setHeader('Content-Language', 'id-ID');
       res.sendFile(path.join(distDir, 'index.html'));
     });

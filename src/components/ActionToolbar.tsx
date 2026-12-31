@@ -293,7 +293,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
       <input
         ref={inpRef}
         type="file"
-        accept=".inp,.txt"
+        accept=".inp,.net,.txt"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
@@ -399,7 +399,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                       className="w-full text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center gap-2.5"
                     >
                       <FileCode2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      <span>{lang === 'id' ? 'Dari EPANET INP' : 'From EPANET INP'}</span>
+                      <span>{lang === 'id' ? 'Dari EPANET (.inp / .net)' : 'From EPANET (.inp / .net)'}</span>
                     </button>
                   </>
                 );

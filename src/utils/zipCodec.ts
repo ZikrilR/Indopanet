@@ -21,15 +21,45 @@ export function crc32(bytes: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-async function inflateRawBytes(compressed: Uint8Array): Promise<Uint8Array> {
+const MAX_ZIP_ENTRY_BYTES = 50 * 1024 * 1024;
+const MAX_ZIP_TOTAL_BYTES = 100 * 1024 * 1024;
+
+async function inflateRawBytes(
+  compressed: Uint8Array,
+  maxBytes = MAX_ZIP_ENTRY_BYTES
+): Promise<Uint8Array> {
   if (typeof DecompressionStream !== 'undefined') {
     const copy = new Uint8Array(compressed.byteLength);
     copy.set(compressed);
     const stream = new Blob([copy.buffer])
       .stream()
       .pipeThrough(new DecompressionStream('deflate-raw'));
-    const outBuf = await new Response(stream).arrayBuffer();
-    return new Uint8Array(outBuf);
+    const reader = stream.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          total += value.byteLength;
+          if (total > maxBytes) {
+            await reader.cancel().catch(() => undefined);
+            throw new Error('ZIP entry exceeds maximum allowed uncompressed size.');
+          }
+          chunks.push(value);
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      out.set(c, offset);
+      offset += c.byteLength;
+    }
+    return out;
   }
   throw new Error('DecompressionStream (deflate-raw) is not available in this environment.');
 }
@@ -55,6 +85,7 @@ export async function readZipEntries(buffer: ArrayBuffer): Promise<Map<string, U
   const cdCount = view.getUint16(eocdOffset + 10, true);
   let cdOffset = view.getUint32(eocdOffset + 16, true);
   const decoder = new TextDecoder('utf-8');
+  let totalUncompressed = 0;
 
   for (let idx = 0; idx < cdCount; idx++) {
     if (cdOffset + 46 > bytes.length || view.getUint32(cdOffset, true) !== 0x02014b50) {
@@ -81,11 +112,23 @@ export async function readZipEntries(buffer: ArrayBuffer): Promise<Map<string, U
     const dataStart = localHeaderOffset + 30 + lfhNameLen + lfhExtraLen;
     if (dataStart < 0 || dataStart + compressedSize > bytes.length) continue;
     const rawSlice = bytes.subarray(dataStart, dataStart + compressedSize);
+    const remainingBudget = MAX_ZIP_TOTAL_BYTES - totalUncompressed;
+    if (remainingBudget <= 0) {
+      throw new Error('ZIP archive exceeds maximum allowed uncompressed size.');
+    }
 
     if (compressionMethod === 0) {
+      if (rawSlice.byteLength > MAX_ZIP_ENTRY_BYTES || rawSlice.byteLength > remainingBudget) {
+        throw new Error('ZIP entry exceeds maximum allowed uncompressed size.');
+      }
+      totalUncompressed += rawSlice.byteLength;
       entries.set(fileName, new Uint8Array(rawSlice));
     } else if (compressionMethod === 8) {
-      const inflated = await inflateRawBytes(rawSlice);
+      const inflated = await inflateRawBytes(
+        rawSlice,
+        Math.min(MAX_ZIP_ENTRY_BYTES, remainingBudget)
+      );
+      totalUncompressed += inflated.byteLength;
       entries.set(fileName, inflated);
     } else {
       throw new Error(`Unsupported ZIP compression method ${compressionMethod} for "${fileName}".`);

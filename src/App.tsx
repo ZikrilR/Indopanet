@@ -62,6 +62,7 @@ import { EpanetSimulationError } from './engine/epanetRunnerCore';
 import { analyzeEpanetReport } from './engine/reportDiagnostics';
 import { I18nProvider } from './i18n/I18nContext';
 import { parseInpFile, validateCoordinateBounds } from './engine/inpParser';
+import { hasEpanetNetSignature, isNetFileName, parseEpanetNetBytes } from './engine/netParser';
 import { exportResultsCSV, exportToGeoJSON, exportToInp } from './engine/inpExporter';
 import { BoqSettings, loadBoqSettings } from './engine/boqEstimator';
 import { IwaBalanceSettings, loadIwaSettings } from './engine/waterBalanceIwa';
@@ -2642,10 +2643,17 @@ export default function App() {
     async (file: File) => {
       userTouchedModelRef.current = true;
       try {
-        const text = await file.text();
-        const parsed = parseInpFile(text, file.name.replace(/\.inp$/i, ''), {
-          utmZone: network.coordinateBounds?.preferredUtmZone,
-        });
+        const buffer = await file.arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+        const treatAsNet = isNetFileName(file.name) || hasEpanetNetSignature(bytes);
+        const fallbackName = file.name.replace(/\.(inp|net|txt)$/i, '');
+        const parsed = treatAsNet
+          ? parseEpanetNetBytes(bytes, fallbackName, {
+              utmZone: network.coordinateBounds?.preferredUtmZone,
+            }).network
+          : parseInpFile(new TextDecoder('utf-8').decode(bytes), fallbackName, {
+              utmZone: network.coordinateBounds?.preferredUtmZone,
+            });
         const coordGuard = validateCoordinateBounds(Object.values(parsed.nodes));
         if (parsed.coordinateBounds && !coordGuard.validWgs84) {
           parsed.coordinateBounds = {
@@ -2738,8 +2746,8 @@ export default function App() {
           err instanceof Error
             ? err.message
             : lang === 'en'
-              ? 'Failed to read .INP file.'
-              : 'Gagal membaca berkas .INP'
+              ? 'Failed to read .INP / .NET file.'
+              : 'Gagal membaca berkas .INP / .NET'
         );
       }
     },
@@ -3068,26 +3076,50 @@ export default function App() {
     const bridge = getElectronDesktopBridge();
     if (!bridge) return;
 
-    const handleDesktopFile = async (payload: { filePath: string; name: string; content: string }) => {
-      const f = new File([payload.content], payload.name, {
-        type: payload.name.toLowerCase().endsWith('.inp') ? 'text/plain' : 'application/json',
-      });
-      activeFileHandleRef.current = {
-        name: payload.name,
-        electronPath: payload.filePath,
-        createWritable: async () => ({
-          write: async (buf: string) => {
-            await bridge.saveFileDialog?.({
-              suggestedName: payload.name,
-              content: buf,
-              existingPath: payload.filePath,
-            });
-          },
-          close: async () => {},
-        }),
-      };
+    const handleDesktopFile = async (payload: {
+      filePath: string;
+      name: string;
+      content?: string;
+      base64?: string;
+      isBinary?: boolean;
+    }) => {
+      const lower = payload.name.toLowerCase();
+      const isModelText = lower.endsWith('.inp');
+      const isModelNet = lower.endsWith('.net');
+      let f: File;
+      if (payload.isBinary && payload.base64) {
+        const binStr = atob(payload.base64);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+        f = new File([bytes], payload.name, { type: 'application/octet-stream' });
+      } else {
+        f = new File([payload.content ?? ''], payload.name, {
+          type: isModelText ? 'text/plain' : 'application/json',
+        });
+      }
+      const isWritableProjectFile =
+        !payload.isBinary &&
+        (lower.endsWith('.idpnet.json') ||
+          lower.endsWith('.indopanet.json') ||
+          lower.endsWith('.indopanet'));
+      activeFileHandleRef.current = isWritableProjectFile
+        ? {
+            name: payload.name,
+            electronPath: payload.filePath,
+            createWritable: async () => ({
+              write: async (buf: string) => {
+                await bridge.saveFileDialog?.({
+                  suggestedName: payload.name,
+                  content: buf,
+                  existingPath: payload.filePath,
+                });
+              },
+              close: async () => {},
+            }),
+          }
+        : null;
       setWelcomeOpen(false);
-      if (payload.name.toLowerCase().endsWith('.inp')) {
+      if (isModelText || isModelNet) {
         await handleImportInpFile(f);
       } else {
         await handleImportGeoJsonFile(f);
@@ -3115,8 +3147,13 @@ export default function App() {
       fallbackFileInputRef.current?.click();
       return;
     }
-    activeFileHandleRef.current = picked.handle ?? null;
-    if (picked.file.name.toLowerCase().endsWith('.inp')) {
+    const lowerName = picked.file.name.toLowerCase();
+    const isWritableProjectFile =
+      lowerName.endsWith('.idpnet.json') ||
+      lowerName.endsWith('.indopanet.json') ||
+      lowerName.endsWith('.indopanet');
+    activeFileHandleRef.current = isWritableProjectFile ? (picked.handle ?? null) : null;
+    if (lowerName.endsWith('.inp') || lowerName.endsWith('.net')) {
       await handleImportInpFile(picked.file);
     } else {
       await handleImportGeoJsonFile(picked.file);
@@ -3130,10 +3167,15 @@ export default function App() {
         ? activeLocalFileName.replace(/\.indopanet\.json$/i, '.idpnet.json')
         : `${slug}.idpnet.json`;
       const payload = buildIndopanetProjectPayload(network);
+      const handleName = activeFileHandleRef.current?.name.toLowerCase() ?? '';
+      const canOverwriteInPlace =
+        handleName.endsWith('.idpnet.json') ||
+        handleName.endsWith('.indopanet.json') ||
+        handleName.endsWith('.indopanet');
       const outcome = await saveToLocalDisk({
         suggestedName,
         content: payload,
-        existingHandle: activeFileHandleRef.current,
+        existingHandle: canOverwriteInPlace ? activeFileHandleRef.current : null,
         forceSaveAs,
       });
       if ('cancelled' in outcome) return;
@@ -5772,12 +5814,13 @@ export default function App() {
       <input
         ref={fallbackFileInputRef}
         type="file"
-        accept=".inp,.idpnet.json,.indopanet.json,.json,.ejsdb"
+        accept=".inp,.net,.idpnet.json,.indopanet.json,.json,.ejsdb"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) {
-            if (f.name.toLowerCase().endsWith('.inp')) handleImportInpFile(f);
+            const lower = f.name.toLowerCase();
+            if (lower.endsWith('.inp') || lower.endsWith('.net')) handleImportInpFile(f);
             else handleImportGeoJsonFile(f);
           }
           e.target.value = '';

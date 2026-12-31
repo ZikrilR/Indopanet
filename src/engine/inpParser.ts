@@ -376,7 +376,7 @@ export function parseInpFile(
         const nid = tokens[0];
         const modelRaw = (tokens[1] || 'MIXED').toUpperCase();
         const frac = parseFloat(tokens[2]);
-        const node = nodes[nid];
+        const node = Object.prototype.hasOwnProperty.call(nodes, nid) ? nodes[nid] : undefined;
         if (
           node &&
           node.type === 'tank' &&
@@ -410,10 +410,18 @@ export function parseInpFile(
         } else if (joined.startsWith('ROUGHNESS CORRELATION')) {
           const val = parseFloat(tokens[2]);
           if (Number.isFinite(val)) options.roughnessCorrelation = val;
-        } else if (tokens[0].toUpperCase() === 'BULK' && links[tokens[1]]?.type === 'pipe') {
+        } else if (
+          tokens[0].toUpperCase() === 'BULK' &&
+          Object.prototype.hasOwnProperty.call(links, tokens[1]) &&
+          links[tokens[1]]?.type === 'pipe'
+        ) {
           const val = parseFloat(tokens[2]);
           if (Number.isFinite(val)) (links[tokens[1]] as Extract<NetworkLink, { type: 'pipe' }>).bulkCoeff = val;
-        } else if (tokens[0].toUpperCase() === 'WALL' && links[tokens[1]]?.type === 'pipe') {
+        } else if (
+          tokens[0].toUpperCase() === 'WALL' &&
+          Object.prototype.hasOwnProperty.call(links, tokens[1]) &&
+          links[tokens[1]]?.type === 'pipe'
+        ) {
           const val = parseFloat(tokens[2]);
           if (Number.isFinite(val)) (links[tokens[1]] as Extract<NetworkLink, { type: 'pipe' }>).wallCoeff = val;
         }
@@ -438,7 +446,7 @@ export function parseInpFile(
       case 'STATUS': {
         const lid = tokens[0];
         const st = tokens[1]?.toUpperCase();
-        if (links[lid] && st) {
+        if (Object.prototype.hasOwnProperty.call(links, lid) && st) {
           if (links[lid].type === 'pipe' && (st === 'OPEN' || st === 'CLOSED')) {
             (links[lid] as Extract<NetworkLink, { type: 'pipe' }>).status =
               st === 'CLOSED' ? 'Closed' : 'Open';
@@ -455,7 +463,7 @@ export function parseInpFile(
       case 'EMITTERS': {
         const nid = tokens[0];
         const coeff = parseFloat(tokens[1]);
-        const node = nodes[nid];
+        const node = Object.prototype.hasOwnProperty.call(nodes, nid) ? nodes[nid] : undefined;
         if (node && node.type === 'junction' && Number.isFinite(coeff)) {
           node.emitterCoeff = coeff;
         }
@@ -464,7 +472,7 @@ export function parseInpFile(
       case 'QUALITY': {
         const nid = tokens[0];
         const q = parseFloat(tokens[1]);
-        if (nodes[nid] && Number.isFinite(q)) {
+        if (Object.prototype.hasOwnProperty.call(nodes, nid) && Number.isFinite(q)) {
           nodes[nid].initQuality = q;
         }
         break;
@@ -474,7 +482,7 @@ export function parseInpFile(
         const rawType = (tokens[1] || 'CONCEN').toUpperCase() as ChemicalSourceType;
         const strength = parseFloat(tokens[2]);
         const patId = tokens[3] || undefined;
-        if (nodes[nid] && Number.isFinite(strength)) {
+        if (Object.prototype.hasOwnProperty.call(nodes, nid) && Number.isFinite(strength)) {
           nodes[nid].chemicalSource = {
             type: ['CONCEN', 'MASS', 'SETPOINT', 'FLOWPACED'].includes(rawType) ? rawType : 'CONCEN',
             strength,
@@ -659,16 +667,16 @@ export function parseInpFile(
 
   // Hydrate [TAGS] onto nodes and links
   for (const t of rawTags) {
-    if (t.kind === 'NODE' && nodes[t.id]) {
+    if (t.kind === 'NODE' && Object.prototype.hasOwnProperty.call(nodes, t.id)) {
       nodes[t.id].tag = t.tag;
-    } else if (t.kind === 'LINK' && links[t.id]) {
+    } else if (t.kind === 'LINK' && Object.prototype.hasOwnProperty.call(links, t.id)) {
       links[t.id].tag = t.tag;
     }
   }
 
   // Hydrate multi-demand categories from [DEMANDS]
   for (const [jId, list] of Object.entries(demandsByJunction)) {
-    const n = nodes[jId];
+    const n = Object.prototype.hasOwnProperty.call(nodes, jId) ? nodes[jId] : undefined;
     if (n && n.type === 'junction' && list.length > 0) {
       n.baseDemand = list[0].baseDemand;
       if (list[0].patternId) n.patternId = list[0].patternId;
@@ -685,7 +693,11 @@ export function parseInpFile(
 
   // Mark volume curves if referenced by tank
   for (const n of Object.values(nodes)) {
-    if (n.type === 'tank' && n.volumeCurveId && curves[n.volumeCurveId]) {
+    if (
+      n.type === 'tank' &&
+      n.volumeCurveId &&
+      Object.prototype.hasOwnProperty.call(curves, n.volumeCurveId)
+    ) {
       curves[n.volumeCurveId].curveType = 'VOLUME';
     }
   }

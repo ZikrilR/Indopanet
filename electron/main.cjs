@@ -21,6 +21,7 @@ function isSupportedModelArg(arg) {
   const lower = arg.toLowerCase();
   return (
     lower.endsWith('.inp') ||
+    lower.endsWith('.net') ||
     lower.endsWith('.indopanet') ||
     lower.endsWith('.json') ||
     lower.endsWith('.geojson') ||
@@ -31,8 +32,17 @@ function isSupportedModelArg(arg) {
 function readModelFilePayload(filePath) {
   try {
     const resolved = path.resolve(filePath);
-    const content = fs.readFileSync(resolved, 'utf8');
     authorizePath(resolved);
+    if (resolved.toLowerCase().endsWith('.net')) {
+      const buf = fs.readFileSync(resolved);
+      return {
+        filePath: resolved,
+        name: path.basename(resolved),
+        isBinary: true,
+        base64: buf.toString('base64'),
+      };
+    }
+    const content = fs.readFileSync(resolved, 'utf8');
     return {
       filePath: resolved,
       name: path.basename(resolved),
@@ -109,11 +119,11 @@ function createMainWindow() {
 ipcMain.handle('indopanet:open-file', async () => {
   const parentWin = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
   const res = await dialog.showOpenDialog(parentWin, {
-    title: 'Buka Proyek Indopanet atau Model EPANET (.inp)',
+    title: 'Buka Proyek Indopanet atau Model EPANET (.inp / .net)',
     properties: ['openFile'],
     filters: [
-      { name: 'Indopanet & EPANET Files', extensions: ['inp', 'indopanet', 'json', 'geojson', 'ejsdb'] },
-      { name: 'EPANET Input (.inp)', extensions: ['inp'] },
+      { name: 'Indopanet & EPANET Files', extensions: ['inp', 'net', 'indopanet', 'json', 'geojson', 'ejsdb'] },
+      { name: 'EPANET Input & Project (.inp / .net)', extensions: ['inp', 'net'] },
       { name: 'Indopanet Project (.indopanet / .idpnet.json)', extensions: ['indopanet', 'json'] },
     ],
   });
@@ -130,9 +140,13 @@ ipcMain.handle('indopanet:save-file', async (_event, opts) => {
 
   if (!targetPath) {
     const parentWin = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+    const safeSuggestedName =
+      typeof suggestedName === 'string' && suggestedName.trim()
+        ? path.basename(suggestedName.trim())
+        : 'jaringan_indopanet.idpnet.json';
     const res = await dialog.showSaveDialog(parentWin, {
       title: 'Simpan Berkas Indopanet',
-      defaultPath: suggestedName || 'jaringan_indopanet.idpnet.json',
+      defaultPath: safeSuggestedName,
       filters: [
         { name: 'Indopanet Project (.idpnet.json)', extensions: ['json'] },
         { name: 'EPANET Input (.inp)', extensions: ['inp'] },
@@ -146,10 +160,17 @@ ipcMain.handle('indopanet:save-file', async (_event, opts) => {
     authorizePath(targetPath);
   }
 
-  if (base64) {
-    fs.writeFileSync(targetPath, Buffer.from(base64, 'base64'));
-  } else {
-    fs.writeFileSync(targetPath, String(content ?? ''), 'utf8');
+  try {
+    if (typeof base64 === 'string' && base64.length > 0) {
+      fs.writeFileSync(targetPath, Buffer.from(base64, 'base64'));
+    } else {
+      fs.writeFileSync(targetPath, String(content ?? ''), 'utf8');
+    }
+  } catch (err) {
+    return {
+      canceled: true,
+      error: err instanceof Error ? err.message : 'Gagal menulis berkas ke disk.',
+    };
   }
   return {
     canceled: false,

@@ -1224,7 +1224,6 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
       network: net,
       timestep: ts,
       basemap: bm,
-      basemapVisible: bmVis,
       activeTool: curActiveTool,
       selectedAssets: selList,
       nodeColorBy: nBy,
@@ -1280,24 +1279,6 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
     const selNodes = new Set(selList.filter((s) => s.kind === 'node').map((s) => s.id));
     const selLinks = new Set(selList.filter((s) => s.kind === 'link').map((s) => s.id));
     const selCustomers = new Set(selList.filter((s) => s.kind === 'customer').map((s) => s.id));
-
-    if (bm === 'cad-grid' || !bmVis) {
-      ctx.fillStyle = isDark ? '#07111f' : '#f0f9ff';
-      ctx.fillRect(0, 0, rect.width, rect.height);
-      const step = 40;
-      ctx.strokeStyle = isDark ? 'rgba(56,189,248,0.12)' : 'rgba(2,132,199,0.14)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let x = 0; x < rect.width; x += step) {
-        ctx.moveTo(x + 0.5, 0);
-        ctx.lineTo(x + 0.5, rect.height);
-      }
-      for (let y = 0; y < rect.height; y += step) {
-        ctx.moveTo(0, y + 0.5);
-        ctx.lineTo(rect.width, y + 0.5);
-      }
-      ctx.stroke();
-    }
 
     const project = (lat: number, lng: number) => map.latLngToContainerPoint([lat, lng]);
     const paddedBounds = map.getBounds().pad(0.18);
@@ -4421,6 +4402,10 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
         });
       }
     }
+    map.getContainer().classList.toggle(
+      'indopanet-cad-grid-bg',
+      basemap === 'cad-grid' || !basemapVisible
+    );
     drawCanvas();
   }, [basemap, basemapVisible, drawCanvas]);
 

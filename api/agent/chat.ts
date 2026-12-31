@@ -7,6 +7,7 @@ import {
   applyApiSecurityHeaders,
   checkSlidingWindowRateLimit,
   getClientIp,
+  getHeaderValue,
   readJsonBody,
   type VercelRequestLike,
   type VercelResponseLike,
@@ -25,6 +26,11 @@ export default async function handler(
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     res.status(405).json({ error: 'Method not allowed' });
+    return;
+  }
+
+  if (getHeaderValue(req.headers, 'x-requested-with') !== 'Indopanet') {
+    res.status(403).json({ error: 'Missing required client header.' });
     return;
   }
 

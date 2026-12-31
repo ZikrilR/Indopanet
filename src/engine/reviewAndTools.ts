@@ -1725,14 +1725,16 @@ function normalizeScriptSelectionItems(
 const MAX_SCRIPT_LENGTH = 100_000;
 
 const FORBIDDEN_SCRIPT_IDENTIFIERS =
-  /\b(?:eval|Function|AsyncFunction|GeneratorFunction|Proxy|Reflect|WebAssembly|window|document|globalThis|self|top|parent|frames|location|history|navigator|localStorage|sessionStorage|indexedDB|caches|cookieStore|fetch|XMLHttpRequest|WebSocket|EventSource|Worker|SharedWorker|ServiceWorker|importScripts|require|process|module|exports|Buffer|__proto__|prototype)\b/;
+  /\b(?:eval|Function|AsyncFunction|GeneratorFunction|Proxy|Reflect|WebAssembly|window|document|globalThis|self|top|parent|frames|location|history|navigator|localStorage|sessionStorage|indexedDB|caches|cookieStore|fetch|XMLHttpRequest|WebSocket|EventSource|Worker|SharedWorker|ServiceWorker|importScripts|require|process|module|exports|Buffer|setTimeout|setInterval|queueMicrotask|alert|confirm|prompt|postMessage|atob|btoa|__proto__|prototype|getPrototypeOf|setPrototypeOf|getOwnPropertyDescriptor|getOwnPropertyDescriptors|getOwnPropertyNames|getOwnPropertySymbols|defineProperty|defineProperties|fromCharCode|fromCodePoint|debugger)\b/;
 
 const FORBIDDEN_SCRIPT_PATTERNS: Array<{ re: RegExp; reason: string }> = [
+  { re: /\\u(?:\{[0-9a-fA-F]+\}|[0-9a-fA-F]{4})|\\x[0-9a-fA-F]{2}/, reason: 'Unicode/hex escape sequences are not permitted' },
   { re: /\bimport\s*\(/, reason: 'Dynamic import() is not permitted' },
   { re: /\.constructor\b/, reason: 'Constructor access is not permitted' },
+  { re: /\bwith\s*\(/, reason: 'with() statement is not permitted' },
   {
-    re: /\[\s*(['"`])(?:constructor|__proto__|prototype|fetch|eval|Function|localStorage|sessionStorage|indexedDB|document|window|globalThis)\1\s*\]/,
-    reason: 'Bracket access to restricted properties is not permitted',
+    re: /(['"`])(?:constructor|__proto__|prototype|fetch|eval|Function|localStorage|sessionStorage|indexedDB|document|window|globalThis)\1/,
+    reason: 'String references to restricted runtime properties are not permitted',
   },
 ];
 
@@ -1768,6 +1770,17 @@ function validateScriptSafety(code: string): string | null {
   return null;
 }
 
+const SAFE_SCRIPT_OBJECT = Object.freeze({
+  keys: Object.keys,
+  values: Object.values,
+  entries: Object.entries,
+  assign: Object.assign,
+  fromEntries: Object.fromEntries,
+  freeze: Object.freeze,
+  is: Object.is,
+  hasOwn: (obj: object, key: PropertyKey) => Object.prototype.hasOwnProperty.call(obj, key),
+});
+
 const SHADOWED_SCRIPT_GLOBALS = [
   'window',
   'document',
@@ -1783,6 +1796,8 @@ const SHADOWED_SCRIPT_GLOBALS = [
   'localStorage',
   'sessionStorage',
   'indexedDB',
+  'caches',
+  'cookieStore',
   'navigator',
   'location',
   'history',
@@ -1790,9 +1805,24 @@ const SHADOWED_SCRIPT_GLOBALS = [
   'require',
   'module',
   'exports',
+  'Buffer',
   'Proxy',
   'Reflect',
+  'WebAssembly',
   'Worker',
+  'SharedWorker',
+  'ServiceWorker',
+  'importScripts',
+  'setTimeout',
+  'setInterval',
+  'queueMicrotask',
+  'alert',
+  'confirm',
+  'prompt',
+  'postMessage',
+  'atob',
+  'btoa',
+  'Function',
 ] as const;
 
 export function runEpanetScript(
@@ -2011,6 +2041,7 @@ export function runEpanetScript(
       'selection',
       'ui',
       'console',
+      'Object',
       ...SHADOWED_SCRIPT_GLOBALS,
       `"use strict";\n${code}`
     );
@@ -2037,6 +2068,7 @@ export function runEpanetScript(
       api.selection,
       api.ui,
       api.console,
+      SAFE_SCRIPT_OBJECT,
       ...SHADOWED_SCRIPT_GLOBALS.map(() => undefined)
     );
 

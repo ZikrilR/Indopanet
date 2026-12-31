@@ -101,7 +101,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
       <input
         ref={inpRef}
         type="file"
-        accept=".inp,.txt"
+        accept=".inp,.net,.txt"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
@@ -146,7 +146,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
                 className="w-full text-left px-3 py-2 rounded-md text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#121B2C] border border-transparent hover:border-slate-200 dark:hover:border-slate-700/80 flex items-center gap-2.5 whitespace-nowrap transition-colors duration-150"
               >
                 <FileUp className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-                <span>{lang === 'id' ? 'Buka model (.inp)' : 'Open model (.inp)'}</span>
+                <span>{lang === 'id' ? 'Buka model (.inp / .net)' : 'Open model (.inp / .net)'}</span>
               </button>
               <button
                 type="button"
@@ -232,12 +232,12 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
                 className="group text-left p-4 rounded-lg bg-[#F8FAFC] dark:bg-[#111929] border border-slate-200 dark:border-slate-700/80 hover:border-[#0B6E8C] dark:hover:border-cyan-400/80 hover:bg-white dark:hover:bg-[#152035] transition-colors duration-150"
               >
                 <div className="font-display font-semibold text-[13.5px] text-slate-900 dark:text-white group-hover:text-[#0B6E8C] dark:group-hover:text-cyan-300 transition-colors">
-                  {lang === 'id' ? 'Impor Berkas .INP' : 'Import .INP File'}
+                  {lang === 'id' ? 'Impor Berkas .INP / .NET' : 'Import .INP / .NET File'}
                 </div>
                 <div className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
                   {lang === 'id'
-                    ? 'Muat model EPANET 2.2 standar lengkap dengan Georeference.'
-                    : 'Load standard EPANET 2.2 models with built-in Georeference.'}
+                    ? 'Muat model EPANET 2.0/2.2 (.inp maupun proyek .net) lengkap dengan Georeference.'
+                    : 'Load EPANET 2.0/2.2 models (.inp or .net project files) with built-in Georeference.'}
                 </div>
               </button>
             </div>

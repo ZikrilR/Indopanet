@@ -85,17 +85,30 @@ export async function readJsonBody(
   const chunks: Buffer[] = [];
   let total = 0;
   await new Promise<void>((resolve, reject) => {
+    let settled = false;
     req.on?.('data', (chunk: Buffer | string) => {
+      if (settled) return;
       const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       total += buf.length;
       if (total > maxBytes) {
+        settled = true;
+        chunks.length = 0;
+        req.destroy?.();
         reject(new Error('PAYLOAD_TOO_LARGE'));
         return;
       }
       chunks.push(buf);
     });
-    req.on?.('end', () => resolve());
-    req.on?.('error', (err: unknown) => reject(err));
+    req.on?.('end', () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    });
+    req.on?.('error', (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
   });
 
   const raw = Buffer.concat(chunks).toString('utf8').trim();

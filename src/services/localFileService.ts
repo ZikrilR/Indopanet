@@ -18,16 +18,37 @@ interface ElectronDesktopBridge {
   platform: string;
   runtime: string;
   copyright: string;
-  openFileDialog?: () => Promise<{ canceled?: boolean; filePath?: string; name?: string; content?: string }>;
+  openFileDialog?: () => Promise<{
+    canceled?: boolean;
+    filePath?: string;
+    name?: string;
+    content?: string;
+    base64?: string;
+    isBinary?: boolean;
+  }>;
   saveFileDialog?: (opts: {
     suggestedName: string;
     content?: string;
     base64?: string;
     existingPath?: string;
   }) => Promise<{ canceled?: boolean; filePath?: string; name?: string }>;
-  consumePendingFile?: () => Promise<{ filePath: string; name: string; content: string } | null>;
+  consumePendingFile?: () => Promise<{
+    filePath: string;
+    name: string;
+    content?: string;
+    base64?: string;
+    isBinary?: boolean;
+  } | null>;
   readBundledAsset?: (relPath: string) => Promise<string | null>;
-  onOpenExternalFile?: (cb: (payload: { filePath: string; name: string; content: string }) => void) => () => void;
+  onOpenExternalFile?: (
+    cb: (payload: {
+      filePath: string;
+      name: string;
+      content?: string;
+      base64?: string;
+      isBinary?: boolean;
+    }) => void
+  ) => () => void;
 }
 
 interface WindowWithPickers extends Window {
@@ -171,31 +192,48 @@ export async function pickLocalProjectFile(): Promise<
   if (win.indopanetDesktop?.openFileDialog) {
     try {
       const res = await win.indopanetDesktop.openFileDialog();
-      if (res.canceled || !res.name || typeof res.content !== 'string') {
+      if (res.canceled || !res.name) {
         return { status: 'cancelled' };
       }
-      const file = new File([res.content], res.name, { type: 'text/plain' });
-      const desktopHandle: LocalFileHandle | undefined = res.filePath
-        ? {
-            name: res.name,
-            electronPath: res.filePath,
-            createWritable: async () => {
-              let buf = '';
-              return {
-                write: async (d: string) => {
-                  buf += d;
-                },
-                close: async () => {
-                  await win.indopanetDesktop?.saveFileDialog?.({
-                    suggestedName: res.name!,
-                    content: buf,
-                    existingPath: res.filePath,
-                  });
-                },
-              };
-            },
-          }
-        : undefined;
+      let file: File;
+      if (res.isBinary && typeof res.base64 === 'string') {
+        const binStr = atob(res.base64);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+        file = new File([bytes], res.name, { type: 'application/octet-stream' });
+      } else if (typeof res.content === 'string') {
+        file = new File([res.content], res.name, { type: 'text/plain' });
+      } else {
+        return { status: 'cancelled' };
+      }
+      const lowerResName = res.name.toLowerCase();
+      const isWritableProjectFile =
+        !res.isBinary &&
+        (lowerResName.endsWith('.idpnet.json') ||
+          lowerResName.endsWith('.indopanet.json') ||
+          lowerResName.endsWith('.indopanet'));
+      const desktopHandle: LocalFileHandle | undefined =
+        res.filePath && isWritableProjectFile
+          ? {
+              name: res.name,
+              electronPath: res.filePath,
+              createWritable: async () => {
+                let buf = '';
+                return {
+                  write: async (d: string) => {
+                    buf += d;
+                  },
+                  close: async () => {
+                    await win.indopanetDesktop?.saveFileDialog?.({
+                      suggestedName: res.name!,
+                      content: buf,
+                      existingPath: res.filePath,
+                    });
+                  },
+                };
+              },
+            }
+          : undefined;
       return { status: 'picked', file, handle: desktopHandle };
     } catch {
       return { status: 'fallback-needed' };
@@ -210,10 +248,11 @@ export async function pickLocalProjectFile(): Promise<
       multiple: false,
       types: [
         {
-          description: 'Proyek Indopanet & EPANET (.indopanet, .idpnet.json, .json, .inp)',
+          description: 'Proyek Indopanet & EPANET (.indopanet, .idpnet.json, .json, .inp, .net)',
           accept: {
             'application/json': ['.indopanet', '.json', '.idpnet.json', '.indopanet.json', '.ejsdb'],
             'text/plain': ['.inp'],
+            'application/octet-stream': ['.net'],
           },
         },
       ],
