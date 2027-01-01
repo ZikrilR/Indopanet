@@ -60,7 +60,7 @@ export const FloatingEpsTimeline: React.FC<FloatingEpsTimelineProps> = React.mem
               ? 'Putar simulasi EPS'
               : 'Play EPS simulation'
         }
-        className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
+        className={`ipn-icon-btn w-7 h-7 rounded-md flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
           isPlayingEps
             ? 'bg-[#0B6E8C] dark:bg-cyan-500 text-white dark:text-slate-950 hover:bg-[#0B5E75] dark:hover:bg-cyan-400'
             : 'bg-slate-100 dark:bg-slate-800 text-[#0B6E8C] dark:text-cyan-400 hover:bg-slate-200/80 dark:hover:bg-slate-700'
@@ -75,7 +75,7 @@ export const FloatingEpsTimeline: React.FC<FloatingEpsTimelineProps> = React.mem
           disabled={safeIdx <= 0}
           onClick={() => onChangeTimestepIndex(Math.max(0, safeIdx - 1))}
           aria-label={lang === 'id' ? 'Langkah waktu sebelumnya' : 'Previous timestep'}
-          className="p-1 rounded text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 transition-colors duration-150"
+          className="ipn-icon-btn p-1 rounded text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35"
         >
           <ChevronLeft className="w-3.5 h-3.5" />
         </button>
@@ -83,7 +83,7 @@ export const FloatingEpsTimeline: React.FC<FloatingEpsTimelineProps> = React.mem
           type="button"
           onClick={() => onChangeTimestepIndex((safeIdx + 1) % timesteps.length)}
           aria-label={lang === 'id' ? 'Langkah waktu berikutnya' : 'Next timestep'}
-          className="p-1 rounded text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors duration-150"
+          className="ipn-icon-btn p-1 rounded text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
         >
           <ChevronRight className="w-3.5 h-3.5" />
         </button>
@@ -130,7 +130,7 @@ export const FloatingEpsTimeline: React.FC<FloatingEpsTimelineProps> = React.mem
         type="button"
         onClick={onCyclePlaySpeed}
         title={lang === 'id' ? 'Kecepatan pemutaran' : 'Playback speed'}
-        className="px-1.5 py-0.5 text-[11px] font-mono font-medium tabular-nums rounded border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors duration-150 shrink-0"
+        className="ipn-btn px-1.5 py-0.5 text-[11px] font-mono font-medium tabular-nums rounded border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
       >
         {playSpeed}x
       </button>

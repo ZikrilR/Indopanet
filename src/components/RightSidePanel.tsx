@@ -559,7 +559,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
               type="button"
               onClick={onClose}
               aria-label={lang === 'id' ? 'Tutup panel peta' : 'Close map panel'}
-              className="p-1 -mr-1 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
+              className="ipn-icon-btn p-1 -mr-1 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -582,7 +582,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
               type="button"
               onClick={onClose}
               aria-label={lang === 'id' ? 'Tutup inspector' : 'Close inspector'}
-              className="lg:hidden p-1 -mr-1 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
+              className="ipn-icon-btn lg:hidden p-1 -mr-1 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800"
             >
               <X className="w-4 h-4" />
             </button>
@@ -600,26 +600,38 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
               role="tab"
               aria-selected={effectiveTab === 'asset'}
               onClick={() => onChangeTab('asset')}
-              className={`px-3 py-2.5 font-display text-xs font-semibold border-b-2 transition-colors duration-150 ${
+              className={`ipn-tab-btn px-3 py-2.5 font-display text-xs font-semibold border-b-2 border-transparent ${
                 effectiveTab === 'asset'
-                  ? 'border-[#0B6E8C] dark:border-cyan-400 text-[#0B6E8C] dark:text-cyan-300'
-                  : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  ? 'text-[#0B6E8C] dark:text-cyan-300'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               {lang === 'id' ? 'Aset' : 'Asset'}
+              {effectiveTab === 'asset' && (
+                <span
+                  aria-hidden="true"
+                  className="ipn-tab-indicator pointer-events-none absolute -bottom-[2px] left-0 right-0 h-[2px] bg-[#0B6E8C] dark:bg-cyan-400"
+                />
+              )}
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={effectiveTab === 'map'}
               onClick={() => onChangeTab('map')}
-              className={`px-3 py-2.5 font-display text-xs font-semibold border-b-2 transition-colors duration-150 ${
+              className={`ipn-tab-btn px-3 py-2.5 font-display text-xs font-semibold border-b-2 border-transparent ${
                 effectiveTab === 'map'
-                  ? 'border-[#0B6E8C] dark:border-cyan-400 text-[#0B6E8C] dark:text-cyan-300'
-                  : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  ? 'text-[#0B6E8C] dark:text-cyan-300'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               {lang === 'id' ? 'Peta' : 'Map'}
+              {effectiveTab === 'map' && (
+                <span
+                  aria-hidden="true"
+                  className="ipn-tab-indicator pointer-events-none absolute -bottom-[2px] left-0 right-0 h-[2px] bg-[#0B6E8C] dark:bg-cyan-400"
+                />
+              )}
             </button>
           </div>
           {onClose && (
@@ -627,7 +639,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
               type="button"
               onClick={onClose}
               aria-label={lang === 'id' ? 'Tutup panel kanan' : 'Close right panel'}
-              className="lg:hidden p-1.5 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
+              className="ipn-icon-btn lg:hidden p-1.5 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1935,7 +1947,7 @@ export const RightSidePanel: React.FC<RightSidePanelProps> = React.memo(({
                           aria-label={
                             lang === 'id' ? 'Daftar Sumber DEM Elevasi' : 'DEM Elevation Source List'
                           }
-                          className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md shadow-xl z-[620] overflow-hidden"
+                          className="ipn-popover-enter absolute left-0 right-0 top-full mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md shadow-xl z-[620] overflow-hidden"
                         >
                           <div className="divide-y divide-slate-100 dark:divide-slate-800">
                             {visibleDemSources.map((src) => {

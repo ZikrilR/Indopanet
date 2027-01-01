@@ -423,7 +423,7 @@ export const ActivityLeftPanel: React.FC<ActivityLeftPanelProps> = React.memo(({
                     : 'Scripts'
           }
           style={{ '--left-panel-w': `${leftResize.size}px` } as React.CSSProperties}
-          className="absolute lg:relative inset-y-0 left-11 lg:left-auto w-[min(18rem,calc(100vw-2.75rem))] lg:w-[var(--left-panel-w)] max-w-full shrink-0 bg-white dark:bg-[#0D1524] border-r lg:border border-slate-200 dark:border-slate-800 lg:rounded-[8px] flex flex-col h-full overflow-hidden shadow-lg lg:shadow-none z-[530]"
+          className="ipn-drawer-left-enter absolute lg:relative inset-y-0 left-11 lg:left-auto w-[min(18rem,calc(100vw-2.75rem))] lg:w-[var(--left-panel-w)] max-w-full shrink-0 bg-white dark:bg-[#0D1524] border-r lg:border border-slate-200 dark:border-slate-800 lg:rounded-[8px] flex flex-col h-full overflow-hidden shadow-lg lg:shadow-none z-[530]"
         >
           <div
             role="separator"

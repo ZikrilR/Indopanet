@@ -68,9 +68,9 @@ export const LocalProjectsModal: React.FC<LocalProjectsModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-[1000] bg-slate-950/55 flex items-center justify-center p-2.5 sm:p-4"
+      className="ipn-modal-backdrop-enter fixed inset-0 z-[1000] bg-slate-950/55 flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden">
+      <div className="ipn-modal-enter bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden">
         <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-[#F3F6FA] dark:bg-[#0B1422] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <IndopanetLogo className="w-6 h-7 shrink-0" />

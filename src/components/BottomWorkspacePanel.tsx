@@ -720,7 +720,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
     <section
       aria-label={isEn ? 'Bottom Data & Analytics Panel' : 'Panel Bawah Data dan Analitik'}
       style={{ '--bottom-panel-h': `${bottomResize.size}px` } as React.CSSProperties}
-      className="relative h-[min(44dvh,20rem)] sm:h-80 lg:h-[var(--bottom-panel-h)] shrink-0 bg-white dark:bg-[#0D1524] border-t lg:border border-slate-200 dark:border-slate-800 lg:rounded-[8px] flex flex-col z-[520] overflow-hidden"
+      className="ipn-panel-fade relative h-[min(44dvh,20rem)] sm:h-80 lg:h-[var(--bottom-panel-h)] shrink-0 bg-white dark:bg-[#0D1524] border-t lg:border border-slate-200 dark:border-slate-800 lg:rounded-[8px] flex flex-col z-[520] overflow-hidden"
     >
       <div
         role="separator"
@@ -759,7 +759,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                 key={t.id}
                 type="button"
                 onClick={() => onChangeTab(t.id)}
-                className={`flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-[6px] transition-colors whitespace-nowrap shrink-0 ${
+                className={`ipn-tab-btn flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-[6px] whitespace-nowrap shrink-0 ${
                   active
                     ? 'bg-[#0B6E8C] dark:bg-cyan-500 text-white dark:text-slate-950'
                     : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800'
@@ -776,7 +776,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
           type="button"
           onClick={onClose}
           aria-label={isEn ? 'Close Bottom Panel' : 'Tutup Panel Bawah'}
-          className="p-1 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 rounded shrink-0"
+          className="ipn-icon-btn p-1 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 rounded shrink-0"
         >
           <X className="w-4 h-4" />
         </button>
@@ -2258,7 +2258,7 @@ export const BottomWorkspacePanel: React.FC<BottomWorkspacePanelProps> = React.m
                       aria-selected={chartMode === m.id}
                       data-testid={`chart-mode-${m.id}`}
                       onClick={() => setChartMode(m.id)}
-                      className={`px-2.5 py-1 text-[11px] font-medium transition-colors border-r last:border-r-0 border-slate-200 dark:border-slate-700 cursor-pointer ${
+                      className={`ipn-tab-btn px-2.5 py-1 text-[11px] font-medium border-r last:border-r-0 border-slate-200 dark:border-slate-700 cursor-pointer ${
                         chartMode === m.id
                           ? 'bg-sky-600 text-white dark:bg-cyan-600'
                           : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'

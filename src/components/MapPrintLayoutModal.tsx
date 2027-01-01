@@ -480,9 +480,9 @@ export const MapPrintLayoutModal: React.FC<MapPrintLayoutModalProps> = ({
       aria-label={lang === 'id' ? 'Layout Cetak Peta' : 'Map Print Layout'}
       data-testid="map-print-modal"
       data-rendering={isRendering ? 'true' : 'false'}
-      className="fixed inset-0 z-[940] bg-slate-950/70 flex items-center justify-center p-2 sm:p-4"
+      className="ipn-modal-backdrop-enter fixed inset-0 z-[940] bg-slate-950/70 flex items-center justify-center p-2 sm:p-4"
     >
-      <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] w-full max-w-[1320px] h-[94dvh] max-h-[880px] flex flex-col overflow-hidden text-xs">
+      <div className="ipn-modal-enter bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] w-full max-w-[1320px] h-[94dvh] max-h-[880px] flex flex-col overflow-hidden text-xs">
         {/* Top Modal Header */}
         <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-[#09101C] flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0 flex items-center gap-2.5">

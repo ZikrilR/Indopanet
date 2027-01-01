@@ -556,7 +556,7 @@ export const ElevationProfileModal: React.FC<ElevationProfileModalProps> = React
                 left: placeRight ? `calc(${hoverXPercent.toFixed(1)}% + 10px)` : undefined,
                 right: !placeRight ? `calc(${(100 - hoverXPercent).toFixed(1)}% + 10px)` : undefined,
               }}
-              className="absolute top-3 z-20 px-2.5 py-1.5 bg-slate-900/92 text-white dark:bg-slate-100/95 dark:text-slate-900 rounded-md shadow-lg text-[10.5px] font-mono pointer-events-none whitespace-nowrap border border-red-400/40"
+              className="ipn-tooltip-enter absolute top-3 z-20 px-2.5 py-1.5 bg-slate-900/92 text-white dark:bg-slate-100/95 dark:text-slate-900 rounded-md shadow-lg text-[10.5px] font-mono pointer-events-none whitespace-nowrap border border-red-400/40"
             >
               <div className="font-bold text-rose-200 dark:text-rose-700">
                 {elevPair.main}{' '}

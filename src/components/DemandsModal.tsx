@@ -151,7 +151,7 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[1240] bg-slate-950/60 flex items-center justify-center p-2 sm:p-4"
+      className="ipn-modal-backdrop-enter fixed inset-0 z-[1240] bg-slate-950/60 flex items-center justify-center p-2 sm:p-4"
       onClick={onClose}
       role="presentation"
     >
@@ -161,7 +161,7 @@ export const DemandsModal: React.FC<DemandsModalProps> = ({
         aria-label={isEn ? 'Demands' : 'Kebutuhan Air (Demands)'}
         data-testid="demands-modal"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[90dvh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] flex flex-col overflow-hidden text-xs"
+        className="ipn-modal-enter w-full max-w-2xl max-h-[90dvh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] flex flex-col overflow-hidden text-xs"
       >
         {/* Header */}
         <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/80 flex items-center justify-between gap-2 shrink-0">

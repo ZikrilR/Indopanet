@@ -141,9 +141,9 @@ export const GeoreferenceModal: React.FC<GeoreferenceModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'Georeference Network Coordinates' : 'Georeferensi Koordinat Jaringan (.inp)'}
-      className="fixed inset-0 z-[910] bg-slate-950/60 flex items-center justify-center p-2.5 sm:p-4"
+      className="ipn-modal-backdrop-enter fixed inset-0 z-[910] bg-slate-950/60 flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden text-xs">
+      <div className="ipn-modal-enter bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden text-xs">
         <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/70 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <Compass className="w-4 h-4 text-sky-600 dark:text-cyan-400 shrink-0" />

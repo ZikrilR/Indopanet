@@ -408,9 +408,9 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
       aria-modal="true"
       aria-label={hc.ariaLabel}
       data-testid="help-indopanet-modal"
-      className="fixed inset-0 z-[940] bg-slate-950/75 flex items-center justify-center p-2 sm:p-4"
+      className="ipn-modal-backdrop-enter fixed inset-0 z-[940] bg-slate-950/75 flex items-center justify-center p-2 sm:p-4"
     >
-      <div className="w-full max-w-6xl h-[92dvh] bg-white dark:bg-[#090E17] border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] flex flex-col overflow-hidden">
+      <div className="ipn-modal-enter w-full max-w-6xl h-[92dvh] bg-white dark:bg-[#090E17] border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] flex flex-col overflow-hidden">
         {/* Header Bar */}
         <div className="px-3.5 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-[#0D1422] flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
@@ -1007,11 +1007,11 @@ export const HelpIndopanetModal: React.FC<HelpIndopanetModalProps> = ({
           aria-modal="true"
           data-testid="help-lightbox-dialog"
           onClick={() => setLightboxSlide(null)}
-          className="fixed inset-0 z-[960] bg-slate-950/85 flex items-center justify-center p-2.5 sm:p-5"
+          className="ipn-modal-backdrop-enter fixed inset-0 z-[960] bg-slate-950/85 flex items-center justify-center p-2.5 sm:p-5"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="max-w-5xl w-full bg-white dark:bg-[#0D1422] rounded-[8px] border border-slate-300 dark:border-slate-700 overflow-hidden shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] flex flex-col max-h-[92dvh]"
+            className="ipn-modal-enter max-w-5xl w-full bg-white dark:bg-[#0D1422] rounded-[8px] border border-slate-300 dark:border-slate-700 overflow-hidden shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] flex flex-col max-h-[92dvh]"
           >
             <div className="px-3.5 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
               <div className="min-w-0 flex items-center gap-2">

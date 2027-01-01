@@ -323,12 +323,12 @@ export const CloudCollabModal: React.FC<CloudCollabModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[920] bg-slate-950/50 flex items-center justify-center p-3"
+      className="ipn-modal-backdrop-enter fixed inset-0 z-[920] bg-slate-950/50 flex items-center justify-center p-3"
       role="dialog"
       aria-modal="true"
       aria-label={isId ? 'Kolaborasi Cloud (Opsional)' : 'Cloud Collaboration (Optional)'}
     >
-      <div className="w-full max-w-2xl max-h-[88vh] flex flex-col rounded-[8px] bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-700/80 shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] overflow-hidden text-slate-800 dark:text-slate-100">
+      <div className="ipn-modal-enter w-full max-w-2xl max-h-[88vh] flex flex-col rounded-[8px] bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-700/80 shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] overflow-hidden text-slate-800 dark:text-slate-100">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-[#EEF3F8] dark:bg-[#0B1422]">
           <div className="flex items-center gap-2.5 min-w-0">

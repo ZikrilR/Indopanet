@@ -150,9 +150,9 @@ export const DemoSimulationModal: React.FC<DemoSimulationModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-[950] bg-slate-950/60 flex items-center justify-center p-2.5 sm:p-4"
+      className="ipn-modal-backdrop-enter fixed inset-0 z-[950] bg-slate-950/60 flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-white dark:bg-[#0D131F] border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] w-full max-w-2xl max-h-[92dvh] overflow-hidden text-xs flex flex-col">
+      <div className="ipn-modal-enter bg-white dark:bg-[#0D131F] border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] w-full max-w-2xl max-h-[92dvh] overflow-hidden text-xs flex flex-col">
         {/* Header */}
         <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-[#F4F7FA] dark:bg-[#090E17] indopanet-blueprint-grid border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">

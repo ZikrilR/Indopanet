@@ -659,7 +659,7 @@ export const ModelBuilderModal: React.FC<ModelBuilderModalProps> = ({
       aria-modal="true"
       aria-label={lang === 'id' ? 'Pembangunan model dari data GIS' : 'GIS Model Builder'}
       data-testid="model-builder-modal"
-      className="fixed inset-0 z-[880] bg-white dark:bg-slate-950 flex flex-col text-slate-800 dark:text-slate-100 select-none"
+      className="ipn-modal-backdrop-enter fixed inset-0 z-[880] bg-white dark:bg-slate-950 flex flex-col text-slate-800 dark:text-slate-100 select-none"
     >
       <input
         ref={fileInputRef}

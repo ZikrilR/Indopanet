@@ -228,9 +228,9 @@ export const ZoneImportWizardModal: React.FC<ZoneImportWizardModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={isId ? 'Impor zona' : 'Import zones'}
-      className="fixed inset-0 z-[920] bg-slate-950/60 flex items-center justify-center p-2.5 sm:p-4"
+      className="ipn-modal-backdrop-enter fixed inset-0 z-[920] bg-slate-950/60 flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden text-xs">
+      <div className="ipn-modal-enter bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden text-xs">
         {/* Header */}
         <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -576,7 +576,7 @@ export const ZoneImportWizardModal: React.FC<ZoneImportWizardModalProps> = ({
                   </button>
 
                   {customAttrDropdownOpen && (
-                    <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md shadow-xl py-1 max-h-48 overflow-y-auto z-20">
+                    <div className="ipn-popover-enter absolute left-0 right-0 top-full mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md shadow-xl py-1 max-h-48 overflow-y-auto z-20">
                       {dataset.fields.length === 0 ? (
                         <div className="px-3 py-2 text-slate-400 italic">
                           {isId ? 'Tidak ada atribut tersedia' : 'No attributes available'}

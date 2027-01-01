@@ -513,7 +513,7 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
               type="button"
               onClick={handleStop}
               aria-label={aiText.stopAria}
-              className="p-1 text-slate-500 hover:text-rose-600 rounded shrink-0"
+              className="ipn-icon-btn p-1 text-slate-500 hover:text-rose-600 rounded shrink-0"
             >
               <Square className="w-3 h-3 fill-current" />
             </button>
@@ -561,7 +561,7 @@ export const IndopanetAgentDrawer: React.FC<IndopanetAgentDrawerProps> = ({
             type="submit"
             disabled={isLoading || !input.trim()}
             aria-label={aiText.sendAria}
-            className="min-h-[44px] min-w-[44px] sm:min-h-[40px] px-3 bg-[#0B6E8C] hover:bg-[#155E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 disabled:opacity-45 text-white dark:text-slate-950 rounded-lg flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors shrink-0"
+            className="ipn-btn min-h-[44px] min-w-[44px] sm:min-h-[40px] px-3 bg-[#0B6E8C] hover:bg-[#155E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 disabled:opacity-45 text-white dark:text-slate-950 rounded-lg flex items-center justify-center gap-1.5 text-xs font-semibold shrink-0"
           >
             <Send className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">{aiText.sendLabel}</span>

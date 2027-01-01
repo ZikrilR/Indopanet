@@ -346,14 +346,14 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
             }}
             aria-label={lang === 'id' ? 'Menu Berkas' : 'File menu'}
             aria-expanded={fileMenuOpen}
-            className={`flex items-center gap-0.5 lg:gap-1 px-1.5 lg:px-2 py-1 lg:py-1.5 text-xs font-medium rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
+            className={`ipn-btn flex items-center gap-0.5 lg:gap-1 px-1.5 lg:px-2 py-1 lg:py-1.5 text-xs font-medium rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
               fileMenuOpen
                 ? 'bg-white dark:bg-[#162033] text-slate-950 dark:text-white border border-slate-200 dark:border-slate-700'
                 : 'text-slate-700 dark:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
             }`}
           >
             <FolderOpen className="w-4 h-4 text-[#0B6E8C] dark:text-cyan-400" />
-            <ChevronDown className="w-3 h-3 text-slate-400" />
+            <ChevronDown className="ipn-chevron w-3 h-3 text-slate-400" data-open={fileMenuOpen} />
           </button>
 
           {fileMenuOpen && (() => {
@@ -914,7 +914,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           onClick={onSaveProject}
           title={lang === 'id' ? 'Simpan Proyek ke Lokal' : 'Save Project Locally'}
           aria-label={lang === 'id' ? 'Simpan' : 'Save'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded"
+          className="ipn-icon-btn p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded"
         >
           <Save className="w-4 h-4" />
         </button>
@@ -928,7 +928,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           disabled={!canUndo}
           title={lang === 'id' ? 'Urungkan (Ctrl+Z)' : 'Undo (Ctrl+Z)'}
           aria-label={lang === 'id' ? 'Urungkan' : 'Undo'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded disabled:opacity-35"
+          className="ipn-icon-btn p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded disabled:opacity-35"
         >
           <Undo2 className="w-4 h-4" />
         </button>
@@ -938,7 +938,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           disabled={!canRedo}
           title={lang === 'id' ? 'Ulangi (Ctrl+Y)' : 'Redo (Ctrl+Y)'}
           aria-label={lang === 'id' ? 'Ulangi' : 'Redo'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded disabled:opacity-35"
+          className="ipn-icon-btn p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded disabled:opacity-35"
         >
           <Redo2 className="w-4 h-4" />
         </button>
@@ -965,15 +965,15 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
             }}
             title={lang === 'id' ? 'Data Operasional & Pustaka' : 'Operational Data'}
             aria-label={lang === 'id' ? 'Data Operasional' : 'Operational Data'}
-            className="flex items-center gap-0.5 lg:gap-1 px-1.5 lg:px-2 py-1 lg:py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded"
+            className="ipn-btn flex items-center gap-0.5 lg:gap-1 px-1.5 lg:px-2 py-1 lg:py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded"
           >
             <Sliders className="w-4 h-4 text-sky-700 dark:text-cyan-400" />
-            <ChevronDown className="w-3 h-3 text-slate-400" />
+            <ChevronDown className="ipn-chevron w-3 h-3 text-slate-400" data-open={opMenuOpen} />
           </button>
 
           {opMenuOpen && (
             <div
-              style={opMenuShiftPx !== 0 ? { transform: `translateX(${opMenuShiftPx}px)` } : undefined}
+              style={opMenuShiftPx !== 0 ? { left: `${opMenuShiftPx}px` } : undefined}
               className="ipn-menu-enter absolute left-0 top-full mt-1 w-[min(14rem,calc(100vw-1rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_6px_18px_-4px_rgba(15,23,42,0.16)] dark:shadow-[0_10px_24px_-4px_rgba(0,0,0,0.65)] py-1 z-[720]"
             >
               {(
@@ -1021,7 +1021,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           onClick={onAllocateCustomers}
           title={lang === 'id' ? 'Alokasikan Titik Pelanggan ke Jaringan' : 'Allocate customer points'}
           aria-label={lang === 'id' ? 'Alokasikan titik pelanggan' : 'Allocate customer points'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded"
+          className="ipn-icon-btn p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded"
         >
           <Crosshair className="w-4 h-4" />
         </button>
@@ -1032,7 +1032,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           onClick={onOpenDataTables}
           title={lang === 'id' ? 'Tabel Data Aset' : 'Data tables'}
           aria-label={lang === 'id' ? 'Tabel Data' : 'Data tables'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded"
+          className="ipn-icon-btn p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded"
         >
           <Table2 className="w-4 h-4" />
         </button>
@@ -1042,7 +1042,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           onClick={onOpenHglProfile}
           title={lang === 'id' ? 'Profil Garis Energi (HGL)' : 'HGL profile'}
           aria-label={lang === 'id' ? 'Profil HGL' : 'HGL profile'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded"
+          className="ipn-icon-btn p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded"
         >
           <LineChart className="w-4 h-4" />
         </button>
@@ -1052,7 +1052,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           onClick={onOpenSimSettings}
           title={lang === 'id' ? 'Pengaturan Simulasi' : 'Simulation settings'}
           aria-label={lang === 'id' ? 'Pengaturan Simulasi' : 'Simulation settings'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
+          className="ipn-icon-btn p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
         >
           <Settings className="w-4 h-4" />
         </button>
@@ -1063,7 +1063,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           disabled={!hasSimulation}
           title={lang === 'id' ? 'Laporan Simulasi' : 'View report'}
           aria-label={lang === 'id' ? 'Laporan Simulasi' : 'View report'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
+          className="ipn-icon-btn p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
         >
           <FileText className="w-4 h-4" />
         </button>
@@ -1074,7 +1074,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           onClick={onOpenMapPrint}
           title={lang === 'id' ? 'Layout Cetak Peta (PDF/PNG A4–A2)' : 'Map Print Layout (PDF/PNG A4–A2)'}
           aria-label={lang === 'id' ? 'Cetak Peta' : 'Print Map'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-[#0B6E8C] dark:hover:text-cyan-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
+          className="ipn-icon-btn p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-[#0B6E8C] dark:hover:text-cyan-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
         >
           <Printer className="w-4 h-4" />
         </button>
@@ -1094,7 +1094,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
               : 'Open 15 Learning Simulation Demos (Gravity, Pump, Valve, Water Quality)'
           }
           aria-label={lang === 'id' ? 'Demo' : 'Demo'}
-          className="flex items-center justify-center gap-1 p-1.5 sm:px-2 sm:py-1 text-[11px] lg:text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border border-slate-200/95 dark:border-slate-700/80 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
+          className="ipn-btn flex items-center justify-center gap-1 p-1.5 sm:px-2 sm:py-1 text-[11px] lg:text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border border-slate-200/95 dark:border-slate-700/80 rounded-md whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
         >
           <GraduationCap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span className="hidden sm:inline">Demo</span>
@@ -1119,7 +1119,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
               type="button"
               onClick={onStopSimulation}
               aria-label={lang === 'id' ? 'Hentikan Simulasi' : 'Stop Simulation'}
-              className="flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-md transition-colors duration-150 whitespace-nowrap"
+              className="ipn-btn flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-md whitespace-nowrap"
             >
               <Square className="w-3 h-3 fill-current" />
               <span>{lang === 'id' ? 'Hentikan' : 'Stop'}</span>
@@ -1130,7 +1130,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
             type="button"
             onClick={onRunSimulation}
             aria-label={lang === 'id' ? 'Simulasikan' : 'Simulate'}
-            className="flex items-center gap-1 px-2 lg:px-2.5 py-1 text-[11px] lg:text-xs font-semibold text-white dark:text-slate-950 bg-[#0B6E8C] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 border border-[#0B6E8C] dark:border-cyan-400 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-1"
+            className="ipn-btn flex items-center gap-1 px-2 lg:px-2.5 py-1 text-[11px] lg:text-xs font-semibold text-white dark:text-slate-950 bg-[#0B6E8C] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 border border-[#0B6E8C] dark:border-cyan-400 rounded-md whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-1"
           >
             <Zap className="w-3.5 h-3.5 fill-current shrink-0" />
             <span>{lang === 'id' ? 'Simulasikan' : 'Simulate'}</span>
@@ -1148,7 +1148,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                 : 'Indopanet AI Agent (Web Only)'
             }
             aria-label={lang === 'id' ? 'AI Agent' : 'AI Agent'}
-            className={`flex items-center justify-center gap-1 p-1.5 sm:px-2 sm:py-1 text-[11px] lg:text-xs font-medium rounded-md border transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
+            className={`ipn-btn flex items-center justify-center gap-1 p-1.5 sm:px-2 sm:py-1 text-[11px] lg:text-xs font-medium rounded-md border whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
               aiAgentOpen
                 ? 'bg-slate-900 dark:bg-cyan-500/20 text-white dark:text-cyan-200 border-slate-900 dark:border-cyan-400/60'
                 : 'text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131C2E] hover:bg-slate-50 dark:hover:bg-[#19243A] border-slate-200/95 dark:border-slate-700/80'
@@ -1182,7 +1182,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
                       : 'Cloud Collaboration & Team Sync (Optional — Local-First remains default)'
             }
             aria-label={lang === 'id' ? 'Kolaborasi Cloud' : 'Cloud Collaboration'}
-            className={`flex items-center justify-center gap-1 p-1.5 sm:px-2 sm:py-1 text-[11px] lg:text-xs font-medium rounded-md border transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
+            className={`ipn-btn flex items-center justify-center gap-1 p-1.5 sm:px-2 sm:py-1 text-[11px] lg:text-xs font-medium rounded-md border whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
               cloudConnected && cloudSyncState === 'error'
                 ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800/70'
                 : cloudConnected && cloudSyncState === 'offline'
@@ -1236,7 +1236,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           onClick={onOpenSearch}
           title={lang === 'id' ? 'Cari aset (Ctrl+K)' : 'Search assets (Ctrl+K)'}
           aria-label={lang === 'id' ? 'Cari aset' : 'Search assets'}
-          className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
+          className="ipn-icon-btn p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/80 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
         >
           <Search className="w-4 h-4" />
         </button>
@@ -1249,7 +1249,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           title={lang === 'id' ? 'Tampilkan/sembunyikan panel kiri' : 'Toggle left panel'}
           aria-label={lang === 'id' ? 'Panel kiri' : 'Toggle left panel'}
           aria-pressed={leftPanelOpen}
-          className={`p-1 lg:p-1.5 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
+          className={`ipn-icon-btn p-1 lg:p-1.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
             leftPanelOpen
               ? 'bg-white dark:bg-[#162235] text-[#0B6E8C] dark:text-cyan-400 border border-slate-200 dark:border-slate-700'
               : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
@@ -1264,7 +1264,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           title={lang === 'id' ? 'Tampilkan/sembunyikan panel bawah' : 'Toggle bottom panel'}
           aria-label={lang === 'id' ? 'Panel bawah' : 'Toggle bottom panel'}
           aria-pressed={bottomPanelOpen}
-          className={`p-1 lg:p-1.5 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
+          className={`ipn-icon-btn p-1 lg:p-1.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
             bottomPanelOpen
               ? 'bg-white dark:bg-[#162235] text-[#0B6E8C] dark:text-cyan-400 border border-slate-200 dark:border-slate-700'
               : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
@@ -1279,7 +1279,7 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = React.memo(({
           title={lang === 'id' ? 'Tampilkan/sembunyikan panel kanan' : 'Toggle side panel'}
           aria-label={lang === 'id' ? 'Panel kanan' : 'Toggle side panel'}
           aria-pressed={rightPanelOpen}
-          className={`p-1 lg:p-1.5 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
+          className={`ipn-icon-btn p-1 lg:p-1.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
             rightPanelOpen
               ? 'bg-white dark:bg-[#162235] text-[#0B6E8C] dark:text-cyan-400 border border-slate-200 dark:border-slate-700'
               : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/80'

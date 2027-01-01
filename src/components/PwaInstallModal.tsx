@@ -38,9 +38,9 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
       aria-modal="true"
       aria-label={isEn ? 'Install Indopanet App (PWA)' : 'Instal Aplikasi Indopanet (PWA)'}
       data-testid="pwa-install-modal"
-      className="fixed inset-0 z-[950] bg-slate-950/55 flex items-center justify-center p-3 sm:p-4"
+      className="ipn-modal-backdrop-enter fixed inset-0 z-[950] bg-slate-950/55 flex items-center justify-center p-3 sm:p-4"
     >
-      <div className="bg-white dark:bg-[#0D131F] border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden text-xs">
+      <div className="ipn-modal-enter bg-white dark:bg-[#0D131F] border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden text-xs">
         <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#090E17] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <IndopanetLogo className="w-5 h-5 shrink-0" />

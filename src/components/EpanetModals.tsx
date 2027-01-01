@@ -96,7 +96,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={lang === 'id' ? 'Selamat datang di Indopanet' : 'Welcome to Indopanet'}
-      className="fixed inset-0 z-[900] bg-slate-950/55 flex items-center justify-center p-2.5 sm:p-4"
+      className="ipn-modal-backdrop-enter fixed inset-0 z-[900] bg-slate-950/55 flex items-center justify-center p-2.5 sm:p-4"
     >
       <input
         ref={inpRef}
@@ -113,7 +113,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
         }}
       />
 
-      <div className="bg-white dark:bg-[#0D131F] border border-slate-200/95 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-[780px] max-h-[92dvh] overflow-y-auto sm:overflow-hidden flex flex-col sm:flex-row">
+      <div className="ipn-modal-enter bg-white dark:bg-[#0D131F] border border-slate-200/95 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-[780px] max-h-[92dvh] overflow-y-auto sm:overflow-hidden flex flex-col sm:flex-row">
         {/* Left Architectural Navigation Rail */}
         <div className="sm:w-64 shrink-0 bg-[#F4F7FA] dark:bg-[#090E17] indopanet-blueprint-grid border-b sm:border-b-0 sm:border-r border-slate-200/90 dark:border-slate-800 p-4 sm:p-5 flex flex-col justify-between gap-4 sm:gap-5">
           <div className="space-y-5">
@@ -352,9 +352,9 @@ export const ExportGeoJsonModal: React.FC<ExportGeoJsonModalProps> = ({
       aria-modal="true"
       aria-label={isEn ? 'Export GIS Asset Data' : 'Ekspor Data Aset GIS'}
       data-testid="export-gis-modal"
-      className="fixed inset-0 z-[910] bg-slate-950/55 flex items-center justify-center p-2.5 sm:p-4"
+      className="ipn-modal-backdrop-enter fixed inset-0 z-[910] bg-slate-950/55 flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden text-xs">
+      <div className="ipn-modal-enter bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-slate-700 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden text-xs">
         <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 bg-sky-50/75 dark:bg-slate-950/70 flex items-center justify-between shrink-0">
           <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
             {isEn ? 'Export Asset Data (GIS)' : 'Ekspor Data Aset (GIS)'}
@@ -1025,7 +1025,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                   data-testid="report-tab-rpt"
                   aria-selected={reportViewTab === 'rpt'}
                   onClick={() => setReportViewTab('rpt')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                  className={`ipn-tab-btn flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 whitespace-nowrap shrink-0 ${
                     reportViewTab === 'rpt'
                       ? 'border-[#0B6E8C] dark:border-cyan-400 text-[#0B6E8C] dark:text-cyan-300'
                       : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -1040,7 +1040,7 @@ export const SimulationReportModal: React.FC<SimulationReportModalProps> = ({
                   data-testid="report-tab-iwa"
                   aria-selected={reportViewTab === 'iwa'}
                   onClick={() => setReportViewTab('iwa')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                  className={`ipn-tab-btn flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold border-b-2 whitespace-nowrap shrink-0 ${
                     reportViewTab === 'iwa'
                       ? 'border-[#0B6E8C] dark:border-cyan-400 text-[#0B6E8C] dark:text-cyan-300'
                       : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -1454,9 +1454,9 @@ export const AssetSearchModal: React.FC<AssetSearchModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'Search Assets' : 'Cari Aset'}
-      className="fixed inset-0 z-[920] bg-slate-950/50 flex items-start justify-center pt-10 sm:pt-20 p-2.5 sm:p-4"
+      className="ipn-modal-backdrop-enter fixed inset-0 z-[920] bg-slate-950/50 flex items-start justify-center pt-10 sm:pt-20 p-2.5 sm:p-4"
     >
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-md max-h-[82dvh] flex flex-col overflow-hidden">
+      <div className="ipn-modal-enter bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-md max-h-[82dvh] flex flex-col overflow-hidden">
         <div className="flex items-center gap-2 px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
           <Search className="w-4 h-4 text-slate-400 shrink-0" />
           <input
@@ -1526,9 +1526,9 @@ export const AboutLicenseModal: React.FC<{
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'About Indopanet & MIT License' : 'Tentang Indopanet & Lisensi MIT'}
-      className="fixed inset-0 z-[920] bg-slate-950/60 flex items-center justify-center p-2.5 sm:p-4"
+      className="ipn-modal-backdrop-enter fixed inset-0 z-[920] bg-slate-950/60 flex items-center justify-center p-2.5 sm:p-4"
     >
-      <div className="bg-white dark:bg-[#0D131F] border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden text-xs">
+      <div className="ipn-modal-enter bg-white dark:bg-[#0D131F] border border-slate-200 dark:border-slate-800 rounded-[8px] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden text-xs">
         <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#090E17] indopanet-blueprint-grid flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <IndopanetLogo className="w-5 h-6" />

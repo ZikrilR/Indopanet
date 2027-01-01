@@ -36,13 +36,15 @@
     --ipn-z-toast: 1400;
     --ipn-z-loading: 2000;
 
-    /* Standardized Motion System Tokens (GPU transform & opacity only) */
-    --ipn-ease-out-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
+    /* Standardized Motion System Tokens (animate-ui inspired, GPU transform & opacity only) */
+    --ipn-ease-out-snappy: cubic-bezier(0.22, 1, 0.36, 1);
     --ipn-ease-in-out-smooth: cubic-bezier(0.22, 1, 0.36, 1);
-    --ipn-ease-spring-subtle: cubic-bezier(0.2, 0.8, 0.2, 1);
-    --ipn-dur-micro: 120ms;
-    --ipn-dur-ui: 160ms;
+    --ipn-ease-spring-subtle: cubic-bezier(0.34, 1.24, 0.64, 1);
+    --ipn-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+    --ipn-dur-micro: 150ms;
+    --ipn-dur-ui: 180ms;
     --ipn-dur-panel: 220ms;
+    --ipn-dur-exit: 150ms;
   }
 
   .dark {
@@ -121,35 +123,70 @@
   background-size: 24px 24px;
 }
 
-/* Standardized ipn- Motion System (GPU-only transform & opacity, zero CLS) */
+/* Standardized ipn- Motion System (animate-ui inspired, GPU-only transform & opacity, zero CLS) */
 .ipn-icon-btn {
   transition:
     transform var(--ipn-dur-micro) var(--ipn-ease-out-snappy),
+    opacity var(--ipn-dur-micro) var(--ipn-ease-out-snappy),
     background-color var(--ipn-dur-micro) var(--ipn-ease-out-snappy),
     color var(--ipn-dur-micro) var(--ipn-ease-out-snappy),
     border-color var(--ipn-dur-micro) var(--ipn-ease-out-snappy);
 }
 
 .ipn-icon-btn:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 
 .ipn-btn {
   transition:
     transform var(--ipn-dur-micro) var(--ipn-ease-out-snappy),
+    opacity var(--ipn-dur-micro) var(--ipn-ease-out-snappy),
     background-color var(--ipn-dur-micro) var(--ipn-ease-out-snappy),
     border-color var(--ipn-dur-micro) var(--ipn-ease-out-snappy),
     color var(--ipn-dur-micro) var(--ipn-ease-out-snappy);
 }
 
 .ipn-btn:active:not(:disabled) {
-  transform: translate3d(0, 0.5px, 0) scale(0.99);
+  transform: scale(0.98);
+}
+
+/* Smooth tab switcher press & active-indicator glide (zero layout shift) */
+.ipn-tab-btn {
+  position: relative;
+  transition:
+    transform var(--ipn-dur-micro) var(--ipn-ease-out-snappy),
+    color var(--ipn-dur-ui) var(--ipn-ease-out-snappy),
+    background-color var(--ipn-dur-ui) var(--ipn-ease-out-snappy),
+    border-color var(--ipn-dur-ui) var(--ipn-ease-out-snappy);
+}
+
+.ipn-tab-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+@keyframes ipn-tab-indicator-in {
+  from {
+    opacity: 0;
+    transform: scaleX(0.45);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+.ipn-tab-indicator {
+  transform-origin: center;
+  transition:
+    transform 200ms var(--ipn-ease-out-snappy),
+    opacity var(--ipn-dur-micro) var(--ipn-ease-out-snappy);
+  animation: ipn-tab-indicator-in 190ms var(--ipn-ease-out-snappy) both;
 }
 
 @keyframes ipn-menu-in {
   from {
     opacity: 0;
-    transform: translate3d(0, -4px, 0) scale(0.97);
+    transform: translate3d(0, -4px, 0) scale(0.96);
   }
   to {
     opacity: 1;
@@ -159,18 +196,49 @@
 
 .ipn-menu-enter {
   transform-origin: top left;
-  animation: ipn-menu-in var(--ipn-dur-ui) var(--ipn-ease-out-snappy) both;
+  animation: ipn-menu-in var(--ipn-dur-ui) var(--ipn-ease-spring-subtle) both;
 }
 
 .ipn-menu-enter-right {
   transform-origin: top right;
-  animation: ipn-menu-in var(--ipn-dur-ui) var(--ipn-ease-out-snappy) both;
+  animation: ipn-menu-in var(--ipn-dur-ui) var(--ipn-ease-spring-subtle) both;
+}
+
+@keyframes ipn-popover-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 3px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ipn-popover-enter {
+  transform-origin: top center;
+  animation: ipn-popover-in var(--ipn-dur-ui) var(--ipn-ease-out-snappy) both;
+}
+
+@keyframes ipn-tooltip-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 3px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ipn-tooltip-enter {
+  animation: ipn-tooltip-in var(--ipn-dur-micro) var(--ipn-ease-out-snappy) both;
 }
 
 @keyframes ipn-panel-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 5px, 0);
+    transform: translate3d(0, 4px, 0);
   }
   to {
     opacity: 1;
@@ -179,22 +247,39 @@
 }
 
 .ipn-panel-fade {
-  animation: ipn-panel-in var(--ipn-dur-ui) var(--ipn-ease-in-out-smooth) both;
+  animation: ipn-panel-in var(--ipn-dur-ui) var(--ipn-ease-out-snappy) both;
 }
 
 @keyframes ipn-drawer-right-in {
   from {
     opacity: 0;
-    transform: translate3d(18px, 0, 0);
+    transform: translate3d(16px, 0, 0) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 .ipn-drawer-right-enter {
-  animation: ipn-drawer-right-in var(--ipn-dur-panel) var(--ipn-ease-in-out-smooth) both;
+  transform-origin: right center;
+  animation: ipn-drawer-right-in var(--ipn-dur-panel) var(--ipn-ease-out-snappy) both;
+}
+
+@keyframes ipn-drawer-left-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-12px, 0, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ipn-drawer-left-enter {
+  transform-origin: left center;
+  animation: ipn-drawer-left-in var(--ipn-dur-ui) var(--ipn-ease-out-snappy) both;
 }
 
 @keyframes ipn-backdrop-in {
@@ -205,7 +290,7 @@
 @keyframes ipn-modal-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.98);
+    transform: translate3d(0, 6px, 0) scale(0.96);
   }
   to {
     opacity: 1;
@@ -218,7 +303,8 @@
 }
 
 .ipn-modal-enter {
-  animation: ipn-modal-in var(--ipn-dur-panel) var(--ipn-ease-in-out-smooth) both;
+  transform-origin: center;
+  animation: ipn-modal-in var(--ipn-dur-panel) var(--ipn-ease-spring-subtle) both;
 }
 
 /* Smooth CSS grid accordion without height jumps */
@@ -270,23 +356,34 @@
 }
 
 @keyframes ipn-pulse-ring {
-  0% { box-shadow: 0 0 0 0 rgba(14, 116, 144, 0.35); }
-  100% { box-shadow: 0 0 0 6px rgba(14, 116, 144, 0); }
+  0% { opacity: 0.7; transform: scale(0.98); }
+  100% { opacity: 1; transform: scale(1); }
 }
 
 .ipn-highlight-pulse {
-  animation: ipn-pulse-ring 480ms var(--ipn-ease-out-snappy) 1;
+  animation: ipn-pulse-ring 220ms var(--ipn-ease-out-snappy) 1;
 }
 
-/* Compositor-only toast animations (transform & opacity only, ≤200ms entrance) */
+/* Compositor-only toast animations (transform & opacity only, 200ms enter / 150ms asymmetric exit) */
 @keyframes indopanet-toast-in {
   from {
     opacity: 0;
-    transform: translate3d(16px, -4px, 0);
+    transform: translate3d(16px, -4px, 0) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes indopanet-toast-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(14px, 0, 0) scale(0.97);
   }
 }
 
@@ -300,7 +397,12 @@
 }
 
 .indopanet-toast-enter {
-  animation: indopanet-toast-in 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: indopanet-toast-in 200ms var(--ipn-ease-out-snappy) forwards;
+}
+
+.indopanet-toast-exit {
+  animation: indopanet-toast-out var(--ipn-dur-exit) var(--ipn-ease-exit) forwards;
+  pointer-events: none;
 }
 
 .indopanet-toast-timer {
@@ -312,22 +414,34 @@
 
 @media (prefers-reduced-motion: reduce) {
   .indopanet-toast-enter,
+  .indopanet-toast-exit,
   .indopanet-toast-timer,
   .ipn-menu-enter,
   .ipn-menu-enter-right,
+  .ipn-popover-enter,
+  .ipn-tooltip-enter,
   .ipn-panel-fade,
   .ipn-drawer-right-enter,
+  .ipn-drawer-left-enter,
   .ipn-modal-backdrop-enter,
   .ipn-modal-enter,
+  .ipn-tab-indicator,
   .ipn-highlight-pulse,
   .ipn-shimmer::after {
     animation: none !important;
   }
   .ipn-icon-btn,
   .ipn-btn,
+  .ipn-tab-btn,
+  .ipn-tab-indicator,
   .ipn-accordion,
   .ipn-chevron {
     transition: none !important;
+  }
+  .ipn-icon-btn:active:not(:disabled),
+  .ipn-btn:active:not(:disabled),
+  .ipn-tab-btn:active:not(:disabled) {
+    transform: none !important;
   }
 }
 

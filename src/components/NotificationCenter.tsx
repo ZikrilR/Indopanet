@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import {
   getNotificationToneLabel,
@@ -64,16 +64,39 @@ interface ToastCardProps {
 
 const ToastCard: React.FC<ToastCardProps> = ({ item, lang, onDismiss }) => {
   const pausedRef = useRef(false);
+  const exitingRef = useRef(false);
   const remainingRef = useRef(item.durationMs);
   const startedAtRef = useRef(Date.now());
   const timerRef = useRef<number | null>(null);
+  const exitTimerRef = useRef<number | null>(null);
+  const [isExiting, setIsExiting] = useState(false);
+
+  const triggerDismiss = useCallback(() => {
+    if (exitingRef.current) return;
+    exitingRef.current = true;
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      onDismiss(item.id);
+      return;
+    }
+    setIsExiting(true);
+    exitTimerRef.current = window.setTimeout(() => {
+      onDismiss(item.id);
+    }, 150);
+  }, [item.id, onDismiss]);
 
   useEffect(() => {
-    if (pausedRef.current) return;
+    if (pausedRef.current || exitingRef.current) return;
     const schedule = (delay: number) => {
       startedAtRef.current = Date.now();
       timerRef.current = window.setTimeout(() => {
-        onDismiss(item.id);
+        triggerDismiss();
       }, Math.max(250, delay));
     };
 
@@ -84,11 +107,15 @@ const ToastCard: React.FC<ToastCardProps> = ({ item, lang, onDismiss }) => {
         window.clearTimeout(timerRef.current);
         timerRef.current = null;
       }
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
     };
-  }, [item.id, onDismiss]);
+  }, [triggerDismiss]);
 
   const handlePause = () => {
-    if (pausedRef.current) return;
+    if (pausedRef.current || exitingRef.current) return;
     pausedRef.current = true;
     const elapsed = Date.now() - startedAtRef.current;
     remainingRef.current = Math.max(400, remainingRef.current - elapsed);
@@ -99,11 +126,11 @@ const ToastCard: React.FC<ToastCardProps> = ({ item, lang, onDismiss }) => {
   };
 
   const handleResume = () => {
-    if (!pausedRef.current) return;
+    if (!pausedRef.current || exitingRef.current) return;
     pausedRef.current = false;
     startedAtRef.current = Date.now();
     timerRef.current = window.setTimeout(() => {
-      onDismiss(item.id);
+      triggerDismiss();
     }, Math.max(400, remainingRef.current));
   };
 
@@ -126,7 +153,9 @@ const ToastCard: React.FC<ToastCardProps> = ({ item, lang, onDismiss }) => {
       onMouseLeave={handleResume}
       onFocus={handlePause}
       onBlur={handleResume}
-      className="group pointer-events-auto indopanet-toast-enter relative overflow-hidden rounded-[8px] bg-white dark:bg-[#0D1524] border border-slate-200/95 dark:border-slate-700/80 shadow-[0_14px_34px_-10px_rgba(15,23,42,0.22)] dark:shadow-[0_18px_42px_-12px_rgba(0,0,0,0.78)] text-slate-900 dark:text-slate-100"
+      className={`group pointer-events-auto relative overflow-hidden rounded-[8px] bg-white dark:bg-[#0D1524] border border-slate-200/95 dark:border-slate-700/80 shadow-[0_14px_34px_-10px_rgba(15,23,42,0.22)] dark:shadow-[0_18px_42px_-12px_rgba(0,0,0,0.78)] text-slate-900 dark:text-slate-100 ${
+        isExiting ? 'indopanet-toast-exit' : 'indopanet-toast-enter'
+      }`}
     >
       {/* Top hairline calibration beam */}
       <div className={`h-[2px] w-full ${style.beam}`} aria-hidden="true" />
@@ -155,9 +184,9 @@ const ToastCard: React.FC<ToastCardProps> = ({ item, lang, onDismiss }) => {
 
         <button
           type="button"
-          onClick={() => onDismiss(item.id)}
+          onClick={triggerDismiss}
           aria-label={lang === 'id' ? 'Tutup notifikasi' : 'Dismiss notification'}
-          className="p-1 -mr-1 -mt-0.5 rounded-md text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 shrink-0"
+          className="ipn-icon-btn p-1 -mr-1 -mt-0.5 rounded-md text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 shrink-0"
         >
           <X className="w-3.5 h-3.5" />
         </button>

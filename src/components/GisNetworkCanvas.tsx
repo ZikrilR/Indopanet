@@ -5330,7 +5330,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
           {cityDropdownOpen && (
             <div
               data-testid="bps-location-search-dropdown"
-              className="indopanet-hud absolute left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-0 top-full mt-1.5 w-[min(20rem,calc(100vw-1rem))] max-h-72 overflow-y-auto rounded-lg py-1 z-[540]"
+              className="ipn-menu-enter-right indopanet-hud absolute left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-0 top-full mt-1.5 w-[min(20rem,calc(100vw-1rem))] max-h-72 overflow-y-auto rounded-lg py-1 z-[540]"
             >
               {citySuggestions.length === 0 ? (
                 <div className="px-3 py-2.5 text-xs text-slate-500 dark:text-slate-400">
@@ -5860,13 +5860,13 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
             onClick={() => setMobileLegendOpen((v) => !v)}
             aria-expanded={mobileLegendOpen}
             aria-label={lang === 'id' ? 'Tampilkan legenda peta' : 'Toggle map legend'}
-            className="indopanet-hud px-2 py-1 rounded-md text-[10.5px] font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1"
+            className="ipn-btn indopanet-hud px-2 py-1 rounded-md text-[10.5px] font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1"
           >
             <SlidersHorizontal className="w-3 h-3 text-[#0B6E8C] dark:text-cyan-400" />
             <span>{lang === 'id' ? 'Legenda' : 'Legend'}</span>
           </button>
           {mobileLegendOpen && (
-            <div className="mt-1.5 flex flex-col gap-1.5 w-[min(210px,calc(100vw-1rem))] max-h-[45dvh] overflow-y-auto">
+            <div className="ipn-popover-enter mt-1.5 flex flex-col gap-1.5 w-[min(210px,calc(100vw-1rem))] max-h-[45dvh] overflow-y-auto">
               {nodeColorBy !== 'none' && (
                 <div className="indopanet-hud rounded-lg p-2 text-[11px]">
                   <div className="font-bold text-slate-900 dark:text-slate-100 truncate mb-1.5">
@@ -6181,7 +6181,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
                 ? 'Fokus Indonesia'
                 : 'Fit Indonesia'
           }
-          className="indopanet-hud p-2 text-[#0B6E8C] dark:text-cyan-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          className="ipn-icon-btn indopanet-hud p-2 text-[#0B6E8C] dark:text-cyan-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
         >
           <LocateFixed className="w-4 h-4" />
         </button>
@@ -6191,7 +6191,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
             type="button"
             onClick={() => mapRef.current?.zoomIn(1, { animate: !isZoomAnimatingRef.current })}
             aria-label={lang === 'id' ? 'Perbesar peta' : 'Zoom in'}
-            className="p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border-b border-slate-200/80 dark:border-slate-700/80 transition-colors"
+            className="ipn-icon-btn p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border-b border-slate-200/80 dark:border-slate-700/80"
           >
             <Plus className="w-4 h-4" />
           </button>
@@ -6205,7 +6205,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
             type="button"
             onClick={() => mapRef.current?.zoomOut(1, { animate: !isZoomAnimatingRef.current })}
             aria-label={lang === 'id' ? 'Perkecil peta' : 'Zoom out'}
-            className="p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="ipn-icon-btn p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <Minus className="w-4 h-4" />
           </button>
@@ -6236,7 +6236,7 @@ export const GisNetworkCanvas: React.FC<GisNetworkCanvasProps> = React.memo(({
           data-testid="pipe-context-menu"
           aria-label={lang === 'id' ? `Menu Pipa ${pipeContextMenu.linkId}` : `Pipe ${pipeContextMenu.linkId} Menu`}
           style={{ left: pipeContextMenu.x, top: pipeContextMenu.y }}
-          className="indopanet-hud absolute z-[650] w-56 rounded-lg py-1 text-xs overflow-hidden"
+          className="ipn-menu-enter indopanet-hud absolute z-[650] w-56 rounded-lg py-1 text-xs overflow-hidden"
         >
           <div className="px-3 py-1.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
             <span className="font-mono font-bold text-[11px] text-[#0B6E8C] dark:text-cyan-400">

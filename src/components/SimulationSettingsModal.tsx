@@ -325,9 +325,9 @@ export const SimulationSettingsModal: React.FC<SimulationSettingsModalProps> = (
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'Simulation settings' : 'Pengaturan simulasi'}
-      className="fixed inset-0 z-[900] bg-slate-950/45 flex items-center justify-center p-2 sm:p-4"
+      className="ipn-modal-backdrop-enter fixed inset-0 z-[900] bg-slate-950/45 flex items-center justify-center p-2 sm:p-4"
     >
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-[740px] h-[min(90dvh,680px)] flex flex-col overflow-hidden text-xs">
+      <div className="ipn-modal-enter bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-[0_12px_28px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.72)] w-full max-w-[740px] h-[min(90dvh,680px)] flex flex-col overflow-hidden text-xs">
         {/* Modal Header */}
         <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white dark:bg-slate-900">
           <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">

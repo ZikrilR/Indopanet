@@ -184,7 +184,7 @@ export const MenuBar: React.FC<MenuBarProps> = React.memo(({
                     onClick={onCreateScenario}
                     title={lang === 'id' ? 'Buat cabang skenario baru' : 'Create scenario branch'}
                     aria-label={lang === 'id' ? 'Buat cabang skenario baru' : 'Create scenario branch'}
-                    className="p-0.5 text-[#0B6E8C] dark:text-cyan-400 hover:bg-[#0B6E8C]/10 dark:hover:bg-cyan-400/15 rounded transition-colors"
+                    className="ipn-icon-btn p-0.5 text-[#0B6E8C] dark:text-cyan-400 hover:bg-[#0B6E8C]/10 dark:hover:bg-cyan-400/15 rounded"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
@@ -206,7 +206,7 @@ export const MenuBar: React.FC<MenuBarProps> = React.memo(({
                 onClick={onToggleScenarios}
                 title={lang === 'id' ? 'Aktifkan cabang skenario' : 'Enable scenario branches'}
                 aria-label={lang === 'id' ? 'Aktifkan skenario' : 'Enable scenarios'}
-                className="flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
+                className="ipn-btn flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
               >
                 <GitBranch className="w-3.5 h-3.5 text-[#0B6E8C] dark:text-cyan-400 shrink-0" />
                 <span className="hidden md:inline">
@@ -226,7 +226,7 @@ export const MenuBar: React.FC<MenuBarProps> = React.memo(({
             onClick={() => setHelpOpen((v) => !v)}
             aria-label={lang === 'id' ? 'Bantuan' : 'Help'}
             aria-expanded={helpOpen}
-            className="flex items-center gap-1.5 px-1.5 sm:px-2 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white rounded-md hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors duration-150 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
+            className="ipn-btn flex items-center gap-1.5 px-1.5 sm:px-2 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white rounded-md hover:bg-slate-100 dark:hover:bg-slate-800/80 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
           >
             <HelpCircle className="w-3.5 h-3.5" />
             <span className="hidden md:inline">{lang === 'id' ? 'Bantuan' : 'Help'}</span>
@@ -599,7 +599,7 @@ export const HeaderUtilityCluster: React.FC<HeaderUtilityClusterProps> = React.m
         onClick={onToggleLang}
         title={lang === 'id' ? 'Ubah Bahasa (ID/EN)' : 'Switch Language (ID/EN)'}
         aria-label={lang === 'id' ? 'Ubah Bahasa' : 'Switch Language'}
-        className="flex items-center gap-1 px-1 min-[420px]:px-1.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white rounded-md hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors duration-150 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
+        className="ipn-btn flex items-center gap-1 px-1 min-[420px]:px-1.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white rounded-md hover:bg-slate-100 dark:hover:bg-slate-800/80 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
       >
         <Globe className="w-3.5 h-3.5 hidden min-[420px]:inline shrink-0" />
         <span className="font-mono font-semibold">{lang === 'id' ? 'ID' : 'EN'}</span>
@@ -626,7 +626,7 @@ export const HeaderUtilityCluster: React.FC<HeaderUtilityClusterProps> = React.m
               ? 'Mode Gelap'
               : 'Dark mode'
         }
-        className="p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
+        className="ipn-icon-btn p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
       >
         {darkMode ? <Sun className="w-3.5 h-3.5 text-cyan-400" /> : <Moon className="w-3.5 h-3.5" />}
       </button>
@@ -638,7 +638,7 @@ export const HeaderUtilityCluster: React.FC<HeaderUtilityClusterProps> = React.m
           onClick={onInstallPwa}
           aria-label={lang === 'id' ? 'Instal Aplikasi' : 'Install App'}
           title={lang === 'id' ? 'Instal Aplikasi (PWA)' : 'Install App (PWA)'}
-          className="hidden 2xl:flex items-center gap-1 ml-0.5 px-2 py-1 text-[11px] font-semibold text-white dark:text-slate-950 bg-[#0B6E8C] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
+          className="ipn-btn hidden 2xl:flex items-center gap-1 ml-0.5 px-2 py-1 text-[11px] font-semibold text-white dark:text-slate-950 bg-[#0B6E8C] hover:bg-[#0B5E75] dark:bg-cyan-500 dark:hover:bg-cyan-400 rounded-md whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
         >
           <MonitorDown className="w-3.5 h-3.5 shrink-0" />
           <span>{lang === 'id' ? 'Instal' : 'Install'}</span>
@@ -652,7 +652,7 @@ export const HeaderUtilityCluster: React.FC<HeaderUtilityClusterProps> = React.m
         data-testid="header-github-link"
         title={lang === 'id' ? 'Repositori GitHub Indopanet' : 'Indopanet GitHub Repository'}
         aria-label={lang === 'id' ? 'Buka Repositori GitHub Indopanet' : 'Open Indopanet GitHub Repository'}
-        className="hidden sm:flex items-center justify-center p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
+        className="ipn-icon-btn hidden sm:flex items-center justify-center p-1 lg:p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400"
       >
         <GithubIcon className="w-4 h-4" />
       </a>
@@ -665,7 +665,7 @@ export const HeaderUtilityCluster: React.FC<HeaderUtilityClusterProps> = React.m
           aria-label={lang === 'id' ? 'Menu & Bantuan' : 'Menu & Help'}
           title={lang === 'id' ? 'Bantuan, Proyek, Donasi & Masukan' : 'Help, Project, Donate & Feedback'}
           aria-expanded={menuOpen}
-          className={`flex items-center justify-center p-1 lg:p-1.5 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
+          className={`ipn-icon-btn flex items-center justify-center p-1 lg:p-1.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E8C] dark:focus-visible:ring-cyan-400 ${
             menuOpen
               ? 'bg-slate-200/80 dark:bg-slate-800 text-[#0B6E8C] dark:text-cyan-300'
               : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80'
